@@ -55,7 +55,7 @@ More detail is in [`web/README.md`](web/README.md).
 
 - [x] 0.1 Repo setup
 - [x] 0.2 Next.js app setup
-- [ ] 0.3 Design tokens
+- [x] 0.3 Design tokens
 - [ ] 0.4 Shared components, part 1
 - [ ] 0.5 Shared components, part 2
 - [ ] 0.6 Component sheet page (review point)

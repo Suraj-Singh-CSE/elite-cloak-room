@@ -10,6 +10,7 @@ Newest entries go at the bottom of each table.
 | 2026-12-21 | Java and Spring Boot with PostgreSQL for the backend | Strong security tooling and reliable transactions for bookings and payments |
 | 2026-12-21 | Next.js with TypeScript for the website | Fast public pages and one codebase for the booking flow and dashboard |
 | 2026-12-21 | Business values in one config file | Requirements will change, and changes should not need code edits |
+| 2026-12-21 | The desktop screens in Figma win over the style guide board | The board is older, and some of its colours no longer match the screens |
 
 ## Open
 

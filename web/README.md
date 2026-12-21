@@ -27,9 +27,33 @@ machine, run `npx next telemetry disable` in this folder.
 | --- | --- |
 | `src/app` | Routes, root layout, 404 page and error page |
 | `src/fonts` | Lato font files and their licence |
+| `src/styles` | Design tokens |
 | `next.config.ts` | Next.js settings and security headers |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
+
+## Design tokens
+
+All colours, font sizes, corner radii, shadows and layout sizes are in
+[`src/styles/tokens.css`](src/styles/tokens.css). Change a value there and it
+changes everywhere on the site.
+
+| Token | Classes it creates |
+| --- | --- |
+| `--color-navy` | `bg-navy`, `text-navy`, `border-navy` |
+| `--text-body` | `text-body`, which also sets the line height |
+| `--radius-md` | `rounded-md` |
+| `--shadow-card` | `shadow-card` |
+| `--container-site` | `max-w-site` |
+| `--spacing-gutter` | `px-gutter`, `gap-gutter` |
+
+- Tailwind's own colours, font sizes, radii and shadows are turned off. A class
+  such as `bg-blue-500` or `text-sm` does nothing.
+- `rounded-xs` to `rounded-3xl` exist but have the design's sizes, not
+  Tailwind's. Use `rounded-full` for pills and circles.
+- Spacing uses Tailwind's 4px step: `p-4` is 16px and `p-2.5` is 10px.
+- Do not write values such as `bg-[#2c2d5b]` in components. If a value is
+  missing, add a token.
 
 ## Font
 
