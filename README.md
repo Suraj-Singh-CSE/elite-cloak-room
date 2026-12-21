@@ -1,1 +1,66 @@
-# Elite-Cloack-Room-
+# Elite Cloak Room
+
+Student luggage pick-up, storage and drop-off. Students hand over what they
+don't want to carry home at the end of a semester; it is stored safely and
+brought back when they return.
+
+The service starts at LPU, Phagwara, and is designed to expand to more
+campuses and cities.
+
+> **Status:** Phase 0 (foundation). There is no runnable app yet.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Website | Next.js, TypeScript |
+| Backend API | Java 21, Spring Boot, Spring Security |
+| Database | PostgreSQL |
+| Sessions and rate limits | Redis |
+| Edge protection | Cloudflare |
+| Payments | Razorpay (test mode) |
+| Mobile apps (later) | React Native (Expo) |
+
+## Repository structure
+
+| Folder | Contents |
+| --- | --- |
+| [`web`](web) | Website, booking flow and student dashboard |
+| [`backend`](backend) | Backend API |
+| [`packages`](packages) | Code and settings shared between apps |
+| [`packages/config`](packages/config) | Prices, rules, contact info and feature flags |
+| [`docs`](docs) | Architecture, security and decisions |
+
+## Phase 0 roadmap
+
+- [x] 0.1 Repo setup
+- [ ] 0.2 Next.js app setup
+- [ ] 0.3 Design tokens
+- [ ] 0.4 Shared components, part 1
+- [ ] 0.5 Shared components, part 2
+- [ ] 0.6 Component sheet page (review point)
+- [ ] 0.7 Settings file
+- [ ] 0.8 Backend skeleton
+- [ ] 0.9 Docker for local PostgreSQL and Redis
+- [ ] 0.10 Pipeline (review point)
+
+## Working rules
+
+1. `main` holds approved work and is changed only through pull requests from
+   `develop`.
+2. `develop` collects finished parts. Each part is built on its own branch,
+   named `phase-<n>/<part>-<short-name>`, and joins `develop` after review.
+3. Commit messages follow `type: summary`, using `feat`, `fix`, `docs`,
+   `chore`, `refactor` or `test`.
+4. Secrets never go into Git. Copy `.env.example` to `.env` and fill it in
+   locally.
+5. Prices, business rules, contact info and feature flags live in
+   `packages/config`,
+   never hardcoded in the apps.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Security checklist](docs/security.md)
+- [Decision log](docs/decisions.md)
+- [Reporting a vulnerability](SECURITY.md)
