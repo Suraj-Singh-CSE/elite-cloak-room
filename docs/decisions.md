@@ -21,6 +21,10 @@ Newest entries go at the bottom of each table.
 | 2026-12-21 | PostgreSQL 19, locally 19.0 | The newest stable major, and Neon supports it. Neon needs a new project for each major, so starting on the newest puts that off. Neon still offers 18 by default, and lacks a few extensions for 19 |
 | 2026-12-21 | Redis 8, locally 8.12.2 | The newest stable version, with the security fixes of December 2026. We may use it under the AGPLv3. Valkey, a fork with the BSD licence, is the alternative if that ever becomes a problem |
 | 2026-12-21 | Docker Compose is for development only | Servers need other passwords, users, backups and limits |
+| 2026-12-21 | GitHub Actions with CodeQL, OSV-Scanner and Gitleaks | Free for a public repository, and no account or key at another company |
+| 2026-12-21 | Actions are pinned to a commit, not to a version | The owner of an action can move a version to other code, but not a commit |
+| 2026-12-21 | Any known vulnerability in a library fails the check, whatever its severity | Exceptions are written down with a reason and an end date, so none is forgotten |
+| 2026-12-21 | No Dependency Review action | It would repeat the library scan, and it reads only the libraries named in `pom.xml`, not the ones they bring along |
 
 ## Open
 

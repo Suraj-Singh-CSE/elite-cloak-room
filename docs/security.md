@@ -38,6 +38,10 @@ The refresh token will be in a cookie. The part that builds login must therefore
 3. Allow credentials in the CORS rules, still for exact addresses only.
 4. Test that a request from another website is refused.
 
+The code scan reports the switched-off protection as `java/spring-disabled-csrf-protection`.
+[Pipeline](pipeline.md#the-csrf-alert) says how to dismiss that alert, and when to
+open it again.
+
 ### When the server is set up
 
 - Only Cloudflare or our own proxy may reach the port of the API.
@@ -99,8 +103,11 @@ The refresh token will be in a cookie. The part that builds login must therefore
 ## Vulnerable libraries and leaked keys
 
 - [ ] Code, library and secret scans on every pull request
-- [ ] Secrets kept outside the code
-- [ ] Only framework versions that still receive security patches
+  (built in part 0.10, see [Pipeline](pipeline.md); tick this after the first run on GitHub)
+- [ ] Secrets kept outside the code (the secret scan checks every commit, and
+  GitHub refuses a push with a key it recognises; the servers do not exist yet)
+- [ ] Only framework versions that still receive security patches (Dependabot
+  proposes updates every week, but does not warn when support ends)
 
 ## Data loss
 

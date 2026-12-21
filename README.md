@@ -1,5 +1,8 @@
 # Elite Cloak Room
 
+[![CI](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/ci.yml?query=branch%3Amain)
+[![Security](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/security.yml?query=branch%3Amain)
+
 Student luggage pick-up, storage and drop-off. Students hand over what they
 don't want to carry home at the end of a semester; it is stored safely and
 brought back when they return.
@@ -31,14 +34,15 @@ campuses and cities.
 | [`backend`](backend) | Backend API |
 | [`packages`](packages) | Code and settings shared between apps |
 | [`packages/config`](packages/config) | Prices, rules, contact info and feature flags, with a checker |
-| [`docs`](docs) | Architecture, security, local services and decisions |
+| [`docs`](docs) | Architecture, security, pipeline, local services and decisions |
 | [`scripts`](scripts) | Checks for the local services |
 
 ## Getting started
 
 ### Website
 
-You need Node.js 22.22.2 or newer. From the repository root:
+You need Node.js 22.22.2 or newer. The pipeline uses the version in
+[`.nvmrc`](.nvmrc). From the repository root:
 
 ```bash
 npm ci
@@ -111,6 +115,23 @@ Compose:
 `npm run services:stop` stops them and keeps the data. More commands, problems and
 updates are in [`docs/local-services.md`](docs/local-services.md).
 
+## Pipeline
+
+GitHub runs these checks on every pull request, and on `main` and `develop` after
+every change:
+
+| Check | What it covers |
+| --- | --- |
+| Website | Settings file, lint, types, tests and build |
+| Backend | Build, tests and format |
+| Local services | PostgreSQL and Redis start, and refuse wrong passwords |
+| Code scan | Unsafe code in the website, the backend and the pipeline |
+| Library scan | Known vulnerabilities in npm and Java libraries |
+| Secret scan | Passwords and keys in any commit |
+
+The three scans also run every Monday. What to do when a check fails is in
+[`docs/pipeline.md`](docs/pipeline.md).
+
 ## Phase 0 roadmap
 
 - [x] 0.1 Repo setup
@@ -122,7 +143,7 @@ updates are in [`docs/local-services.md`](docs/local-services.md).
 - [x] 0.7 Settings file
 - [x] 0.8 Backend skeleton
 - [x] 0.9 Docker for local PostgreSQL and Redis
-- [ ] 0.10 Pipeline (review point)
+- [x] 0.10 Pipeline (review point)
 
 ## Working rules
 
@@ -141,6 +162,7 @@ updates are in [`docs/local-services.md`](docs/local-services.md).
 
 - [Architecture](docs/architecture.md)
 - [Security checklist](docs/security.md)
+- [Pipeline](docs/pipeline.md)
 - [PostgreSQL and Redis on your own computer](docs/local-services.md)
 - [Decision log](docs/decisions.md)
 - [Reporting a vulnerability](SECURITY.md)

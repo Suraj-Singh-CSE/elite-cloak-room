@@ -31,8 +31,9 @@ Run them in the root of the repository. They are the same on every system.
 
 They do not start by themselves when the computer starts.
 
-In a pipeline, set `POSTGRES_PASSWORD` and `REDIS_PASSWORD` as environment
-variables instead of making a `.env` file.
+The [pipeline](pipeline.md) runs the same start and check. It sets
+`POSTGRES_PASSWORD` and `REDIS_PASSWORD` as environment variables instead of making
+a `.env` file.
 
 ## Delete all local data
 
