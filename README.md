@@ -8,14 +8,14 @@ The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
 > **Status:** Phase 0 (foundation). The website runs with a placeholder home
-> page; the backend has not been started.
+> page. The backend runs with a health check and its security rules.
 
 ## Tech stack
 
 | Layer | Choice |
 | --- | --- |
 | Website | Next.js, TypeScript |
-| Backend API | Java 21, Spring Boot, Spring Security |
+| Backend API | Java 21, Spring Boot 4.1, Spring Security |
 | Database | PostgreSQL |
 | Sessions and rate limits | Redis |
 | Edge protection | Cloudflare |
@@ -33,6 +33,8 @@ campuses and cities.
 | [`docs`](docs) | Architecture, security and decisions |
 
 ## Getting started
+
+### Website
 
 You need Node.js 22.22.2 or newer. From the repository root:
 
@@ -55,6 +57,29 @@ To change a price, a rule or a contact detail, see
 [`packages/config/README.md`](packages/config/README.md). More about the website
 is in [`web/README.md`](web/README.md).
 
+### Backend
+
+You need Java 21. Maven is downloaded for you.
+
+Linux and macOS:
+
+```bash
+cd backend
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Windows (PowerShell):
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+The API answers on <http://localhost:8080/api/v1/health>, and its documentation
+is on <http://localhost:8080/api/docs>. Before sharing changes, run
+`./mvnw clean verify` (Windows: `.\mvnw.cmd clean verify`). More is in
+[`backend/README.md`](backend/README.md).
+
 ## Phase 0 roadmap
 
 - [x] 0.1 Repo setup
@@ -64,7 +89,7 @@ is in [`web/README.md`](web/README.md).
 - [x] 0.5 Shared components, part 2
 - [x] 0.6 Component sheet page (review point)
 - [x] 0.7 Settings file
-- [ ] 0.8 Backend skeleton
+- [x] 0.8 Backend skeleton
 - [ ] 0.9 Docker for local PostgreSQL and Redis
 - [ ] 0.10 Pipeline (review point)
 

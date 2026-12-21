@@ -1,0 +1,17 @@
+# For your own computer only: SPRING_PROFILES_ACTIVE=dev
+app:
+  web-origins: ${WEB_ORIGIN:http://localhost:3000}
+  hsts: false
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  structured:
+    format:
+      console: ""
+  pattern:
+    correlation: "[%X{requestId:-}] "

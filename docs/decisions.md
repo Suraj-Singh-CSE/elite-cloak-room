@@ -17,10 +17,10 @@ Newest entries go at the bottom of each table.
 | 2026-12-21 | Unknown values are `null` and listed as `unconfirmed` | No made-up number can reach a student, and the questions for the client stay next to the values |
 | 2026-12-21 | One price per item size, for the Custom plan and for extra items | The design uses the same amounts for both, and a price should be in one place |
 | 2026-12-21 | TypeScript types are generated from the schema | The two cannot disagree |
+| 2026-12-21 | Spring Boot 4.1 | It still receives free security patches; those for 3.5, the last 3.x line, ended on 30 June 2026 |
 
 ## Open
 
 | Question | Needed by | Notes |
 | --- | --- | --- |
-| Spring Boot 3 or 4? | 0.8 | Free security patches for 3.5, the last 3.x line, ended on 30 June 2026. A supported 4.x version is recommended. |
 | Prices, rules and contact details the client has not confirmed | Before launch | Listed with a question each under `unconfirmed` in [`settings.json`](../packages/config/settings.json) |

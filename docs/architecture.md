@@ -24,9 +24,16 @@ flowchart TD
 - **The server decides.** Prices, totals, permissions and booking status are
   always worked out by the API. A total shown in a browser is an estimate.
 - **One source for business values.** Prices, rules, contact info and feature
-  flags live in `packages/config`. Secrets never do.
+  flags live in `packages/config`. Secrets never do. The website and the API
+  each get a copy when they are built.
 - **Payments are confirmed by webhook.** A booking is confirmed only after a
   Razorpay webhook with a valid signature.
+- **Closed by default.** An address of the API is open only if the security
+  rules name it.
+- **One error format.** Every error is RFC 9457 JSON with a request ID that is
+  also in the log.
+- **UTC on the server, Indian time for the business.** The log and stored times
+  use UTC. Dates in a rule, such as "2 days ahead", use Asia/Kolkata.
 - **Ready for more locations.** Campuses and cities are data, not code.
 
 ## Hosting until launch

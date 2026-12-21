@@ -6,8 +6,9 @@ one of them.
 
 - Everything in the file is public: visitors can see it. Passwords and keys go
   in `.env`, never here.
-- The website only **displays** prices from this file. The backend, which starts
-  in part 0.8, reads the same file and works out the amount that is charged.
+- The website only **displays** prices from this file. The backend reads
+  the same file and will work out the amount that is charged. Build it again
+  after a change.
 
 ## Change a price
 
@@ -99,8 +100,9 @@ isConfirmed("contact.phone"); // false
 | `scripts/types-from-schema.ts` | Writes the TypeScript types |
 
 To add a setting, add it to the schema and to `settings.json`, then run
-`npm run types:config`. A test fails if the types and the schema differ. A new
-feature also needs an entry in `featureNeeds` in `check-rules.ts`; TypeScript
-reports it if it is missing.
+`npm run types:config`. A test fails if the types and the schema differ.
+Change `BusinessSettings.java` in the backend too; its tests fail until it
+matches. A new feature also needs an entry in `featureNeeds` in
+`check-rules.ts`; TypeScript reports it if it is missing.
 
 To check another copy of the file: `npm run check:config path/to/copy.json`.
