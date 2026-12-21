@@ -8,7 +8,8 @@ The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
 > **Status:** Phase 0 (foundation). The website runs with a placeholder home
-> page. The backend runs with a health check and its security rules.
+> page. The backend runs with a health check and its security rules. PostgreSQL
+> and Redis run locally, but the backend does not use them yet.
 
 ## Tech stack
 
@@ -16,8 +17,8 @@ campuses and cities.
 | --- | --- |
 | Website | Next.js, TypeScript |
 | Backend API | Java 21, Spring Boot 4.1, Spring Security |
-| Database | PostgreSQL |
-| Sessions and rate limits | Redis |
+| Database | PostgreSQL 19 |
+| Sessions and rate limits | Redis 8 |
 | Edge protection | Cloudflare |
 | Payments | Razorpay (test mode) |
 | Mobile apps (later) | React Native (Expo) |
@@ -30,7 +31,8 @@ campuses and cities.
 | [`backend`](backend) | Backend API |
 | [`packages`](packages) | Code and settings shared between apps |
 | [`packages/config`](packages/config) | Prices, rules, contact info and feature flags, with a checker |
-| [`docs`](docs) | Architecture, security and decisions |
+| [`docs`](docs) | Architecture, security, local services and decisions |
+| [`scripts`](scripts) | Checks for the local services |
 
 ## Getting started
 
@@ -80,6 +82,35 @@ is on <http://localhost:8080/api/docs>. Before sharing changes, run
 `./mvnw clean verify` (Windows: `.\mvnw.cmd clean verify`). More is in
 [`backend/README.md`](backend/README.md).
 
+### PostgreSQL and Redis
+
+The website and the backend run without them for now. You need Docker with
+Compose:
+
+- **Windows and macOS:** install
+  [Docker Desktop](https://docs.docker.com/desktop/) and open it. On Windows, keep
+  the WSL 2 option that the installer suggests.
+- **Linux:** install [Docker Engine](https://docs.docker.com/engine/install/) with
+  the Compose plugin.
+
+1. Copy the example file, unless you already have a `.env`:
+
+   Linux and macOS: `cp .env.example .env`
+
+   Windows (PowerShell): `Copy-Item .env.example .env`
+
+2. In `.env`, set `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. The file has a command
+   that makes a random password. Nothing starts without them.
+3. Start both and check them:
+
+   ```bash
+   npm run services:start
+   npm run services:check
+   ```
+
+`npm run services:stop` stops them and keeps the data. More commands, problems and
+updates are in [`docs/local-services.md`](docs/local-services.md).
+
 ## Phase 0 roadmap
 
 - [x] 0.1 Repo setup
@@ -90,7 +121,7 @@ is on <http://localhost:8080/api/docs>. Before sharing changes, run
 - [x] 0.6 Component sheet page (review point)
 - [x] 0.7 Settings file
 - [x] 0.8 Backend skeleton
-- [ ] 0.9 Docker for local PostgreSQL and Redis
+- [x] 0.9 Docker for local PostgreSQL and Redis
 - [ ] 0.10 Pipeline (review point)
 
 ## Working rules
@@ -110,5 +141,6 @@ is on <http://localhost:8080/api/docs>. Before sharing changes, run
 
 - [Architecture](docs/architecture.md)
 - [Security checklist](docs/security.md)
+- [PostgreSQL and Redis on your own computer](docs/local-services.md)
 - [Decision log](docs/decisions.md)
 - [Reporting a vulnerability](SECURITY.md)

@@ -37,6 +37,9 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 
 The backend reads real environment variables. It does not open the `.env` file.
 
+It does not use PostgreSQL or Redis yet. Both can already run on your computer: see
+[`docs/local-services.md`](../docs/local-services.md).
+
 ## Business settings
 
 Prices and rules come from

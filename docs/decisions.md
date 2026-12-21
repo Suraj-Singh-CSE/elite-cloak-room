@@ -18,6 +18,9 @@ Newest entries go at the bottom of each table.
 | 2026-12-21 | One price per item size, for the Custom plan and for extra items | The design uses the same amounts for both, and a price should be in one place |
 | 2026-12-21 | TypeScript types are generated from the schema | The two cannot disagree |
 | 2026-12-21 | Spring Boot 4.1 | It still receives free security patches; those for 3.5, the last 3.x line, ended on 30 June 2026 |
+| 2026-12-21 | PostgreSQL 19, locally 19.0 | The newest stable major, and Neon supports it. Neon needs a new project for each major, so starting on the newest puts that off. Neon still offers 18 by default, and lacks a few extensions for 19 |
+| 2026-12-21 | Redis 8, locally 8.12.2 | The newest stable version, with the security fixes of December 2026. We may use it under the AGPLv3. Valkey, a fork with the BSD licence, is the alternative if that ever becomes a problem |
+| 2026-12-21 | Docker Compose is for development only | Servers need other passwords, users, backups and limits |
 
 ## Open
 

@@ -44,4 +44,6 @@ flowchart TD
 | PostgreSQL | Neon |
 | DNS, HTTPS and protection | Cloudflare |
 
-This will be confirmed when staging is set up.
+This will be confirmed when staging is set up. On a developer's computer,
+PostgreSQL and Redis run in Docker, with the same PostgreSQL major version as Neon:
+see [local services](local-services.md). The API is not connected to either yet.
