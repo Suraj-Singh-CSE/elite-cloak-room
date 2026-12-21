@@ -23,6 +23,7 @@
   --color-navy-hover: #3b3d78;
   --color-navy-line: #8c8cbf; /* outline buttons on navy */
   --color-coral: #f67366; /* logo, highlights, "Book" buttons */
+  --color-coral-hover: color-mix(in srgb, var(--color-coral) 90%, black);
   --color-coral-soft: #fee9e7;
   --color-lavender: #aca7e9;
   --color-lavender-soft: #eeecfc; /* light brand sections, "Included" tags */
@@ -39,6 +40,10 @@
   --color-muted: #6b6b7a; /* secondary text and icons */
   --color-faint: #8a8fa3; /* placeholders and price units */
   --color-disabled: #b2b5bf;
+
+  /* Buttons that cannot be pressed yet */
+  --color-button-disabled: #e3e4eb;
+  --color-on-button-disabled: #9ea1ad;
 
   /* Text on navy */
   --color-on-navy: #cccceb;
@@ -62,6 +67,7 @@
 
   /* Other companies' brand colours */
   --color-whatsapp: #25d366;
+  --color-whatsapp-hover: color-mix(in srgb, var(--color-whatsapp) 90%, black);
 
   /* ---------- Font sizes ----------
    * 1rem = 16px. Line heights are written as calc(line height / font size), in pixels.
@@ -112,7 +118,7 @@
   --text-hero--line-height: calc(64 / 56);
 
   /* For single-line text in buttons and tags: the "Auto" line height in Figma. */
-  --leading-tight: 1.2;
+  --leading-tight: normal;
 
   /* ---------- Spacing and layout ---------- */
 

@@ -11,6 +11,13 @@ export const lato = localFont({
     { path: "./lato-heavy.woff2", weight: "800", style: "normal" },
     { path: "./lato-black.woff2", weight: "900", style: "normal" },
   ],
+  // These files place text about 8% of its size higher in the line than Lato does in Figma.
+  // The overrides use Figma's values, so text lines up with the design.
+  declarations: [
+    { prop: "ascent-override", value: "98.7%" },
+    { prop: "descent-override", value: "21.3%" },
+    { prop: "line-gap-override", value: "0%" },
+  ],
   variable: "--font-lato",
   display: "swap",
   fallback: ["system-ui", "sans-serif"],

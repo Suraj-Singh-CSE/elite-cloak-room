@@ -15,6 +15,7 @@ root:
 | `npm run start --workspace web` | Serve the production build |
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm run typecheck` | Generate route types, then run TypeScript |
+| `npm test` | Component tests |
 
 To use another port: `npm run dev -- --port 4000`.
 
@@ -26,6 +27,8 @@ machine, run `npx next telemetry disable` in this folder.
 | Path | Contents |
 | --- | --- |
 | `src/app` | Routes, root layout, 404 page and error page |
+| `src/components/ui` | Shared components |
+| `src/lib` | Small helpers |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `next.config.ts` | Next.js settings and security headers |
@@ -55,12 +58,46 @@ changes everywhere on the site.
 - Do not write values such as `bg-[#2c2d5b]` in components. If a value is
   missing, add a token.
 
+## Components
+
+Import each one from its own file: `import { Button } from "@/components/ui/button"`.
+
+| Component | Main options |
+| --- | --- |
+| `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-on-navy, neutral, danger, white, whatsapp. `size`: lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
+| `Link` | `variant`: accent, muted, on-navy |
+| `Input` | `label`, `hint`, `error`, `success`, `optional`, `prefix` (such as "+91") |
+| `PasswordInput` | As `Input`, with a show/hide button instead of `prefix` and `success`. `autoComplete` is required |
+| `Textarea` | As `Input`, without `prefix`; `rows` sets the height |
+| `Checkbox` | `label` (may contain links), `error`, `size`: sm, md |
+| `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: sm, plan, status. `dot` |
+| `Pill` | `size`: sm (32px), md (39px) |
+| `Card` | `variant`: elevated, bordered, lavender, navy. `as`, `flush` |
+
+- They also accept the normal HTML attributes and `ref`.
+- `className` is for margins and width. It cannot reliably replace a size or
+  colour the component already sets; use the options for that.
+- Use `ButtonLink` to go to a page and `Button` to do something.
+- `Link` and `ButtonLink` open other websites in a new tab, with
+  `rel="noopener noreferrer"`.
+- Icons come from `lucide-react`. Buttons set the icon size themselves.
+- The keyboard focus ring is set once, in `src/app/globals.css`.
+
+## Tests
+
+`npm test` runs Vitest with Testing Library in a simulated browser. Tests sit
+next to the component, for example `button.test.tsx`, and check behaviour such
+as labels, keyboard use and blocked clicks. They do not check how things look.
+
 ## Font
 
 Lato 2.0 is self-hosted in weights 300, 400, 500, 600, 700, 800 and 900. The
 files come unmodified from the `lato-font` npm package (3.0.0) and are under the SIL
 Open Font License; see [`src/fonts/OFL.txt`](src/fonts/OFL.txt). "Lato" is a
 reserved font name, so changed or subsetted files must not keep that name.
+
+`src/fonts/index.ts` overrides the font's ascent and descent in CSS, because the
+files place text higher in the line than Lato does in Figma.
 
 ## Versions held back
 

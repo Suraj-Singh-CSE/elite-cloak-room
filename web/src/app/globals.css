@@ -4,3 +4,17 @@
 @theme inline {
   --font-sans: var(--font-lato);
 }
+
+@layer base {
+  /*
+   * One focus ring for everything: navy outside and white inside, so it shows on both light and
+   * navy backgrounds. The page wrapper is skipped because only the skip link moves focus to it.
+   */
+  :focus-visible:not([tabindex="-1"]) {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-white);
+    /* For elements whose shadow or outline comes from Tailwind classes. */
+    --tw-ring-shadow: 0 0 0 2px var(--color-white);
+  }
+}

@@ -46,6 +46,7 @@ The website opens on <http://localhost:3000>. Before sharing changes, run:
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 
@@ -56,7 +57,7 @@ More detail is in [`web/README.md`](web/README.md).
 - [x] 0.1 Repo setup
 - [x] 0.2 Next.js app setup
 - [x] 0.3 Design tokens
-- [ ] 0.4 Shared components, part 1
+- [x] 0.4 Shared components, part 1
 - [ ] 0.5 Shared components, part 2
 - [ ] 0.6 Component sheet page (review point)
 - [ ] 0.7 Settings file
