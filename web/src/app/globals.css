@@ -6,6 +6,11 @@
 }
 
 @layer base {
+  /* The page behind an open pop-up does not scroll. */
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
   /*
    * One focus ring for everything: navy outside and white inside, so it shows on both light and
    * navy backgrounds. The page wrapper is skipped because only the skip link moves focus to it.

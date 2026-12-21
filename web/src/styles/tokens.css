@@ -53,6 +53,7 @@
   --color-divider: #f0f1f5; /* between rows inside a card */
   --color-line: #e0e3ed; /* cards, inputs, switches that are off */
   --color-line-strong: #bfc2d1; /* filled code boxes */
+  --color-line-on-navy: rgb(229 229 229 / 40%); /* footer */
 
   /* Status. The "strong" shades are for text on the matching soft background. */
   --color-success: #2e9e6b;
@@ -65,7 +66,8 @@
   --color-error-soft: #fdecec;
   --color-error-strong: #9e292e;
 
-  /* Other companies' brand colours */
+  /* Other companies' logos and colours */
+  --color-brand-icon-end: #9fa1ff; /* social icons go from navy to this */
   --color-whatsapp: #25d366;
   --color-whatsapp-hover: color-mix(in srgb, var(--color-whatsapp) 90%, black);
 
@@ -104,6 +106,8 @@
   --text-title-lg--line-height: calc(32 / 24);
 
   /* Page and section headings */
+  --text-heading-xs: 1.625rem; /* 26px: section headings on phones */
+  --text-heading-xs--line-height: calc(32 / 26);
   --text-heading-sm: 1.75rem; /* 28px: dashboard headings, large prices */
   --text-heading-sm--line-height: calc(34 / 28);
   --text-heading: 2rem; /* 32px */
@@ -146,6 +150,7 @@
    */
   --shadow-control: 0 2px 6px color-mix(in srgb, var(--color-navy) 8%, transparent); /* selected tab */
   --shadow-card: 0 10px 30px color-mix(in srgb, var(--color-navy) 6%, transparent);
+  --shadow-menu: 0 12px 32px color-mix(in srgb, var(--color-navy) 14%, transparent); /* account menu */
   --shadow-raised: 0 16px 40px color-mix(in srgb, var(--color-navy) 10%, transparent); /* booking cards, small pop-ups */
   --shadow-feature: 0 14px 34px color-mix(in srgb, var(--color-navy) 25%, transparent); /* recommended plan */
   --shadow-modal: 0 20px 50px color-mix(in srgb, var(--color-navy) 18%, transparent);

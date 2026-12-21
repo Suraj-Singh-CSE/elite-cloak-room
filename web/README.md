@@ -26,9 +26,12 @@ machine, run `npx next telemetry disable` in this folder.
 
 | Path | Contents |
 | --- | --- |
-| `src/app` | Routes, root layout, 404 page and error page |
+| `src/app` | Root layout and 404 page |
+| `src/app/(site)` | Public pages, with the navbar and footer around them. The folder name is not part of the address |
 | `src/components/ui` | Shared components |
-| `src/lib` | Small helpers |
+| `src/components/layout` | Navbar, footer and page width |
+| `src/config` | Contact details and social media addresses. Placeholders until part 0.7 |
+| `src/lib` | Small helpers, and every page address in `routes.ts` |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `next.config.ts` | Next.js settings and security headers |
@@ -73,6 +76,20 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 | `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: sm, plan, status. `dot` |
 | `Pill` | `size`: sm (32px), md (39px) |
 | `Card` | `variant`: elevated, bordered, lavender, navy. `as`, `flush` |
+| `Icon` | `name`: the names in Figma. `size` (24), `label` for icons without text beside them |
+| `IconTile` | `name`. 42px lavender square with an icon |
+| `BrandIcon` | `name`: facebook, x, whatsapp, instagram. `size` (30) |
+| `SectionTitle` | Bold part in `<strong>`: `<strong>Add</strong>-ons`. `as`: h2, h3. `id` |
+| `PageHeader` | `eyebrow`, `title` (coral part in `<em>`), `lead` |
+
+These are in `@/components/layout`:
+
+| Component | Main options |
+| --- | --- |
+| `Navbar` | `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `notificationCount` shows the bell. `variant`: site, dashboard |
+| `Footer` | `contact`, `socialProfiles`; both come from `src/config/site.ts` by default |
+| `SiteShell` | Navbar, `<main>` and footer. Used by the public layout and the 404 page |
+| `Container` | Centres content at the site's width |
 
 - They also accept the normal HTML attributes and `ref`.
 - `className` is for margins and width. It cannot reliably replace a size or
@@ -80,7 +97,12 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 - Use `ButtonLink` to go to a page and `Button` to do something.
 - `Link` and `ButtonLink` open other websites in a new tab, with
   `rel="noopener noreferrer"`.
-- Icons come from `lucide-react`. Buttons set the icon size themselves.
+- Icons are drawn by `lucide-react`. Add new ones to the list in `icon.tsx`. Buttons set the icon
+  size themselves.
+- Each layout needs one `<main id="main-content" tabIndex={-1}>`, for the skip link in the root
+  layout. Pages inside `(site)` already have it.
+- Links in the navbar and footer do not preload their pages yet, because most do not exist. See
+  `menuPrefetch` in `src/lib/routes.ts`.
 - The keyboard focus ring is set once, in `src/app/globals.css`.
 
 ## Tests

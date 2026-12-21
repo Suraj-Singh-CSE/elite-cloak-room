@@ -25,10 +25,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to main content
         </a>
-        {/* Pages render inside this element, so they must not add their own <main>. */}
-        <main id="main-content" tabIndex={-1} className="flex-1 p-6 outline-none">
-          {children}
-        </main>
+        {/* Each layout below this one must have a <main id="main-content" tabIndex={-1}>. */}
+        {children}
       </body>
     </html>
   );
