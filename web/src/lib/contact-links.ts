@@ -4,6 +4,14 @@ export type ContactDetail = {
   isPlaceholder: boolean;
 };
 
+/** The design's text for a number that is not known yet. */
+const unknownNumber = "+91 XXXXX XXXXX";
+
+/** null means the number is not known. A value that is not confirmed is shown, but never linked. */
+export function toContactDetail(value: string | null, isConfirmed: boolean): ContactDetail {
+  return { text: value ?? unknownNumber, isPlaceholder: value === null || !isConfirmed };
+}
+
 /** The number in international form, or undefined if it is not a real, complete number. */
 function phoneNumber({ text, isPlaceholder }: ContactDetail): string | undefined {
   const number = text.replace(/[\s()-]/g, "");

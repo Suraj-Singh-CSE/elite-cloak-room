@@ -1,6 +1,6 @@
+import type { ReactNode } from "react";
 import NextLink from "next/link";
 import { ButtonLink } from "@/components/ui/button";
-import { contact, socialProfiles } from "@/config/site";
 import { cn } from "@/lib/cn";
 import { menuPrefetch, routes } from "@/lib/routes";
 import { AccountMenu } from "./account-menu";
@@ -9,9 +9,10 @@ import { Container } from "./container";
 import { MobileMenu } from "./mobile-menu";
 import { NavLinks } from "./nav-links";
 import { NotificationLink } from "./notification-link";
-import { SocialLinks } from "./social-links";
 
 export type NavbarProps = {
+  /** Bottom of the mobile menu: `<MenuSocialLinks />`, passed in by a server component. */
+  socialLinks: ReactNode;
   /** The logged-in student and what Logout does. Leave it out to show "Login / Sign up". */
   account?: AccountProps;
   /** Shows the bell. The number is hidden at 0. */
@@ -20,7 +21,12 @@ export type NavbarProps = {
   variant?: "site" | "dashboard";
 };
 
-export function Navbar({ account, notificationCount, variant = "site" }: NavbarProps) {
+export function Navbar({
+  socialLinks,
+  account,
+  notificationCount,
+  variant = "site",
+}: NavbarProps) {
   return (
     <header
       className={cn(
@@ -55,14 +61,7 @@ export function Navbar({ account, notificationCount, variant = "site" }: NavbarP
               </ButtonLink>
             )}
           </div>
-          <MobileMenu account={account}>
-            <SocialLinks
-              profiles={socialProfiles}
-              whatsapp={contact.whatsapp}
-              size="sm"
-              className="justify-center pt-3"
-            />
-          </MobileMenu>
+          <MobileMenu account={account}>{socialLinks}</MobileMenu>
         </div>
       </Container>
     </header>

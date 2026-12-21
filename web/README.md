@@ -15,7 +15,7 @@ root:
 | `npm run start --workspace web` | Serve the production build |
 | `npm run lint` | ESLint, with no warnings allowed |
 | `npm run typecheck` | Generate route types, then run TypeScript |
-| `npm test` | Component tests |
+| `npm test` | Tests of the website and of the settings file |
 
 To use another port: `npm run dev -- --port 4000`.
 
@@ -31,13 +31,22 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/app/component-sheet` | All shared components on one page, to compare with Figma |
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
-| `src/config` | Contact details and social media addresses. Placeholders until part 0.7 |
+| `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, and every page address in `routes.ts` |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `next.config.ts` | Next.js settings and security headers |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
+
+## Prices, rules and contact details
+
+They come from [`packages/config`](../packages/config/README.md); never write them in a component.
+
+- The website only displays prices. The backend works out what is charged.
+- Read the settings in server components and pass client components only what they need. This is why
+  `Navbar`, which can be part of a client component, gets its social links from outside.
+- A phone number or email address that is unknown or not confirmed is shown as text, never as a link.
 
 ## Design tokens
 
@@ -87,8 +96,8 @@ These are in `@/components/layout`:
 
 | Component | Main options |
 | --- | --- |
-| `Navbar` | `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `notificationCount` shows the bell. `variant`: site, dashboard |
-| `Footer` | `contact`, `socialProfiles`; both come from `src/config/site.ts` by default |
+| `Navbar` | `socialLinks`: `<MenuSocialLinks />`, required. `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `notificationCount` shows the bell. `variant`: site, dashboard |
+| `Footer` | `contact`, `socialProfiles`; both come from the settings file by default |
 | `SiteShell` | Navbar, `<main>` and footer. Used by the public layout and the 404 page |
 | `Container` | Centres content at the site's width |
 

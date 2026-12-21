@@ -29,12 +29,12 @@ campuses and cities.
 | [`web`](web) | Website, booking flow and student dashboard |
 | [`backend`](backend) | Backend API |
 | [`packages`](packages) | Code and settings shared between apps |
-| [`packages/config`](packages/config) | Prices, rules, contact info and feature flags |
+| [`packages/config`](packages/config) | Prices, rules, contact info and feature flags, with a checker |
 | [`docs`](docs) | Architecture, security and decisions |
 
 ## Getting started
 
-You need Node.js 22 or newer. From the repository root:
+You need Node.js 22.22.2 or newer. From the repository root:
 
 ```bash
 npm ci
@@ -44,13 +44,16 @@ npm run dev
 The website opens on <http://localhost:3000>. Before sharing changes, run:
 
 ```bash
+npm run check:config
 npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
 
-More detail is in [`web/README.md`](web/README.md).
+To change a price, a rule or a contact detail, see
+[`packages/config/README.md`](packages/config/README.md). More about the website
+is in [`web/README.md`](web/README.md).
 
 ## Phase 0 roadmap
 
@@ -60,7 +63,7 @@ More detail is in [`web/README.md`](web/README.md).
 - [x] 0.4 Shared components, part 1
 - [x] 0.5 Shared components, part 2
 - [x] 0.6 Component sheet page (review point)
-- [ ] 0.7 Settings file
+- [x] 0.7 Settings file
 - [ ] 0.8 Backend skeleton
 - [ ] 0.9 Docker for local PostgreSQL and Redis
 - [ ] 0.10 Pipeline (review point)

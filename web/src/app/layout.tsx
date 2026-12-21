@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { businessName } from "@/config/site";
 import { lato } from "@/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Elite Cloak Room",
-    template: "%s | Elite Cloak Room",
+    default: businessName,
+    template: `%s | ${businessName}`,
   },
   description: "Student luggage pick-up, storage and drop-off.",
 };

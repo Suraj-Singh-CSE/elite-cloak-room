@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import NextLink from "next/link";
 import {
+  businessName,
   contact as siteContact,
   socialProfiles as siteSocialProfiles,
   type Contact,
@@ -49,7 +50,7 @@ function FooterHeading({ children }: { children: ReactNode }) {
 }
 
 export type FooterProps = {
-  /** Default: the details in src/config/site.ts. */
+  /** Default: the details in packages/config/settings.json. */
   contact?: Contact;
   socialProfiles?: SocialProfiles;
 };
@@ -127,7 +128,7 @@ export function Footer({
 
         <div className="mt-8 flex flex-col-reverse items-center gap-2 border-t border-line-on-navy pt-8 md:flex-row md:justify-between xl:mt-16.5 xl:pt-7.25">
           <p className="text-label leading-tight text-on-navy-muted">
-            © <CurrentYear builtIn={year} /> Elite Cloak Room. All rights reserved.
+            © <CurrentYear builtIn={year} /> {businessName}. All rights reserved.
           </p>
           <p className="text-title-sm leading-tight font-light">
             Elite<span className="font-black text-coral">Cloak</span>Room

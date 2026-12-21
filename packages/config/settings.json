@@ -1,0 +1,160 @@
+{
+  "$schema": "./settings.schema.json",
+
+  "business": {
+    "name": "Elite Cloak Room",
+    "currency": "INR",
+    "timeZone": "Asia/Kolkata"
+  },
+
+  "contact": {
+    "phone": null,
+    "whatsapp": null,
+    "email": "hello@elitecloakroom.com",
+    "address": null,
+    "socialProfiles": {
+      "facebook": null,
+      "x": null,
+      "instagram": null
+    }
+  },
+
+  "support": {
+    "hours": [
+      { "id": "weekdays", "days": ["mon", "tue", "wed", "thu", "fri", "sat"], "opens": "09:00", "closes": "20:00" },
+      { "id": "sunday", "days": ["sun"], "opens": "10:00", "closes": "18:00" }
+    ],
+    "replyWithinHours": 24
+  },
+
+  "locations": [
+    { "id": "lpu", "name": "LPU Campus", "city": "Phagwara", "state": "Punjab", "status": "live" }
+  ],
+
+  "itemPrices": {
+    "standardPaise": 14900,
+    "bulkyPaise": 29900
+  },
+
+  "items": [
+    { "id": "mattress", "name": "Mattress", "size": "standard", "canBeAddOn": false },
+    { "id": "pillow", "name": "Pillow", "size": "standard", "canBeAddOn": false },
+    { "id": "medium-box", "name": "Medium box", "size": "standard", "canBeAddOn": true },
+    { "id": "trolley-bag", "name": "Trolley / bag", "size": "standard", "canBeAddOn": true },
+    { "id": "bucket", "name": "Bucket", "size": "standard", "canBeAddOn": false },
+    { "id": "cooler", "name": "Cooler", "size": "bulky", "canBeAddOn": true },
+    { "id": "cycle", "name": "Cycle", "size": "bulky", "canBeAddOn": true }
+  ],
+
+  "plans": {
+    "basic": {
+      "name": "Basic",
+      "pricePaise": 55900,
+      "includes": [
+        { "item": "mattress", "quantity": 1 },
+        { "item": "pillow", "quantity": 2 },
+        { "item": "medium-box", "quantity": 1 },
+        { "item": "trolley-bag", "quantity": 1 },
+        { "item": "bucket", "quantity": 1 }
+      ]
+    },
+    "group": {
+      "name": "Group",
+      "pricePerPersonPaise": 49900,
+      "minPeople": 2,
+      "maxPeople": 4,
+      "holdHours": 48
+    },
+    "custom": {
+      "name": "Custom"
+    }
+  },
+
+  "packing": {
+    "pricePaise": 19900
+  },
+
+  "storage": {
+    "includedDays": 60,
+    "extraWeekPaise": 14900,
+    "maxExtraWeeks": 16,
+    "reminderDaysBeforeEnd": 7
+  },
+
+  "visits": {
+    "timeSlots": [
+      { "id": "morning", "start": "09:00", "end": "11:00" },
+      { "id": "midday", "start": "11:00", "end": "13:00" },
+      { "id": "afternoon", "start": "14:00", "end": "16:00" },
+      { "id": "evening", "start": "16:00", "end": "18:00" }
+    ],
+    "freeFromDaysAhead": 2,
+    "shortNoticePaise": null,
+    "sameDayPaise": 9900,
+    "freeRescheduleHours": 24
+  },
+
+  "discounts": {
+    "earlyBird": {
+      "percent": 10,
+      "fromDaysAhead": 14
+    },
+    "referral": {
+      "friendDiscountPaise": 10000,
+      "referrerCreditPaise": 10000
+    }
+  },
+
+  "cancellation": {
+    "fullRefundDaysBefore": null,
+    "lateFeePaise": null,
+    "pickUpDayFeePaise": null,
+    "planRefundableAfterPickUp": false,
+    "refundWorkingDays": { "min": 5, "max": 7 }
+  },
+
+  "tax": {
+    "includedInPrices": true
+  },
+
+  "damageCover": {
+    "maxPaise": null
+  },
+
+  "features": {
+    "groupBooking": false,
+    "customPlan": false,
+    "packing": false,
+    "sameDay": false,
+    "earlyBird": false,
+    "referral": false,
+    "onlinePayment": false,
+    "googleLogin": false
+  },
+
+  "unconfirmed": [
+    { "path": "contact.phone", "question": "Which phone number should students call?" },
+    { "path": "contact.whatsapp", "question": "Which WhatsApp number should students message?" },
+    { "path": "contact.email", "question": "Is hello@elitecloakroom.com the real support address? It is a sample." },
+    { "path": "contact.address", "question": "What is the full address of the warehouse or office?" },
+    { "path": "support.hours", "question": "Are these hours right? The design shows Sunday closing at 6 PM in one place and 4 PM in another. What are the extended hours on pick-up and drop-off days?" },
+    { "path": "itemPrices", "question": "Are the item prices final (standard and bulky)? Does an extra item on a Basic or Group plan cost the same as in the Custom plan?" },
+    { "path": "plans.basic", "question": "Are the Basic price and the items it includes final?" },
+    { "path": "plans.group", "question": "Is the Group price final? What happens if a roommate has not joined when the hold ends: does the booking move to Basic, or is the difference refunded?" },
+    { "path": "packing.pricePaise", "question": "Is the packing price final?" },
+    { "path": "storage", "question": "Are the 60 days and the price of an extra week final? Are extra weeks charged automatically if a student does not book a drop-off?" },
+    { "path": "visits.timeSlots", "question": "Are these four time slots right?" },
+    { "path": "visits.shortNoticePaise", "question": "What does a visit cost when it is booked exactly 1 day ahead? The design only gives same day, and 2 or more days ahead (free)." },
+    { "path": "visits.sameDayPaise", "question": "Is the same-day price final?" },
+    { "path": "visits.freeRescheduleHours", "question": "Can a slot be changed free of charge up to 24 hours before it starts?" },
+    { "path": "discounts.earlyBird", "question": "Is the early-bird discount final? Are the days counted back from the pick-up date or from the end of the semester? The design says both." },
+    { "path": "discounts.referral", "question": "Do the friend and the referrer each get this amount?" },
+    { "path": "cancellation.fullRefundDaysBefore", "question": "How many days before the pick-up must a student cancel to get a full refund?" },
+    { "path": "cancellation.lateFeePaise", "question": "What is the fee for cancelling later than that, but before the pick-up day?" },
+    { "path": "cancellation.pickUpDayFeePaise", "question": "What is the fee for cancelling on the pick-up day?" },
+    { "path": "cancellation.planRefundableAfterPickUp", "question": "Is it right that the plan is not refunded after pick-up? Are unused add-ons refunded?" },
+    { "path": "cancellation.refundWorkingDays", "question": "How many working days does a refund take? Some screens say 5 to 7, the policy leaves it open." },
+    { "path": "tax.includedInPrices", "question": "Do the prices include taxes? Should invoices show GST?" },
+    { "path": "damageCover.maxPaise", "question": "What does Damage cover pay for, and what is the highest amount?" }
+  ]
+}

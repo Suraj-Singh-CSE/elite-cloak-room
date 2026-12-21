@@ -1,5 +1,6 @@
 import { Container } from "@/components/layout/container";
 import { Footer } from "@/components/layout/footer";
+import { MenuSocialLinks } from "@/components/layout/menu-social-links";
 import { Navbar } from "@/components/layout/navbar";
 import { DemoNavbar } from "./demo-navbar";
 import { GroupTitle, NavbarFrame } from "./parts";
@@ -15,19 +16,19 @@ function FrameTitle({ children }: { children: string }) {
 export function Navbars() {
   return (
     <>
-      <FrameTitle>Visitor: no options</FrameTitle>
+      <FrameTitle>Visitor: no account</FrameTitle>
       <NavbarFrame>
-        <Navbar />
+        <Navbar socialLinks={<MenuSocialLinks />} />
       </NavbarFrame>
 
       <FrameTitle>Logged in: account</FrameTitle>
-      <DemoNavbar />
+      <DemoNavbar socialLinks={<MenuSocialLinks />} />
 
       <FrameTitle>{'Dashboard: account, variant="dashboard", notificationCount={3}'}</FrameTitle>
-      <DemoNavbar variant="dashboard" notificationCount={3} />
+      <DemoNavbar socialLinks={<MenuSocialLinks />} variant="dashboard" notificationCount={3} />
 
       <FrameTitle>{'Dashboard: account, variant="dashboard", notificationCount={12}'}</FrameTitle>
-      <DemoNavbar variant="dashboard" notificationCount={12} />
+      <DemoNavbar socialLinks={<MenuSocialLinks />} variant="dashboard" notificationCount={12} />
     </>
   );
 }
