@@ -102,8 +102,8 @@ open it again.
 
 ## Vulnerable libraries and leaked keys
 
-- [ ] Code, library and secret scans on every pull request
-  (built in part 0.10, see [Pipeline](pipeline.md); tick this after the first run on GitHub)
+- [x] Code, library and secret scans on every pull request
+  (built in part 0.10, see [Pipeline](pipeline.md))
 - [ ] Secrets kept outside the code (the secret scan checks every commit, and
   GitHub refuses a push with a key it recognises; the servers do not exist yet)
 - [ ] Only framework versions that still receive security patches (Dependabot
