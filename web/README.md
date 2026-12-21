@@ -28,6 +28,7 @@ machine, run `npx next telemetry disable` in this folder.
 | --- | --- |
 | `src/app` | Root layout and 404 page |
 | `src/app/(site)` | Public pages, with the navbar and footer around them. The folder name is not part of the address |
+| `src/app/component-sheet` | All shared components on one page, to compare with Figma |
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
 | `src/config` | Contact details and social media addresses. Placeholders until part 0.7 |
@@ -104,6 +105,26 @@ These are in `@/components/layout`:
 - Links in the navbar and footer do not preload their pages yet, because most do not exist. See
   `menuPrefetch` in `src/lib/routes.ts`.
 - The keyboard focus ring is set once, in `src/app/globals.css`.
+
+## Component sheet
+
+One page shows every design token and shared component with its options, to compare with Figma. Run
+`npm run dev` and open <http://localhost:3000/component-sheet>.
+
+A production build answers with the 404 page at that address. To include the sheet, for example in a
+test deployment, set the variable when building:
+
+```bash
+SHOW_COMPONENT_SHEET=true npm run build
+```
+
+On Windows, put `SHOW_COMPONENT_SHEET=true` in `web/.env.local` and run `npm run build`. The variable
+is read during the build, so changing it needs a new build. Search engines are told not to index the
+page.
+
+When you add a component or an option, add it to `src/app/component-sheet/_sections`. New icons
+appear on their own. A new colour, font size, radius or shadow goes in `token-names.ts` there; a test
+fails if it is missing.
 
 ## Tests
 

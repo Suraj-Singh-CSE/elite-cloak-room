@@ -25,6 +25,8 @@ const icons = {
 
 export type BrandIconName = keyof typeof icons;
 
+export const brandIconNames = Object.keys(icons) as BrandIconName[];
+
 type BrandIconProps = {
   name: BrandIconName;
   /** Default: 30px. The drawing fills about half of it. */
