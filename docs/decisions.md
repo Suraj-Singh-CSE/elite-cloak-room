@@ -15,6 +15,6 @@ Newest entries go at the bottom of each table.
 
 | Question | Needed by | Notes |
 | --- | --- | --- |
-| Spring Boot 3 or 4? | 0.4 | Free security patches for 3.5, the last 3.x line, ended on 30 June 2026. A supported 4.x version is recommended. |
-| Referral discount amount | 0.2 | Not stated in the design |
+| Spring Boot 3 or 4? | 0.8 | Free security patches for 3.5, the last 3.x line, ended on 30 June 2026. A supported 4.x version is recommended. |
+| Referral discount amount | 0.7 | Not stated in the design |
 | Final prices and contact details | Before launch | The design uses sample values |

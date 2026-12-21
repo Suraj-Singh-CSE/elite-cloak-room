@@ -24,7 +24,7 @@ flowchart TD
 - **The server decides.** Prices, totals, permissions and booking status are
   always worked out by the API. A total shown in a browser is an estimate.
 - **One source for business values.** Prices, rules, contact info and feature
-  flags live in `config/`. Secrets never do.
+  flags live in `packages/config`. Secrets never do.
 - **Payments are confirmed by webhook.** A booking is confirmed only after a
   Razorpay webhook with a valid signature.
 - **Ready for more locations.** Campuses and cities are data, not code.
@@ -37,4 +37,4 @@ flowchart TD
 | PostgreSQL | Neon |
 | DNS, HTTPS and protection | Cloudflare |
 
-This will be confirmed in part 0.10.
+This will be confirmed when staging is set up.

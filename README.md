@@ -25,35 +25,37 @@ campuses and cities.
 
 | Folder | Contents |
 | --- | --- |
-| [`apps/web`](apps/web) | Website, booking flow and student dashboard |
-| [`apps/api`](apps/api) | Backend API |
-| [`config`](config) | Prices, rules, contact info and feature flags |
-| [`infra`](infra) | Local services and deployment |
+| [`web`](web) | Website, booking flow and student dashboard |
+| [`backend`](backend) | Backend API |
+| [`packages`](packages) | Code and settings shared between apps |
+| [`packages/config`](packages/config) | Prices, rules, contact info and feature flags |
 | [`docs`](docs) | Architecture, security and decisions |
 
 ## Phase 0 roadmap
 
-- [x] 0.1 Repository structure, Git rules, README
-- [ ] 0.2 Business config file
-- [ ] 0.3 Local PostgreSQL and Redis
-- [ ] 0.4 Backend skeleton
-- [ ] 0.5 Database foundation
-- [ ] 0.6 Security foundation
-- [ ] 0.7 Website skeleton and design tokens
-- [ ] 0.8 Shared UI components
-- [ ] 0.9 CI pipeline and security scans
-- [ ] 0.10 Staging deployment
+- [x] 0.1 Repo setup
+- [ ] 0.2 Next.js app setup
+- [ ] 0.3 Design tokens
+- [ ] 0.4 Shared components, part 1
+- [ ] 0.5 Shared components, part 2
+- [ ] 0.6 Component sheet page (review point)
+- [ ] 0.7 Settings file
+- [ ] 0.8 Backend skeleton
+- [ ] 0.9 Docker for local PostgreSQL and Redis
+- [ ] 0.10 Pipeline (review point)
 
 ## Working rules
 
-1. `main` is changed only through pull requests.
-2. Branches are named `phase-<n>/<part>-<short-name>`, for example
-   `phase-0/01-repo-foundation`.
+1. `main` holds approved work and is changed only through pull requests from
+   `develop`.
+2. `develop` collects finished parts. Each part is built on its own branch,
+   named `phase-<n>/<part>-<short-name>`, and joins `develop` after review.
 3. Commit messages follow `type: summary`, using `feat`, `fix`, `docs`,
    `chore`, `refactor` or `test`.
 4. Secrets never go into Git. Copy `.env.example` to `.env` and fill it in
    locally.
-5. Prices, business rules, contact info and feature flags live in `config/`,
+5. Prices, business rules, contact info and feature flags live in
+   `packages/config`,
    never hardcoded in the apps.
 
 ## Documentation
