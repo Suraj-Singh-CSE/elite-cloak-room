@@ -7,7 +7,8 @@ brought back when they return.
 The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
-> **Status:** Phase 0 (foundation). There is no runnable app yet.
+> **Status:** Phase 0 (foundation). The website runs with a placeholder home
+> page; the backend has not been started.
 
 ## Tech stack
 
@@ -31,10 +32,29 @@ campuses and cities.
 | [`packages/config`](packages/config) | Prices, rules, contact info and feature flags |
 | [`docs`](docs) | Architecture, security and decisions |
 
+## Getting started
+
+You need Node.js 22 or newer. From the repository root:
+
+```bash
+npm ci
+npm run dev
+```
+
+The website opens on <http://localhost:3000>. Before sharing changes, run:
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
+
+More detail is in [`web/README.md`](web/README.md).
+
 ## Phase 0 roadmap
 
 - [x] 0.1 Repo setup
-- [ ] 0.2 Next.js app setup
+- [x] 0.2 Next.js app setup
 - [ ] 0.3 Design tokens
 - [ ] 0.4 Shared components, part 1
 - [ ] 0.5 Shared components, part 2
@@ -55,8 +75,7 @@ campuses and cities.
 4. Secrets never go into Git. Copy `.env.example` to `.env` and fill it in
    locally.
 5. Prices, business rules, contact info and feature flags live in
-   `packages/config`,
-   never hardcoded in the apps.
+   `packages/config`, never hardcoded in the apps.
 
 ## Documentation
 
