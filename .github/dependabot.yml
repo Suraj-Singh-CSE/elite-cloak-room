@@ -1,0 +1,97 @@
+# Weekly pull requests with new versions. How to handle them: docs/pipeline.md.
+#
+# A version that is held back on purpose is under "ignore", with the reason.
+#
+# cooldown: a new version waits a week, because harmful releases are usually found within days.
+#
+# Security updates follow none of this. GitHub opens them against main, because it uses these
+# settings only for the default branch and target-branch names another.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:10"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint, part of the Next.js lint rules, supports TypeScript below 6.1 only.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
+      # The types must describe the Node.js version we run: see .nvmrc.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: maven
+    directory: /backend
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:20"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Spring Boot 4.1 and springdoc 3.2.0 belong together: springdoc 3.2.1 and newer are for 4.2.
+      # Update both by hand, in one pull request. Patches of Spring Boot 4.1 still get one.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.springdoc:*"
+        versions: ["(3.2.0,)"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:30"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:40"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      images-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A new major cannot read the old data, and Neon must have it too: docs/local-services.md.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
