@@ -69,6 +69,8 @@ export default function HowItWorksPage() {
       />
 
       <PageSection label="The four steps">
+        {/* No heading in the design; this one keeps the heading levels in order. */}
+        <h2 className="sr-only">The four steps</h2>
         <StepList steps={stepList} firstMedia="start" />
       </PageSection>
 

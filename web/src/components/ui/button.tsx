@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import NextLink from "next/link";
 import { cn } from "@/lib/cn";
 import { linkTarget } from "@/lib/link-target";
+import { prefetchFor } from "@/lib/routes";
 import { Spinner } from "./spinner";
 
 type ButtonVariant =
@@ -180,7 +181,10 @@ export function Button({
   );
 }
 
-/** A link that looks like a button. Use it to go to a page; use Button to do something. */
+/**
+ * A link that looks like a button. Use it to go to a page; use Button to do something. Without
+ * `prefetch`, it preloads only pages that are built; see `prefetchFor`.
+ */
 export function ButtonLink({
   variant,
   size = "lg",
@@ -194,6 +198,7 @@ export function ButtonLink({
   return (
     <NextLink
       {...props}
+      prefetch={props.prefetch === undefined ? prefetchFor(props.href) : props.prefetch}
       {...linkTarget(props)}
       className={cn(buttonClasses({ variant, size, fullWidth }, className), gapClasses[size])}
     >

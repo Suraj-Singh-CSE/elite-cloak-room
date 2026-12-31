@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import NextLink from "next/link";
 import { ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { menuPrefetch, routes } from "@/lib/routes";
+import { prefetchFor, routes } from "@/lib/routes";
 import { AccountMenu } from "./account-menu";
 import type { AccountProps } from "./account-menu-items";
 import { Container } from "./container";
@@ -37,7 +37,7 @@ export function Navbar({
       <Container className="flex items-center justify-between gap-3.5 lg:gap-10">
         <NextLink
           href={routes.home}
-          prefetch={menuPrefetch}
+          prefetch={prefetchFor(routes.home)}
           className="text-title-sm leading-tight font-bold whitespace-nowrap text-coral lg:min-w-48.5 lg:text-title-lg"
         >
           Elite Cloak Room
@@ -56,7 +56,12 @@ export function Navbar({
             {account ? (
               <AccountMenu {...account} />
             ) : (
-              <ButtonLink href={routes.login} prefetch={menuPrefetch} variant="outline" size="sm">
+              <ButtonLink
+                href={routes.login}
+                prefetch={prefetchFor(routes.login)}
+                variant="outline"
+                size="sm"
+              >
                 Login / Sign up
               </ButtonLink>
             )}

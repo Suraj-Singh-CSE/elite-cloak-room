@@ -41,6 +41,9 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/styles` | Design tokens |
 | `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
 | `next.config.ts` | Next.js settings and security headers |
+| `src/proxy.ts` | Content Security Policy with a new nonce for every page; the policy is in `src/lib/content-security-policy.ts` |
+| `src/app/sitemap.ts`, `src/app/robots.ts` | `/sitemap.xml` (the pages in `builtRoutes`) and `/robots.txt` |
+| `src/app/opengraph-image.tsx`, `src/app/icon.tsx` | Link preview image and browser tab icon, drawn in code |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
 
@@ -73,6 +76,22 @@ The addresses start with the website's own address, from the `SITE_URL` variable
 `https://elitecloakroom.com`. Without it, `http://localhost:3000` is used, which is right on your own
 computer only. Set it for every deployment, then build again; it is read during the build, like
 `SHOW_COMPONENT_SHEET`. A wrong value, such as one with a path, stops the build with an explanation.
+
+Every page also gets the link preview image from `src/app/opengraph-image.tsx`. `/sitemap.xml` lists
+the pages in `builtRoutes` (`src/lib/routes.ts`), and `/robots.txt` keeps search engines out of
+`/component-sheet` and `/dashboard`.
+
+## Content Security Policy
+
+`src/proxy.ts` sends a strict policy with a new nonce on every page, so only the scripts Next.js
+wrote can run; [docs/security.md](../docs/security.md#the-website-today) has the details. This is
+why every page is rendered when it is requested (`connection()` in `src/app/layout.tsx`) and the build
+lists the pages as `ƒ` (dynamic). `SITE_URL` and `SHOW_COMPONENT_SHEET` are still read when the site
+is built: `next.config.ts` writes their values into the build.
+
+Anything from another website, such as a script, a font, an image or an API, is blocked until it is
+added to `src/lib/content-security-policy.ts`. If the browser console shows "Refused to load", that
+is the reason.
 
 ## Design tokens
 
@@ -158,8 +177,10 @@ These are in `@/components/layout`:
   size themselves.
 - Each layout needs one `<main id="main-content" tabIndex={-1}>`, for the skip link in the root
   layout. Pages inside `(site)` already have it.
-- Links in the navbar and footer do not preload their pages yet, because most do not exist. See
-  `menuPrefetch` in `src/lib/routes.ts`.
+- Links preload only pages that are built, so that no link loads a 404 in the background.
+  `Link` and `ButtonLink` do this by themselves; a plain `next/link` needs
+  `prefetch={prefetchFor(href)}`. When you build a page, add its address to `builtRoutes` in
+  `src/lib/routes.ts`; it then also appears in the sitemap.
 - The keyboard focus ring is set once, in `src/app/globals.css`.
 
 ## Component sheet

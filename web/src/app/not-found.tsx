@@ -3,7 +3,7 @@ import { SiteShell } from "@/components/layout/site-shell";
 import { NotFoundIllustration } from "@/components/illustrations/not-found-illustration";
 import { ButtonLink } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
-import { menuPrefetch, routes } from "@/lib/routes";
+import { prefetchFor, routes } from "@/lib/routes";
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -39,14 +39,14 @@ export default function NotFound() {
             </span>
           </p>
 
-          {/* Links to pages that are not built yet would preload a 404; see menuPrefetch. */}
+          {/* Links to pages that are not built yet would preload a 404; see prefetchFor. */}
           <div className="flex flex-wrap justify-center gap-3.5 pt-2.5">
-            <ButtonLink href={routes.home} size="xl">
+            <ButtonLink href={routes.home} prefetch={prefetchFor(routes.home)} size="xl">
               Go to homepage
             </ButtonLink>
             <ButtonLink
               href={routes.book}
-              prefetch={menuPrefetch}
+              prefetch={prefetchFor(routes.book)}
               variant="outline-accent"
               size="xl"
             >
@@ -64,7 +64,7 @@ export default function NotFound() {
             <ul className="flex flex-wrap items-center justify-center gap-2.5">
               {popularLinks.map(({ label, href }) => (
                 <li key={href}>
-                  <Link href={href} prefetch={menuPrefetch}>
+                  <Link href={href} prefetch={prefetchFor(href)}>
                     {label}
                   </Link>
                 </li>

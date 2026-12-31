@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
-import { isCurrentPage, mainNavigation, menuPrefetch, routes } from "@/lib/routes";
+import { isCurrentPage, mainNavigation, prefetchFor, routes } from "@/lib/routes";
 import { AccountMenuItems, type AccountProps } from "./account-menu-items";
 
 type MobileMenuProps = {
@@ -73,7 +73,7 @@ export function MobileMenu({ account, children }: MobileMenuProps) {
                 <li key={href} className="border-b border-divider">
                   <NextLink
                     href={href}
-                    prefetch={menuPrefetch}
+                    prefetch={prefetchFor(href)}
                     aria-current={isCurrent ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-2.5 py-4.5 text-title-sm leading-tight",
@@ -99,11 +99,16 @@ export function MobileMenu({ account, children }: MobileMenuProps) {
         )}
 
         <div className="mt-auto flex flex-col gap-3 pt-6">
-          <ButtonLink href={routes.book} prefetch={menuPrefetch} fullWidth>
+          <ButtonLink href={routes.book} prefetch={prefetchFor(routes.book)} fullWidth>
             Book Now
           </ButtonLink>
           {!account && (
-            <ButtonLink href={routes.login} prefetch={menuPrefetch} variant="outline" fullWidth>
+            <ButtonLink
+              href={routes.login}
+              prefetch={prefetchFor(routes.login)}
+              variant="outline"
+              fullWidth
+            >
               Login / Sign up
             </ButtonLink>
           )}

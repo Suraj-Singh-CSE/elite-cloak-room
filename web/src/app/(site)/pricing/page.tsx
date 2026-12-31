@@ -75,6 +75,8 @@ export default function PricingPage() {
       />
 
       <PageSection label="Plans" className="md:pt-14">
+        {/* No heading in the design; this one keeps the heading levels in order. */}
+        <h2 className="sr-only">Plans</h2>
         <EarlyBirdBanner {...earlyBirdBanner} comingSoonLabel={comingSoon} />
         <ul className="grid items-start gap-6 lg:grid-cols-3">
           {plans.map((plan) => (

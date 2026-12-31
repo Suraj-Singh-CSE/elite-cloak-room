@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/cn";
 import { emailLink, phoneLink, whatsappLink } from "@/lib/contact-links";
 import { linkTarget } from "@/lib/link-target";
-import { mainNavigation, menuPrefetch, routes } from "@/lib/routes";
+import { mainNavigation, prefetchFor, routes } from "@/lib/routes";
 import { Container } from "./container";
 import { CurrentYear } from "./current-year";
 import { SocialLinks } from "./social-links";
@@ -27,7 +27,11 @@ const itemClasses = "inline-block py-1 leading-tight underline-offset-4";
 
 function FooterLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <NextLink href={href} prefetch={menuPrefetch} className={cn(itemClasses, "hover:underline")}>
+    <NextLink
+      href={href}
+      prefetch={prefetchFor(href)}
+      className={cn(itemClasses, "hover:underline")}
+    >
       {children}
     </NextLink>
   );

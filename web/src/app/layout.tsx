@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { businessName, siteUrl } from "@/config/site";
 import { lato } from "@/fonts";
 import "./globals.css";
@@ -18,7 +19,12 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Renders every page when it is requested, so that Next.js can put the nonce of the Content
+  // Security Policy from src/proxy.ts on its scripts. A page built in advance has no nonce, and its
+  // scripts would be blocked.
+  await connection();
+
   return (
     <html lang="en-IN" className={lato.variable}>
       <body className="flex min-h-dvh flex-col text-ink antialiased">

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { businessName, siteUrl } from "@/config/site";
+import { ogImage } from "./og-image";
 
 export type PageMetadataOptions = {
   /** Shown as "Pricing | Elite Cloak Room". Leave it out on the home page to show only the name. */
@@ -11,8 +12,9 @@ export type PageMetadataOptions = {
 };
 
 /**
- * Metadata for a public page: title, description, canonical address and Open Graph, all with the
- * address from SITE_URL. Use it as `export const metadata = pageMetadata({ ... })`.
+ * Metadata for a public page: title, description, canonical address and Open Graph with the link
+ * preview image, all with the address from SITE_URL. Use it as
+ * `export const metadata = pageMetadata({ ... })`.
  */
 export function pageMetadata({ title, description, path }: PageMetadataOptions): Metadata {
   // "//" at the start would point to another website.
@@ -22,7 +24,9 @@ export function pageMetadata({ title, description, path }: PageMetadataOptions):
   const url = new URL(path, siteUrl).href;
 
   return {
-    title,
+    // Without a title, the page would have no <title> at all: a title of `undefined` replaces the
+    // default of the root layout instead of falling back to it.
+    title: title ?? { absolute: businessName },
     description,
     alternates: { canonical: url },
     openGraph: {
@@ -32,6 +36,8 @@ export function pageMetadata({ title, description, path }: PageMetadataOptions):
       title: title ? `${title} | ${businessName}` : businessName,
       description,
       url,
+      images: [ogImage],
     },
+    twitter: { card: "summary_large_image" },
   };
 }

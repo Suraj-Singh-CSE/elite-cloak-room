@@ -40,7 +40,9 @@
   /* Text on light backgrounds, darkest first */
   --color-ink: #141414; /* headings and main text */
   --color-ink-light: #4f4f4f; /* intro paragraphs */
-  --color-muted: #6b6b7a; /* secondary text and icons */
+  /* Secondary text and icons. One step darker than #6b6b7a in Figma, which is 4.49:1 on
+     lavender-soft, just under the 4.5:1 that WCAG AA asks for. */
+  --color-muted: #6a6a79;
   --color-faint: #8a8fa3; /* placeholders and price units */
   --color-disabled: #b2b5bf;
 

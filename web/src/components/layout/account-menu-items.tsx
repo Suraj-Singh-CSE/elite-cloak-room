@@ -1,7 +1,7 @@
 import NextLink from "next/link";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
-import { menuPrefetch, routes } from "@/lib/routes";
+import { prefetchFor, routes } from "@/lib/routes";
 
 export type NavbarUser = { name: string; phone: string };
 
@@ -40,7 +40,11 @@ export function AccountMenuItems({
       <ul>
         {links.map(({ label, href, icon }) => (
           <li key={href}>
-            <NextLink href={href} prefetch={menuPrefetch} className={cn(rowClasses, "text-navy")}>
+            <NextLink
+              href={href}
+              prefetch={prefetchFor(href)}
+              className={cn(rowClasses, "text-navy")}
+            >
               <Icon name={icon} size={18} className="text-muted" />
               {label}
             </NextLink>
