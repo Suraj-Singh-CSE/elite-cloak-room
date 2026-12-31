@@ -19,5 +19,11 @@ it("has one h1 and a heading for every section", () => {
 it("has no form, because signing up for a new city has no API yet", () => {
   const { container } = render(<HomePage />);
   expect(container.querySelector("form, input")).toBeNull();
-  expect(screen.getByRole("link", { name: "Notify me" })).toHaveAttribute("href");
+  // No contact detail is confirmed in the settings yet, so it goes to the Support page and says so.
+  expect(
+    screen.getByRole("link", { name: "Notify me — opens our support page" }),
+  ).toHaveAttribute("href", "/support");
+  expect(
+    screen.getByText("Message us your city and we'll tell you when we launch there."),
+  ).toBeInTheDocument();
 });

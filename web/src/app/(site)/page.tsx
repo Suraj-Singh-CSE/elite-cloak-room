@@ -10,7 +10,7 @@ import {
   earlyBirdText,
   landingPlans,
   locationsByStatus,
-  notifyHref,
+  notifyTarget,
 } from "./_landing/landing-data";
 import { LandingOperation } from "./_landing/operation";
 import { LandingPresence } from "./_landing/presence";
@@ -41,7 +41,7 @@ export default function HomePage() {
         earlyBird={earlyBirdText(settings)}
         addOns={addOnsLine(settings)}
       />
-      <LandingPresence live={live} comingSoon={comingSoon} notifyHref={notifyHref(contact)} />
+      <LandingPresence live={live} comingSoon={comingSoon} notify={notifyTarget(contact)} />
       <CtaBand
         title={
           <>

@@ -132,10 +132,16 @@ export function locationsByStatus(settings: Settings) {
   };
 }
 
+export type NotifyTarget = { href: string; destination: "whatsapp" | "email" | "support" };
+
 /**
  * Where "Notify me" goes. There is no sign-up form or API for it yet, so it opens WhatsApp, or an
  * email, once that contact detail is confirmed in the settings; until then, the Support page.
  */
-export function notifyHref(contact: Contact): string {
-  return whatsappLink(contact.whatsapp) ?? emailLink(contact.email) ?? routes.support;
+export function notifyTarget(contact: Contact): NotifyTarget {
+  const whatsapp = whatsappLink(contact.whatsapp);
+  if (whatsapp) return { href: whatsapp, destination: "whatsapp" };
+  const email = emailLink(contact.email);
+  if (email) return { href: email, destination: "email" };
+  return { href: routes.support, destination: "support" };
 }

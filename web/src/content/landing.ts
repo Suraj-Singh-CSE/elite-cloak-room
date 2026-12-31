@@ -162,8 +162,15 @@ export const landingPresence = {
     "Map of India made of small hexagons. A coral marker shows our live campus in Punjab; lavender marks show places we plan to reach.",
   notify: {
     question: "Not in your city yet? Get notified when we launch.",
-    prompt: "Tell us which city you're in",
+    /** Plain text beside the button. There is no sign-up form yet, so it must not look like one. */
+    statement: "Message us your city and we'll tell you when we launch there.",
     action: "Notify me",
+    /** Accessible name of the button, by where it goes. */
+    actionLabel: {
+      whatsapp: "Notify me — opens WhatsApp",
+      email: "Notify me — opens an email to us",
+      support: "Notify me — opens our support page",
+    },
   },
 };
 

@@ -6,7 +6,7 @@ import { PageSection } from "@/components/sections/page-section";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { landingPresence } from "@/content/landing";
-import { locationName } from "./landing-data";
+import { locationName, type NotifyTarget } from "./landing-data";
 
 type Location = Settings["locations"][number];
 
@@ -21,11 +21,12 @@ const mapMarkers: Record<string, { left: string; top: string }> = {
 export type LandingPresenceProps = {
   live: readonly Location[];
   comingSoon: readonly Location[];
-  notifyHref: string;
+  /** Where "Notify me" goes: there is no sign-up form yet. */
+  notify: NotifyTarget;
 };
 
 /** Figma: "Our Presence — Option 1 (map + panel)", frame 2115:28. */
-export function LandingPresence({ live, comingSoon, notifyHref }: LandingPresenceProps) {
+export function LandingPresence({ live, comingSoon, notify: target }: LandingPresenceProps) {
   const { title, heading, notify } = landingPresence;
   const marked = live.find((location) => location.id in mapMarkers);
   const marker = marked && mapMarkers[marked.id];
@@ -114,11 +115,15 @@ export function LandingPresence({ live, comingSoon, notifyHref }: LandingPresenc
           <div className="flex flex-col gap-2.5">
             <p className="text-body-sm text-muted">{notify.question}</p>
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white p-2 shadow-card">
-              <p className="flex min-w-0 flex-1 items-center gap-2.5 px-3.5 text-body-md text-muted">
-                <Icon name="map-pin" size={18} />
-                {notify.prompt}
+              <p className="flex min-w-0 flex-1 items-center gap-2.5 px-2 text-body-sm font-medium text-ink">
+                <Icon name="message" size={18} className="text-coral" />
+                {notify.statement}
               </p>
-              <ButtonLink href={notifyHref} size="md">
+              <ButtonLink
+                href={target.href}
+                size="md"
+                aria-label={notify.actionLabel[target.destination]}
+              >
                 {notify.action}
               </ButtonLink>
             </div>

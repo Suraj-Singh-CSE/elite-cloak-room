@@ -10,7 +10,7 @@ import {
   landingPlans,
   locationName,
   locationsByStatus,
-  notifyHref,
+  notifyTarget,
 } from "./landing-data";
 
 /** The real settings with some switches changed. */
@@ -135,7 +135,7 @@ describe("locations", () => {
   });
 });
 
-describe("notifyHref", () => {
+describe("notifyTarget", () => {
   const unknown = { text: "+91 XXXXX XXXXX", isPlaceholder: true };
   const contact = (whatsapp: Contact["whatsapp"], email: Contact["email"]): Contact => ({
     phone: unknown,
@@ -144,16 +144,20 @@ describe("notifyHref", () => {
   });
 
   it("goes to the Support page while no contact detail is confirmed", () => {
-    expect(notifyHref(contact(unknown, { text: "a@b.c", isPlaceholder: true }))).toBe(
-      routes.support,
-    );
+    expect(notifyTarget(contact(unknown, { text: "a@b.c", isPlaceholder: true }))).toEqual({
+      href: routes.support,
+      destination: "support",
+    });
   });
 
   it("opens WhatsApp, or else an email, once confirmed", () => {
     const email = { text: "hello@example.com", isPlaceholder: false };
-    expect(notifyHref(contact({ text: "+91 98765 43210", isPlaceholder: false }, email))).toBe(
-      "https://wa.me/919876543210",
+    expect(notifyTarget(contact({ text: "+91 98765 43210", isPlaceholder: false }, email))).toEqual(
+      { href: "https://wa.me/919876543210", destination: "whatsapp" },
     );
-    expect(notifyHref(contact(unknown, email))).toBe("mailto:hello@example.com");
+    expect(notifyTarget(contact(unknown, email))).toEqual({
+      href: "mailto:hello@example.com",
+      destination: "email",
+    });
   });
 });
