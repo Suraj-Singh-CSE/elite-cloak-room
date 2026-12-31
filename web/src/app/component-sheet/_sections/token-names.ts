@@ -16,6 +16,7 @@ export const colourGroups = [
       "lavender",
       "lavender-soft",
       "lavender-line",
+      "lavender-faint",
       "plum",
     ],
   },
