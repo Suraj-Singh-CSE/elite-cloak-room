@@ -13,7 +13,7 @@ type ButtonVariant =
   | "danger"
   | "white"
   | "whatsapp";
-type ButtonSize = "lg" | "md" | "sm";
+type ButtonSize = "xl" | "lg" | "md" | "sm";
 
 type ButtonStyleProps = {
   /**
@@ -21,7 +21,7 @@ type ButtonStyleProps = {
    * outline for actions such as cancelling a booking.
    */
   variant?: ButtonVariant;
-  /** Heights: lg 52px (default), md 48px, sm 44px. */
+  /** Heights: xl 56px (calls to action on public pages), lg 52px (default), md 48px, sm 44px. */
   size?: ButtonSize;
   fullWidth?: boolean;
   /** Icons are sized by the button and hidden from screen readers. */
@@ -59,15 +59,22 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
+  xl: "min-h-14 px-7 text-body",
   lg: "min-h-13 px-6",
   md: "min-h-12 px-5.5 text-body-md",
   sm: "min-h-11 text-body-sm",
 };
 
-const gapClasses: Record<ButtonSize, string> = { lg: "gap-2.5", md: "gap-2", sm: "gap-2" };
+const gapClasses: Record<ButtonSize, string> = {
+  xl: "gap-2.5",
+  lg: "gap-2.5",
+  md: "gap-2",
+  sm: "gap-2",
+};
 
 /* The stroke widths give 2px lines at each icon size, as in the design. */
 const iconClasses: Record<ButtonSize, string> = {
+  xl: "*:size-5 [&>.lucide]:stroke-[2.4]",
   lg: "*:size-5 [&>.lucide]:stroke-[2.4]",
   md: "*:size-4.5 [&>.lucide]:stroke-[2.67]",
   sm: "*:size-4.5 [&>.lucide]:stroke-[2.67]",

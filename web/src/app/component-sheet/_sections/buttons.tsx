@@ -34,6 +34,20 @@ export function Buttons() {
         ))}
       </div>
 
+      <GroupTitle>Extra large, for calls to action on public pages</GroupTitle>
+      <div className={rowClasses}>
+        <Example caption={'variant="accent" size="xl"'}>
+          <Button variant="accent" size="xl">
+            Book Now
+          </Button>
+        </Example>
+        <Example caption={'variant="outline" size="xl"'}>
+          <Button variant="outline" size="xl">
+            See how it works
+          </Button>
+        </Example>
+      </div>
+
       <GroupTitle>On navy</GroupTitle>
       <div className={`${rowClasses} rounded-3xl bg-navy p-6 sm:p-9`}>
         {sizes.map((size) => (

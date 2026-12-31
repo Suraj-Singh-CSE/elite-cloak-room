@@ -16,6 +16,7 @@ export const colourGroups = [
       "lavender",
       "lavender-soft",
       "lavender-line",
+      "plum",
     ],
   },
   { title: "Backgrounds", names: ["white", "page", "subtle"] },
@@ -65,6 +66,7 @@ export const textClasses = [
   "text-heading-sm",
   "text-heading",
   "text-heading-lg",
+  "text-heading-xl",
   "text-display-sm",
   "text-display",
   "text-hero",
@@ -105,6 +107,7 @@ export const radiusClasses = [
   "rounded-xl",
   "rounded-2xl",
   "rounded-3xl",
+  "rounded-4xl",
 ];
 
 export const shadowNames = ["control", "card", "menu", "raised", "feature", "modal"];
