@@ -1,0 +1,86 @@
+# PostgreSQL and Redis for local development only. Never use this file on a server.
+# The passwords come from .env; see .env.example. How to use it: README.md.
+
+name: elite-cloak-room
+
+# Both containers run without root from the start, so they need no Linux capabilities at all.
+x-service: &service
+  # Start only when asked, not each time the laptop starts. A crash stays visible.
+  restart: "no"
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  cpus: 1
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *service
+    # Keep the major version the same as on Neon. Read docs/local-services.md before changing it.
+    image: postgres:19.0-trixie
+    user: postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-elite_cloak_room}
+      POSTGRES_USER: ${POSTGRES_USER:-elite_cloak_room}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it there}
+      # Used only when the volume is empty. Without --auth, connections from inside the container
+      # would need no password.
+      POSTGRES_INITDB_ARGS: --auth=scram-sha-256 --encoding=UTF8
+    command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # From version 18 the volume is the parent folder; the data is in <major>/docker inside it.
+      - postgres-data:/var/lib/postgresql
+    shm_size: 128m
+    mem_limit: 512m
+    healthcheck:
+      # Over TCP, because the temporary server of the first start listens only on a socket.
+      test: ["CMD-SHELL", 'pg_isready -q -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    <<: *service
+    image: redis:8.12.2-trixie
+    user: redis
+    environment:
+      # redis-cli reads this name by itself.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?copy .env.example to .env and set it there}
+    # The settings go through standard input, so the password is not in the process list.
+    # When the memory is full, writes fail: a session must never disappear without an error.
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server - <<SETTINGS
+        requirepass "$$REDISCLI_AUTH"
+        dir /data
+        appendonly yes
+        maxmemory 128mb
+        maxmemory-policy noeviction
+        SETTINGS
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    mem_limit: 256m
+    healthcheck:
+      # redis-cli can end with 0 after an error, so compare the answer.
+      test: ["CMD-SHELL", '[ "$$(redis-cli ping)" = PONG ]']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  redis-data:

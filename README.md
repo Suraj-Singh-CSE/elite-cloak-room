@@ -1,1 +1,168 @@
-# Elite-Cloack-Room-
+# Elite Cloak Room
+
+[![CI](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/ci.yml?query=branch%3Amain)
+[![Security](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Suraj-Singh-CSE/elite-cloak-room/actions/workflows/security.yml?query=branch%3Amain)
+
+Student luggage pick-up, storage and drop-off. Students hand over what they
+don't want to carry home at the end of a semester; it is stored safely and
+brought back when they return.
+
+The service starts at LPU, Phagwara, and is designed to expand to more
+campuses and cities.
+
+> **Status:** Phase 0 (foundation). The website runs with a placeholder home
+> page. The backend runs with a health check and its security rules. PostgreSQL
+> and Redis run locally, but the backend does not use them yet.
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Website | Next.js, TypeScript |
+| Backend API | Java 21, Spring Boot 4.1, Spring Security |
+| Database | PostgreSQL 19 |
+| Sessions and rate limits | Redis 8 |
+| Edge protection | Cloudflare |
+| Payments | Razorpay (test mode) |
+| Mobile apps (later) | React Native (Expo) |
+
+## Repository structure
+
+| Folder | Contents |
+| --- | --- |
+| [`web`](web) | Website, booking flow and student dashboard |
+| [`backend`](backend) | Backend API |
+| [`packages`](packages) | Code and settings shared between apps |
+| [`packages/config`](packages/config) | Prices, rules, contact info and feature flags, with a checker |
+| [`docs`](docs) | Architecture, security, pipeline, local services and decisions |
+| [`scripts`](scripts) | Checks for the local services |
+
+## Getting started
+
+### Website
+
+You need Node.js 22.22.2 or newer. The pipeline uses the version in
+[`.nvmrc`](.nvmrc). From the repository root:
+
+```bash
+npm ci
+npm run dev
+```
+
+The website opens on <http://localhost:3000>. Before sharing changes, run:
+
+```bash
+npm run check:config
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+To change a price, a rule or a contact detail, see
+[`packages/config/README.md`](packages/config/README.md). More about the website
+is in [`web/README.md`](web/README.md).
+
+### Backend
+
+You need Java 21. Maven is downloaded for you.
+
+Linux and macOS:
+
+```bash
+cd backend
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Windows (PowerShell):
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+The API answers on <http://localhost:8080/api/v1/health>, and its documentation
+is on <http://localhost:8080/api/docs>. Before sharing changes, run
+`./mvnw clean verify` (Windows: `.\mvnw.cmd clean verify`). More is in
+[`backend/README.md`](backend/README.md).
+
+### PostgreSQL and Redis
+
+The website and the backend run without them for now. You need Docker with
+Compose:
+
+- **Windows and macOS:** install
+  [Docker Desktop](https://docs.docker.com/desktop/) and open it. On Windows, keep
+  the WSL 2 option that the installer suggests.
+- **Linux:** install [Docker Engine](https://docs.docker.com/engine/install/) with
+  the Compose plugin.
+
+1. Copy the example file, unless you already have a `.env`:
+
+   Linux and macOS: `cp .env.example .env`
+
+   Windows (PowerShell): `Copy-Item .env.example .env`
+
+2. In `.env`, set `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. The file has a command
+   that makes a random password. Nothing starts without them.
+3. Start both and check them:
+
+   ```bash
+   npm run services:start
+   npm run services:check
+   ```
+
+`npm run services:stop` stops them and keeps the data. More commands, problems and
+updates are in [`docs/local-services.md`](docs/local-services.md).
+
+## Pipeline
+
+GitHub runs these checks on every pull request, and on `main` and `develop` after
+every change:
+
+| Check | What it covers |
+| --- | --- |
+| Website | Settings file, lint, types, tests and build |
+| Backend | Build, tests and format |
+| Local services | PostgreSQL and Redis start, and refuse wrong passwords |
+| Code scan | Unsafe code in the website, the backend and the pipeline |
+| Library scan | Known vulnerabilities in npm and Java libraries |
+| Secret scan | Passwords and keys in any commit |
+
+The three scans also run every Monday. What to do when a check fails is in
+[`docs/pipeline.md`](docs/pipeline.md).
+
+## Phase 0 roadmap
+
+- [x] 0.1 Repo setup
+- [x] 0.2 Next.js app setup
+- [x] 0.3 Design tokens
+- [x] 0.4 Shared components, part 1
+- [x] 0.5 Shared components, part 2
+- [x] 0.6 Component sheet page (review point)
+- [x] 0.7 Settings file
+- [x] 0.8 Backend skeleton
+- [x] 0.9 Docker for local PostgreSQL and Redis
+- [x] 0.10 Pipeline (review point)
+
+## Working rules
+
+1. `main` holds approved work and is changed only through pull requests from
+   `develop`.
+2. `develop` collects finished parts. Each part is built on its own branch,
+   named `phase-<n>/<part>-<short-name>`, and joins `develop` after review.
+3. Commit messages follow `type: summary`, using `feat`, `fix`, `docs`,
+   `chore`, `refactor` or `test`.
+4. Secrets never go into Git. Copy `.env.example` to `.env` and fill it in
+   locally.
+5. Prices, business rules, contact info and feature flags live in
+   `packages/config`, never hardcoded in the apps.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Security checklist](docs/security.md)
+- [Pipeline](docs/pipeline.md)
+- [PostgreSQL and Redis on your own computer](docs/local-services.md)
+- [Decision log](docs/decisions.md)
+- [Reporting a vulnerability](SECURITY.md)

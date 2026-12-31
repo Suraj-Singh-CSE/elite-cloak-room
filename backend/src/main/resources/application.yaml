@@ -1,0 +1,55 @@
+# Safe for production: anything that is only for development is switched on in application-dev.yaml.
+spring:
+  application:
+    name: elite-cloak-room-api
+  main:
+    banner-mode: "off"
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
+  servlet:
+    multipart:
+      enabled: false
+  web:
+    locale: en
+    locale-resolver: fixed
+    resources:
+      add-mappings: false
+
+server:
+  # Reachable from this computer only. Set SERVER_ADDRESS and SERVER_PORT to change them.
+  address: 127.0.0.1
+  port: 8080
+  shutdown: graceful
+  # X-Forwarded-* headers are ignored, because anyone can send them. See docs/security.md.
+  forward-headers-strategy: none
+  max-http-request-header-size: 8KB
+  tomcat:
+    connection-timeout: 10s
+    max-http-form-post-size: 64KB
+
+app:
+  # Exact addresses of the website, separated by commas. Empty: no other website may call the API.
+  web-origins: ${WEB_ORIGIN:}
+  max-request-body: 64KB
+  hsts: true
+
+# Interactive documentation. It describes the whole API, so it stays off outside development.
+springdoc:
+  api-docs:
+    enabled: false
+    path: /api/openapi
+  swagger-ui:
+    enabled: false
+    path: /api/docs
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+
+# One JSON object per line. Line breaks in a message are escaped, so nobody can fake a log line.
+logging:
+  structured:
+    format:
+      console: ecs

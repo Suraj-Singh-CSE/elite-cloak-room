@@ -1,0 +1,524 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Settings",
+  "description": "Prices, rules, contact details and feature switches of Elite Cloak Room. Everything in this file is public.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "business",
+    "contact",
+    "support",
+    "locations",
+    "itemPrices",
+    "items",
+    "plans",
+    "packing",
+    "storage",
+    "visits",
+    "discounts",
+    "cancellation",
+    "tax",
+    "damageCover",
+    "features",
+    "unconfirmed"
+  ],
+  "properties": {
+    "$schema": {
+      "description": "Gives code editors hints and spell checking for this file. Do not change it.",
+      "const": "./settings.schema.json"
+    },
+    "business": {
+      "description": "The business itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "currency", "timeZone"],
+      "properties": {
+        "name": {
+          "description": "Name in page titles and in the copyright line. The lettering of the logo is part of the design and does not change with it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "currency": { "description": "Every amount is in Indian rupees.", "const": "INR" },
+        "timeZone": {
+          "description": "Every time and every count of days uses Indian time.",
+          "const": "Asia/Kolkata"
+        }
+      }
+    },
+    "contact": {
+      "description": "How students reach the team. null means not known yet.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phone", "whatsapp", "email", "address", "socialProfiles"],
+      "properties": {
+        "phone": {
+          "description": "Number to call, with country code and spaces.",
+          "$ref": "#/$defs/phoneNumber"
+        },
+        "whatsapp": {
+          "description": "WhatsApp number, with country code and spaces.",
+          "$ref": "#/$defs/phoneNumber"
+        },
+        "email": {
+          "description": "Support email address.",
+          "type": "string",
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "examples": ["name@example.com"]
+        },
+        "address": {
+          "description": "Address of the warehouse or office, on one line.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "socialProfiles": {
+          "description": "Full addresses of the social media pages. null is fine: the icon is then shown without a link.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["facebook", "x", "instagram"],
+          "properties": {
+            "facebook": { "description": "Facebook page.", "$ref": "#/$defs/webAddress" },
+            "x": { "description": "X (Twitter) profile.", "$ref": "#/$defs/webAddress" },
+            "instagram": { "description": "Instagram profile.", "$ref": "#/$defs/webAddress" }
+          }
+        }
+      }
+    },
+    "support": {
+      "description": "When the support team works.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hours", "replyWithinHours"],
+      "properties": {
+        "hours": {
+          "description": "Opening hours. A day that is not listed is closed.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "days", "opens", "closes"],
+            "properties": {
+              "id": { "description": "Short name used by the software.", "$ref": "#/$defs/id" },
+              "days": {
+                "description": "The days with these hours.",
+                "type": "array",
+                "minItems": 1,
+                "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }
+              },
+              "opens": { "description": "Opening time.", "$ref": "#/$defs/time" },
+              "closes": { "description": "Closing time.", "$ref": "#/$defs/time" }
+            }
+          }
+        },
+        "replyWithinHours": {
+          "description": "Longest wait for a reply, in hours.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "locations": {
+      "description": "Places where the service runs. Add a campus or city by adding an entry.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "city", "state", "status"],
+        "properties": {
+          "id": {
+            "description": "Short name used by the software. Do not change it after bookings exist.",
+            "$ref": "#/$defs/id"
+          },
+          "name": { "description": "Name shown to students.", "type": "string", "minLength": 1 },
+          "city": { "description": "City.", "type": "string", "minLength": 1 },
+          "state": { "description": "State.", "type": "string", "minLength": 1 },
+          "status": {
+            "description": "live takes bookings. coming-soon is shown but cannot be booked.",
+            "enum": ["live", "coming-soon"]
+          }
+        }
+      }
+    },
+    "itemPrices": {
+      "description": "Price of one item, by size. Used by the Custom plan and for extra items on a Basic or Group plan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standardPaise", "bulkyPaise"],
+      "properties": {
+        "standardPaise": { "description": "Price of one standard item. In paise: write 55900 for ₹559.", "$ref": "#/$defs/amount" },
+        "bulkyPaise": {
+          "description": "Price of one bulky item, such as a cooler or cycle. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amount"
+        }
+      }
+    },
+    "items": {
+      "description": "Things that can be stored.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "size", "canBeAddOn"],
+        "properties": {
+          "id": {
+            "description": "Short name used by the software. Do not change it after bookings exist.",
+            "$ref": "#/$defs/id"
+          },
+          "name": { "description": "Name shown to students.", "type": "string", "minLength": 1 },
+          "size": {
+            "description": "Decides the price: see itemPrices.",
+            "enum": ["standard", "bulky"]
+          },
+          "canBeAddOn": {
+            "description": "true if it can be added as an extra to a Basic or Group plan.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "plans": {
+      "description": "The three plans. All of them include the days in storage.includedDays.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["basic", "group", "custom"],
+      "properties": {
+        "basic": {
+          "description": "One student, one fixed set of items.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "pricePaise", "includes"],
+          "properties": {
+            "name": { "description": "Name shown to students.", "type": "string", "minLength": 1 },
+            "pricePaise": { "description": "Price of the plan. In paise: write 55900 for ₹559.", "$ref": "#/$defs/amount" },
+            "includes": {
+              "description": "The items in the plan. The Group plan uses the same list for each person.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["item", "quantity"],
+                "properties": {
+                  "item": {
+                    "description": "The id of an entry in the items list.",
+                    "$ref": "#/$defs/id"
+                  },
+                  "quantity": {
+                    "description": "How many the student may store, at most.",
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "group": {
+          "description": "Roommates who share one pick-up. Each person gets the items of the Basic plan and pays their own share.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "pricePerPersonPaise", "minPeople", "maxPeople", "holdHours"],
+          "properties": {
+            "name": { "description": "Name shown to students.", "type": "string", "minLength": 1 },
+            "pricePerPersonPaise": {
+              "description": "Price for each person. In paise: write 55900 for ₹559.",
+              "$ref": "#/$defs/amount"
+            },
+            "minPeople": { "description": "Smallest group.", "type": "integer", "minimum": 2 },
+            "maxPeople": { "description": "Largest group.", "type": "integer", "minimum": 2 },
+            "holdHours": {
+              "description": "How long a group booking waits for the roommates to join and pay, in hours.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "custom": {
+          "description": "The student chooses items and pays for each one: see itemPrices.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": { "description": "Name shown to students.", "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "packing": {
+      "description": "Extra service: the team packs and seals the items.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pricePaise"],
+      "properties": {
+        "pricePaise": { "description": "Price of the service. In paise: write 55900 for ₹559.", "$ref": "#/$defs/amount" }
+      }
+    },
+    "storage": {
+      "description": "How long items are stored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["includedDays", "extraWeekPaise", "maxExtraWeeks", "reminderDaysBeforeEnd"],
+      "properties": {
+        "includedDays": {
+          "description": "Days of storage in every plan.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "extraWeekPaise": { "description": "Price of one extra week. In paise: write 55900 for ₹559.", "$ref": "#/$defs/amount" },
+        "maxExtraWeeks": {
+          "description": "The most extra weeks a student can add.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "reminderDaysBeforeEnd": {
+          "description": "The reminder is sent this many days before the storage ends.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "visits": {
+      "description": "Pick-up and drop-off at the student's hostel. The same rules apply to both.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeSlots",
+        "freeFromDaysAhead",
+        "shortNoticePaise",
+        "sameDayPaise",
+        "freeRescheduleHours"
+      ],
+      "properties": {
+        "timeSlots": {
+          "description": "The times a student can choose. They must not overlap.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "start", "end"],
+            "properties": {
+              "id": {
+                "description": "Short name used by the software. Do not change it after bookings exist.",
+                "$ref": "#/$defs/id"
+              },
+              "start": { "description": "Start time.", "$ref": "#/$defs/time" },
+              "end": { "description": "End time.", "$ref": "#/$defs/time" }
+            }
+          }
+        },
+        "freeFromDaysAhead": {
+          "description": "A visit booked at least this many days ahead is free.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "shortNoticePaise": {
+          "description": "Price of a visit booked after the free limit but not for the same day. With a limit of 2 days, that is exactly 1 day ahead. 0 means free. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amountOrUnknown"
+        },
+        "sameDayPaise": {
+          "description": "Price of a visit booked for the same day. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amount"
+        },
+        "freeRescheduleHours": {
+          "description": "A slot can be changed free of charge until this many hours before it starts.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "discounts": {
+      "description": "Ways to pay less.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["earlyBird", "referral"],
+      "properties": {
+        "earlyBird": {
+          "description": "Discount for booking early.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["percent", "fromDaysAhead"],
+          "properties": {
+            "percent": {
+              "description": "Discount in percent. Write 10 for 10%.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "fromDaysAhead": {
+              "description": "The booking must be made at least this many days ahead.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "referral": {
+          "description": "Reward for inviting a friend.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["friendDiscountPaise", "referrerCreditPaise"],
+          "properties": {
+            "friendDiscountPaise": {
+              "description": "Taken off the friend's first booking. In paise: write 55900 for ₹559.",
+              "$ref": "#/$defs/amount"
+            },
+            "referrerCreditPaise": {
+              "description": "Credit for the student who shared the code, given when the friend's pick-up is done. In paise: write 55900 for ₹559.",
+              "$ref": "#/$defs/amount"
+            }
+          }
+        }
+      }
+    },
+    "cancellation": {
+      "description": "Cancelling a booking and getting money back.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fullRefundDaysBefore",
+        "lateFeePaise",
+        "pickUpDayFeePaise",
+        "planRefundableAfterPickUp",
+        "refundWorkingDays"
+      ],
+      "properties": {
+        "fullRefundDaysBefore": {
+          "description": "Cancelling at least this many days before the pick-up gives a full refund.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "lateFeePaise": {
+          "description": "Fee for cancelling later than that, but before the pick-up day. 0 means no fee. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amountOrUnknown"
+        },
+        "pickUpDayFeePaise": {
+          "description": "Fee for cancelling on the pick-up day. 0 means no fee. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amountOrUnknown"
+        },
+        "planRefundableAfterPickUp": {
+          "description": "false: the price of the plan is not refunded once the items are picked up.",
+          "type": "boolean"
+        },
+        "refundWorkingDays": {
+          "description": "How long a refund takes to arrive, in working days.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max"],
+          "properties": {
+            "min": { "description": "Shortest time.", "type": "integer", "minimum": 0 },
+            "max": { "description": "Longest time.", "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "tax": {
+      "description": "Tax on the prices.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["includedInPrices"],
+      "properties": {
+        "includedInPrices": {
+          "description": "true: the prices in this file already include taxes.",
+          "type": "boolean"
+        }
+      }
+    },
+    "damageCover": {
+      "description": "Compensation for lost or damaged items.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxPaise"],
+      "properties": {
+        "maxPaise": {
+          "description": "The highest compensation. In paise: write 55900 for ₹559.",
+          "$ref": "#/$defs/amountOrUnknown"
+        }
+      }
+    },
+    "features": {
+      "description": "Switches: true shows the feature, false hides it. Switch one on only when it is built and the values it needs are confirmed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groupBooking",
+        "customPlan",
+        "packing",
+        "sameDay",
+        "earlyBird",
+        "referral",
+        "onlinePayment",
+        "googleLogin"
+      ],
+      "properties": {
+        "groupBooking": {
+          "description": "The Group plan, with invitations for roommates.",
+          "type": "boolean"
+        },
+        "customPlan": {
+          "description": "The Custom plan, where the student pays for each item.",
+          "type": "boolean"
+        },
+        "packing": { "description": "The packing service as an add-on.", "type": "boolean" },
+        "sameDay": { "description": "Pick-up or drop-off on the same day.", "type": "boolean" },
+        "earlyBird": { "description": "The discount for booking early.", "type": "boolean" },
+        "referral": {
+          "description": "Referral codes, the discount and the Refer & earn page.",
+          "type": "boolean"
+        },
+        "onlinePayment": { "description": "Paying online with Razorpay.", "type": "boolean" },
+        "googleLogin": {
+          "description": "The Continue with Google button for login and sign-up.",
+          "type": "boolean"
+        }
+      }
+    },
+    "unconfirmed": {
+      "description": "Values the client has not confirmed yet. Remove an entry when its value is confirmed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "question"],
+        "properties": {
+          "path": {
+            "description": "Where the value is, with dots between the names, such as contact.phone. A whole group, such as plans.basic, covers everything in it. For an entry in a list, use its id: locations.lpu.",
+            "type": "string",
+            "minLength": 1
+          },
+          "question": {
+            "description": "What to ask the client.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "amount": { "type": "integer", "minimum": 0 },
+    "amountOrUnknown": { "type": ["integer", "null"], "minimum": 0 },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "examples": ["medium-box"]
+    },
+    "phoneNumber": {
+      "type": ["string", "null"],
+      "pattern": "^\\+91 [6-9]\\d{4} \\d{5}$",
+      "examples": ["+91 98765 43210"]
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+      "examples": ["09:00"]
+    },
+    "webAddress": {
+      "type": ["string", "null"],
+      "pattern": "^https://[^\\s]+$",
+      "examples": ["https://example.com/page"]
+    }
+  }
+}

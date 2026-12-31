@@ -1,0 +1,22 @@
+{
+  "name": "@elite-cloak-room/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./money": "./src/money.ts"
+  },
+  "scripts": {
+    "check:config": "node scripts/check-config.ts",
+    "types:config": "node scripts/write-types.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "ajv": "8.20.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
