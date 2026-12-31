@@ -123,9 +123,9 @@ These are in `@/components/sections`. They are the building blocks of the public
 | `SectionHeading` | `SectionTitle` with `eyebrow` and `subtitle`. `align`: left, center. `as`, `id` |
 | `CtaBand` | The navy "Ready to go home light?" band. `title` (coral part in `<em>`), `text`, `primaryAction`, `secondaryAction` |
 | `FaqAccordion` | `items` (`id`, `question`, `answer`), `allowMultiple`, `defaultOpen`, `background` of the section (white, page), `headingLevel` |
-| `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action`, `featured`, `actionVariant` |
+| `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action` (without `href` the button is disabled, for a plan that cannot be booked yet), `featured`, `actionVariant` |
 | `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
-| `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `as`: div, li, article |
+| `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `layout`: stacked, inline (icon beside the text). `as`: div, li, article |
 | `CampusCard` | `name`, `description`, `status`: live, coming-soon |
 | `CheckList` | `items`. `size`: sm (plan cards), md (steps). `tone`: success, coral |
 
