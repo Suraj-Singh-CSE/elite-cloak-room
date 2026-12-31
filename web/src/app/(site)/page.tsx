@@ -1,19 +1,14 @@
 import { formatRupees, settings } from "@elite-cloak-room/config";
 import { CtaBand } from "@/components/sections/cta-band";
+import { PresenceSection } from "@/components/sections/presence-section";
 import { contact } from "@/config/site";
 import { landingCta, landingMetadata, landingPricing } from "@/content/landing";
 import { pageMetadata } from "@/lib/page-metadata";
 import { routes } from "@/lib/routes";
+import { notifyTarget } from "@/lib/presence";
 import { LandingHero } from "./_landing/hero";
-import {
-  addOnsLine,
-  earlyBirdText,
-  landingPlans,
-  locationsByStatus,
-  notifyTarget,
-} from "./_landing/landing-data";
+import { addOnsLine, earlyBirdText, landingPlans } from "./_landing/landing-data";
 import { LandingOperation } from "./_landing/operation";
-import { LandingPresence } from "./_landing/presence";
 import { LandingPricing } from "./_landing/pricing";
 import { LandingServices } from "./_landing/services";
 
@@ -24,7 +19,6 @@ export const metadata = pageMetadata({
 
 /** The home page: "Landing — final (v2)" in Figma (frame 2081:1428). */
 export default function HomePage() {
-  const { live, comingSoon } = locationsByStatus(settings);
   const { title } = landingCta;
 
   return (
@@ -41,7 +35,7 @@ export default function HomePage() {
         earlyBird={earlyBirdText(settings)}
         addOns={addOnsLine(settings)}
       />
-      <LandingPresence live={live} comingSoon={comingSoon} notify={notifyTarget(contact)} />
+      <PresenceSection locations={settings.locations} notify={notifyTarget(contact)} />
       <CtaBand
         title={
           <>

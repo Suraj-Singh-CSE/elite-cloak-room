@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { formatRupees, settings, type Settings } from "@elite-cloak-room/config";
-import type { Contact } from "@/config/site";
 import { routes } from "@/lib/routes";
 import {
   addOnsLine,
@@ -8,9 +7,6 @@ import {
   groupSavingPercent,
   includedItemLabel,
   landingPlans,
-  locationName,
-  locationsByStatus,
-  notifyTarget,
 } from "./landing-data";
 
 /** The real settings with some switches changed. */
@@ -116,48 +112,5 @@ describe("earlyBirdText", () => {
     expect(earlyBirdText(allOn)).toBe(
       `Early-bird: book ${fromDaysAhead}+ days before semester end and save ${percent}%`,
     );
-  });
-});
-
-describe("locations", () => {
-  it("splits the places by status", () => {
-    const source: Settings = {
-      ...settings,
-      locations: [
-        { id: "lpu", name: "LPU Campus", city: "Phagwara", state: "Punjab", status: "live" },
-        { id: "jaipur", name: "Jaipur", city: "Jaipur", state: "Rajasthan", status: "coming-soon" },
-      ],
-    };
-    const { live, comingSoon } = locationsByStatus(source);
-    expect(live.map((location) => location.id)).toEqual(["lpu"]);
-    expect(comingSoon.map((location) => location.id)).toEqual(["jaipur"]);
-    expect(locationName(live[0]!)).toBe("LPU Campus, Punjab");
-  });
-});
-
-describe("notifyTarget", () => {
-  const unknown = { text: "+91 XXXXX XXXXX", isPlaceholder: true };
-  const contact = (whatsapp: Contact["whatsapp"], email: Contact["email"]): Contact => ({
-    phone: unknown,
-    whatsapp,
-    email,
-  });
-
-  it("goes to the Support page while no contact detail is confirmed", () => {
-    expect(notifyTarget(contact(unknown, { text: "a@b.c", isPlaceholder: true }))).toEqual({
-      href: routes.support,
-      destination: "support",
-    });
-  });
-
-  it("opens WhatsApp, or else an email, once confirmed", () => {
-    const email = { text: "hello@example.com", isPlaceholder: false };
-    expect(notifyTarget(contact({ text: "+91 98765 43210", isPlaceholder: false }, email))).toEqual(
-      { href: "https://wa.me/919876543210", destination: "whatsapp" },
-    );
-    expect(notifyTarget(contact(unknown, email))).toEqual({
-      href: "mailto:hello@example.com",
-      destination: "email",
-    });
   });
 });

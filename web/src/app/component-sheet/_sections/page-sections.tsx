@@ -7,6 +7,7 @@ import { FaqAccordion, type FaqItem } from "@/components/sections/faq-accordion"
 import { FeatureCard, type FeatureCardProps } from "@/components/sections/feature-card";
 import { PageSection } from "@/components/sections/page-section";
 import { PlanCard } from "@/components/sections/plan-card";
+import { PresenceSection } from "@/components/sections/presence-section";
 import { StepList, type Step } from "@/components/sections/step-list";
 import { routes } from "@/lib/routes";
 import { Example, GroupTitle } from "./parts";
@@ -299,5 +300,15 @@ export function CampusAndChecks() {
         </Example>
       </div>
     </>
+  );
+}
+
+/** The real section, with the campuses from the settings file and "Notify me" going to Support. */
+export function PresenceExample() {
+  return (
+    <PresenceSection
+      locations={settings.locations}
+      notify={{ href: routes.support, destination: "support" }}
+    />
   );
 }

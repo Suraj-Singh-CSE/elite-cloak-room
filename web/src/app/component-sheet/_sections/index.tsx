@@ -13,6 +13,7 @@ import {
   FeatureCards,
   PageSectionExample,
   PlanCards,
+  PresenceExample,
   Steps,
 } from "./page-sections";
 import { Titles } from "./titles";
@@ -125,6 +126,13 @@ export const sections: SheetSection[] = [
     title: "Campus card and tick list",
     note: "Smaller parts of the sections above, also for use on their own.",
     content: <CampusAndChecks />,
+  },
+  {
+    id: "presence",
+    title: "Our Presence",
+    note: "The map and campuses of the home page and About Us. background: lavender (default), page-lavender. Notify me goes where notifyTarget says.",
+    content: <PresenceExample />,
+    fullWidth: true,
   },
   {
     id: "cta-band",

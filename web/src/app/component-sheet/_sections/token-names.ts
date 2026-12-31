@@ -16,10 +16,11 @@ export const colourGroups = [
       "lavender",
       "lavender-soft",
       "lavender-line",
+      "lavender-faint",
       "plum",
     ],
   },
-  { title: "Backgrounds", names: ["white", "page", "subtle"] },
+  { title: "Backgrounds", names: ["white", "page", "subtle", "page-lavender"] },
   {
     title: "Text on light backgrounds",
     names: ["ink", "ink-light", "muted", "faint", "disabled"],
