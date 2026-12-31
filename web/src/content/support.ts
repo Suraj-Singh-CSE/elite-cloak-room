@@ -94,8 +94,7 @@ export const supportInfo = {
       { label: "FAQs", href: `${routes.pricing}#faq` },
       { label: "How it works", href: routes.howItWorks },
       { label: "Refund & Cancellation", href: routes.refundPolicy },
-      // The policy pages are built in part 1.7; this link moves there once that page exists.
-      { label: "Items we can't store", href: routes.terms },
+      { label: "Items we can't store", href: routes.itemsWeCantStore },
     ],
   },
 };
