@@ -56,8 +56,7 @@ export const aboutValues = {
     {
       icon: "map-pin",
       title: "Our vision",
-      description:
-        "Start at LPU and grow to campuses, railway stations and cities across India.",
+      description: "Start at LPU and grow to campuses, railway stations and cities across India.",
     },
   ] satisfies Card[],
 };
@@ -89,6 +88,9 @@ export const aboutSafety = {
   ] satisfies Card[],
 };
 
+/** In percent of the map's width and height. */
+type MapPosition = { left: number; top: number };
+
 export const aboutPresence = {
   titleBold: "Our",
   titleRest: "Presence",
@@ -105,7 +107,7 @@ export const aboutPresence = {
    * Where each campus sits on the map, in percent of the map's width and height, by its id in
    * settings.locations. A campus without a position has no marker.
    */
-  mapPositions: { lpu: { left: 29.94, top: 17.94 } } as Record<string, { left: number; top: number }>,
+  mapPositions: { lpu: { left: 29.94, top: 17.94 } } as Record<string, MapPosition>,
 };
 
 export type TeamMember = { id: string; name: string; role: string; bio: string };
@@ -142,4 +144,5 @@ export const aboutCta = {
   titleEnd: "?",
   text: `Book your pick-up in a few minutes. Plans from ${formatRupees(settings.plans.basic.pricePaise)} for ${settings.storage.includedDays} days.`,
   primaryAction: { label: "Book Now", href: routes.book },
-} satisfies Omit<CtaBandProps, "title"> & Record<"titleStart" | "titleHighlight" | "titleEnd", string>;
+} satisfies Omit<CtaBandProps, "title"> &
+  Record<"titleStart" | "titleHighlight" | "titleEnd", string>;

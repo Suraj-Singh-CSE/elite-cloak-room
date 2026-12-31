@@ -22,11 +22,17 @@ test("a campus is named with its state", () => {
 });
 
 test("locations are split by status and keep their order", () => {
-  expect(splitLocations([delhi, lpu, jaipur])).toEqual({ live: [lpu, jaipur], comingSoon: [delhi] });
+  expect(splitLocations([delhi, lpu, jaipur])).toEqual({
+    live: [lpu, jaipur],
+    comingSoon: [delhi],
+  });
   expect(splitLocations([lpu]).comingSoon).toEqual([]);
 });
 
 test("only live campuses with a position get a marker", () => {
-  const markers = mapMarkers([lpu, jaipur], { lpu: { left: 30, top: 18 }, delhi: { left: 1, top: 1 } });
+  const markers = mapMarkers([lpu, jaipur], {
+    lpu: { left: 30, top: 18 },
+    delhi: { left: 1, top: 1 },
+  });
   expect(markers).toEqual([{ id: "lpu", label: "LPU Campus", position: { left: 30, top: 18 } }]);
 });

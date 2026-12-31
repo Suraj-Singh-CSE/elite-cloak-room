@@ -29,7 +29,10 @@ export function PresenceSection({ text, locations }: PresenceSectionProps) {
   const { live, comingSoon } = splitLocations(locations);
 
   return (
-    <section aria-labelledby={headingId} className="overflow-hidden bg-page-lavender py-12 md:py-25">
+    <section
+      aria-labelledby={headingId}
+      className="overflow-hidden bg-page-lavender py-12 md:py-25"
+    >
       <Container className="flex flex-col gap-10 md:gap-18">
         <SectionHeading
           id={headingId}
