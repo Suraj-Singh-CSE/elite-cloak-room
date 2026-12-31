@@ -28,6 +28,7 @@
   --color-lavender: #aca7e9;
   --color-lavender-soft: #eeecfc; /* light brand sections, "Included" tags */
   --color-lavender-line: #dbd9f7;
+  --color-plum: #230b34; /* numbers of the "How it works" steps */
 
   /* Backgrounds */
   --color-white: #ffffff; /* cards, inputs, text on dark */
@@ -114,6 +115,8 @@
   --text-heading--line-height: calc(40 / 32);
   --text-heading-lg: 2.25rem; /* 36px */
   --text-heading-lg--line-height: calc(44 / 36);
+  --text-heading-xl: 2.75rem; /* 44px: short page titles, such as "Policies" */
+  --text-heading-xl--line-height: calc(53 / 44);
   --text-display-sm: 2.5rem; /* 40px */
   --text-display-sm--line-height: calc(48 / 40);
   --text-display: 3rem; /* 48px */
@@ -144,6 +147,7 @@
   --radius-xl: 1rem; /* 16px: small cards */
   --radius-2xl: 1.25rem; /* 20px: cards */
   --radius-3xl: 1.5rem; /* 24px: large panels and pop-ups */
+  --radius-4xl: 1.75rem; /* 28px: illustration panels on public pages */
 
   /* ---------- Shadows ----------
    * Tinted with navy, so they follow the brand colour.

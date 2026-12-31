@@ -2,12 +2,15 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
 type BadgeTone = "lavender" | "success" | "warning" | "coral-soft" | "neutral" | "navy" | "coral";
-type BadgeSize = "sm" | "plan" | "status";
+type BadgeSize = "xs" | "sm" | "plan" | "status";
 
 export type BadgeProps = ComponentProps<"span"> & {
   /** Default: lavender. */
   tone?: BadgeTone;
-  /** sm (default) is 22px high. plan is for tags on plan cards, status for the main booking. */
+  /**
+   * sm (default) is 22px high. xs is 18px high, as "LIVE" on a campus card. plan is for tags on plan
+   * cards, status for the main booking.
+   */
   size?: BadgeSize;
   /** Adds a dot before the text, as in "In storage". */
   dot?: boolean;
@@ -24,6 +27,7 @@ const toneClasses: Record<BadgeTone, string> = {
 };
 
 const sizeClasses: Record<BadgeSize, string> = {
+  xs: "h-4.5 px-2 text-micro font-bold",
   sm: "h-5.5 px-2.5 text-caption font-bold",
   plan: "h-6 px-2.5 text-label font-semibold",
   status: "h-6 px-3 text-caption font-bold",

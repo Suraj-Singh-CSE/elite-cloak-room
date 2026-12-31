@@ -6,6 +6,15 @@ import { Checkboxes, Inputs } from "./forms";
 import { Icons } from "./icons";
 import { Links } from "./links";
 import { FooterExample, Navbars } from "./navbar-and-footer";
+import {
+  CampusAndChecks,
+  CtaBandExample,
+  FaqExample,
+  FeatureCards,
+  PageSectionExample,
+  PlanCards,
+  Steps,
+} from "./page-sections";
 import { Titles } from "./titles";
 import { Colours, SpacingRadiusShadows, Typography } from "./tokens";
 
@@ -76,9 +85,52 @@ export const sections: SheetSection[] = [
   },
   {
     id: "titles",
-    title: "Section title and page header",
-    note: "PageHeader opens a public page. SectionTitle starts each section below it.",
+    title: "Page hero and section headings",
+    note: "PageHero opens an inner public page. SectionHeading, or SectionTitle alone, starts each section below it.",
     content: <Titles />,
+    fullWidth: true,
+  },
+  {
+    id: "page-section",
+    title: "Page section",
+    note: "The band that holds each part of a public page. Use it with the blocks below, so every page has the same widths and spacing.",
+    content: <PageSectionExample />,
+  },
+  {
+    id: "plan-cards",
+    title: "Plan cards",
+    note: "Prices are given in paise from the settings file; the card formats them.",
+    content: <PlanCards />,
+  },
+  {
+    id: "steps",
+    title: "Steps",
+    note: "The steps of the service. The dashed boxes stand in for the illustrations, which come with the pages.",
+    content: <Steps />,
+  },
+  {
+    id: "feature-cards",
+    title: "Feature cards",
+    note: "Benefits and values, in rows of three or four.",
+    content: <FeatureCards />,
+  },
+  {
+    id: "faq",
+    title: "FAQ",
+    note: "Click a question, or use Tab, Enter, Space and the arrow keys. One answer is open at a time unless allowMultiple is set.",
+    content: <FaqExample />,
+  },
+  {
+    id: "campus-and-checks",
+    title: "Campus card and tick list",
+    note: "Smaller parts of the sections above, also for use on their own.",
+    content: <CampusAndChecks />,
+  },
+  {
+    id: "cta-band",
+    title: "Call to action",
+    note: "The navy band near the end of the public pages.",
+    content: <CtaBandExample />,
     fullWidth: true,
   },
   {

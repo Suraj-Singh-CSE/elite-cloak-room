@@ -31,8 +31,10 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/app/component-sheet` | All shared components on one page, to compare with Figma |
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
+| `src/components/sections` | Building blocks of the public pages |
+| `src/content` | Text of the public pages; see its [README](src/content/README.md) |
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
-| `src/lib` | Small helpers, and every page address in `routes.ts` |
+| `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `next.config.ts` | Next.js settings and security headers |
@@ -47,6 +49,27 @@ They come from [`packages/config`](../packages/config/README.md); never write th
 - Read the settings in server components and pass client components only what they need. This is why
   `Navbar`, which can be part of a client component, gets its social links from outside.
 - A phone number or email address that is unknown or not confirmed is shown as text, never as a link.
+
+## Page titles and search engines
+
+Every public page exports its metadata with `pageMetadata`, so that it gets a title, a description, a
+canonical address and Open Graph (link previews):
+
+```ts
+import { pageMetadata } from "@/lib/page-metadata";
+import { routes } from "@/lib/routes";
+
+export const metadata = pageMetadata({
+  title: "Pricing",
+  description: "Simple, student-friendly plans for storing your things over the break.",
+  path: routes.pricing,
+});
+```
+
+The addresses start with the website's own address, from the `SITE_URL` variable, such as
+`https://elitecloakroom.com`. Without it, `http://localhost:3000` is used, which is right on your own
+computer only. Set it for every deployment, then build again; it is read during the build, like
+`SHOW_COMPONENT_SHEET`. A wrong value, such as one with a path, stops the build with an explanation.
 
 ## Design tokens
 
@@ -65,7 +88,7 @@ changes everywhere on the site.
 
 - Tailwind's own colours, font sizes, radii and shadows are turned off. A class
   such as `bg-blue-500` or `text-sm` does nothing.
-- `rounded-xs` to `rounded-3xl` exist but have the design's sizes, not
+- `rounded-xs` to `rounded-4xl` exist but have the design's sizes, not
   Tailwind's. Use `rounded-full` for pills and circles.
 - Spacing uses Tailwind's 4px step: `p-4` is 16px and `p-2.5` is 10px.
 - Do not write values such as `bg-[#2c2d5b]` in components. If a value is
@@ -77,20 +100,40 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 
 | Component | Main options |
 | --- | --- |
-| `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-on-navy, neutral, danger, white, whatsapp. `size`: lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
+| `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-on-navy, neutral, danger, white, whatsapp. `size`: xl (56px), lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
 | `Link` | `variant`: accent, muted, on-navy |
 | `Input` | `label`, `hint`, `error`, `success`, `optional`, `prefix` (such as "+91") |
 | `PasswordInput` | As `Input`, with a show/hide button instead of `prefix` and `success`. `autoComplete` is required |
 | `Textarea` | As `Input`, without `prefix`; `rows` sets the height |
 | `Checkbox` | `label` (may contain links), `error`, `size`: sm, md |
-| `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: sm, plan, status. `dot` |
+| `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: xs, sm, plan, status. `dot` |
 | `Pill` | `size`: sm (32px), md (39px) |
 | `Card` | `variant`: elevated, bordered, lavender, navy. `as`, `flush` |
 | `Icon` | `name`: the names in Figma. `size` (24), `label` for icons without text beside them |
 | `IconTile` | `name`. 42px lavender square with an icon |
 | `BrandIcon` | `name`: facebook, x, whatsapp, instagram. `size` (30) |
 | `SectionTitle` | Bold part in `<strong>`: `<strong>Add</strong>-ons`. `as`: h2, h3. `id` |
-| `PageHeader` | `eyebrow`, `title` (coral part in `<em>`), `lead` |
+
+These are in `@/components/sections`. They are the building blocks of the public pages:
+
+| Component | Main options |
+| --- | --- |
+| `PageHero` | The lavender band with the page's `<h1>`. `eyebrow`, `title` (coral part in `<em>`), `lead`. `size`: default, compact (policy pages) |
+| `PageSection` | One band of a page: `background` (white, page, lavender), `spacing` (md 80px, lg 100px for the home page), `heading` (the props of `SectionHeading`), `id` |
+| `SectionHeading` | `SectionTitle` with `eyebrow` and `subtitle`. `align`: left, center. `as`, `id` |
+| `CtaBand` | The navy "Ready to go home light?" band. `title` (coral part in `<em>`), `text`, `primaryAction`, `secondaryAction` |
+| `FaqAccordion` | `items` (`id`, `question`, `answer`), `allowMultiple`, `defaultOpen`, `background` of the section (white, page), `headingLevel` |
+| `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action`, `featured`, `actionVariant` |
+| `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
+| `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `as`: div, li, article |
+| `CampusCard` | `name`, `description`, `status`: live, coming-soon |
+| `CheckList` | `items`. `size`: sm (plan cards), md (steps). `tone`: success, coral |
+
+- Pass prices in paise from the settings file; `PlanCard` formats them. A test fails if a section
+  component contains a "₹" followed by a digit.
+- Headings inside cards and lists are `<h3>` by default, for use under a section's `<h2>`. Change
+  `headingLevel` or `as` if the page needs another level.
+- Illustrations are passed in as `media`, with their alt text. They come with the pages.
 
 These are in `@/components/layout`:
 
