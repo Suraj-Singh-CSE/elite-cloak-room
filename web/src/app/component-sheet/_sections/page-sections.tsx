@@ -198,8 +198,13 @@ export function PlanCards() {
 export function Steps() {
   return (
     <>
-      <GroupTitle>{'StepList firstMedia="start" (default: variant="panel")'}</GroupTitle>
-      <StepList steps={steps} firstMedia="start" />
+      <GroupTitle>{'StepList firstMedia="start", first mediaBackground="page"'}</GroupTitle>
+      <StepList
+        steps={steps.map((step, index) =>
+          index === 0 ? { ...step, mediaBackground: "page" as const } : step,
+        )}
+        firstMedia="start"
+      />
       <GroupTitle>{'StepList variant="plain", as on the home page'}</GroupTitle>
       <StepList variant="plain" steps={steps.map((step) => ({ ...step, points: undefined }))} />
     </>

@@ -124,7 +124,7 @@ These are in `@/components/sections`. They are the building blocks of the public
 | `CtaBand` | The navy "Ready to go home light?" band. `title` (coral part in `<em>`), `text`, `primaryAction`, `secondaryAction` |
 | `FaqAccordion` | `items` (`id`, `question`, `answer`), `allowMultiple`, `defaultOpen`, `background` of the section (white, page), `headingLevel` |
 | `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action`, `featured`, `actionVariant` |
-| `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
+| `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`, `mediaBackground`: lavender, page). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
 | `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `as`: div, li, article |
 | `CampusCard` | `name`, `description`, `status`: live, coming-soon |
 | `CheckList` | `items`. `size`: sm (plan cards), md (steps). `tone`: success, coral |
