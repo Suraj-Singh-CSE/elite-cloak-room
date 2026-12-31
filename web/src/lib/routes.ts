@@ -8,6 +8,7 @@ export const routes = {
   terms: "/terms",
   privacy: "/privacy",
   refundPolicy: "/refund-policy",
+  itemsWeCantStore: "/items-we-cant-store",
   login: "/login",
   book: "/book",
   dashboard: "/dashboard",
