@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { businessName, siteUrl } from "@/config/site";
+
+export type PageMetadataOptions = {
+  /** Shown as "Pricing | Elite Cloak Room". Leave it out on the home page to show only the name. */
+  title?: string;
+  /** One or two sentences for search results and link previews. */
+  description: string;
+  /** The page's address on this site, from `routes`: "/pricing". */
+  path: string;
+};
+
+/**
+ * Metadata for a public page: title, description, canonical address and Open Graph, all with the
+ * address from SITE_URL. Use it as `export const metadata = pageMetadata({ ... })`.
+ */
+export function pageMetadata({ title, description, path }: PageMetadataOptions): Metadata {
+  // "//" at the start would point to another website.
+  if (!path.startsWith("/") || path.startsWith("//")) {
+    throw new Error(`The path must start with a single "/", such as "/pricing", not "${path}"`);
+  }
+  const url = new URL(path, siteUrl).href;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      type: "website",
+      locale: "en_IN",
+      siteName: businessName,
+      title: title ? `${title} | ${businessName}` : businessName,
+      description,
+      url,
+    },
+  };
+}

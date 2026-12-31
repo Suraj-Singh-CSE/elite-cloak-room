@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { businessName } from "@/config/site";
+import { businessName, siteUrl } from "@/config/site";
 import { lato } from "@/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Makes relative addresses in the metadata of every page absolute, such as Open Graph images.
+  metadataBase: siteUrl,
   title: {
     default: businessName,
     template: `%s | ${businessName}`,
