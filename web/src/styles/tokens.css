@@ -28,12 +28,14 @@
   --color-lavender: #aca7e9;
   --color-lavender-soft: #eeecfc; /* light brand sections, "Included" tags */
   --color-lavender-line: #dbd9f7;
+  --color-lavender-faint: #f4f3fd; /* dashed boxes for photos and maps still to come */
   --color-plum: #230b34; /* numbers of the "How it works" steps */
 
   /* Backgrounds */
   --color-white: #ffffff; /* cards, inputs, text on dark */
   --color-page: #f8fafb;
   --color-subtle: #f6f7f9; /* disabled dates and slots */
+  --color-page-lavender: #eef1fa; /* "Our Presence" on About Us */
 
   /* Text on light backgrounds, darkest first */
   --color-ink: #141414; /* headings and main text */
