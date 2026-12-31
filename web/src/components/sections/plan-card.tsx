@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { formatRupees } from "@elite-cloak-room/config/money";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { CheckList } from "./check-list";
 
@@ -20,7 +20,11 @@ export type PlanCardProps = {
   priceUnit?: string;
   /** What the plan includes. */
   features: readonly ReactNode[];
-  action: { label: string; href: string };
+  /**
+   * The button. Leave out `href` for a plan that cannot be booked yet, such as one whose feature
+   * switch is off: the button is then shown disabled.
+   */
+  action: { label: string; href?: string };
   /** The recommended plan: navy, with a shadow and a coral button. */
   featured?: boolean;
   /** Button of a plan that is not featured. Default: primary (navy). */
@@ -81,14 +85,25 @@ export function PlanCard({
         )}
       </p>
       <CheckList items={features} tone={featured ? "coral" : "success"} />
-      <ButtonLink
-        href={action.href}
-        variant={featured ? "accent" : actionVariant}
-        fullWidth
-        className="mt-auto"
-      >
-        {action.label}
-      </ButtonLink>
+      {action.href ? (
+        <ButtonLink
+          href={action.href}
+          variant={featured ? "accent" : actionVariant}
+          fullWidth
+          className="mt-auto"
+        >
+          {action.label}
+        </ButtonLink>
+      ) : (
+        <Button
+          disabled
+          variant={featured ? "accent" : actionVariant}
+          fullWidth
+          className="mt-auto"
+        >
+          {action.label}
+        </Button>
+      )}
     </article>
   );
 }

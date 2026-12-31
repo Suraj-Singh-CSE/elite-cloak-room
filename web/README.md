@@ -32,7 +32,9 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
 | `src/components/sections` | Building blocks of the public pages |
-| `src/content` | Text of the public pages; see its [README](src/content/README.md) |
+| `src/components/illustrations` | Drawings made in code, such as the suitcase of the 404 page |
+| `src/components/policies` | Layout, menu and text of the policy pages |
+| `src/content` | Text of the public pages, and the policies as Markdown; see its [README](src/content/README.md) |
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/fonts` | Lato font files and their licence |
@@ -100,7 +102,7 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 
 | Component | Main options |
 | --- | --- |
-| `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-on-navy, neutral, danger, white, whatsapp. `size`: xl (56px), lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
+| `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-accent, outline-on-navy, neutral, danger, white, whatsapp. `size`: xl (56px), lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
 | `Link` | `variant`: accent, muted, on-navy |
 | `Input` | `label`, `hint`, `error`, `success`, `optional`, `prefix` (such as "+91") |
 | `PasswordInput` | As `Input`, with a show/hide button instead of `prefix` and `success`. `autoComplete` is required |
@@ -123,9 +125,9 @@ These are in `@/components/sections`. They are the building blocks of the public
 | `SectionHeading` | `SectionTitle` with `eyebrow` and `subtitle`. `align`: left, center. `as`, `id` |
 | `CtaBand` | The navy "Ready to go home light?" band. `title` (coral part in `<em>`), `text`, `primaryAction`, `secondaryAction` |
 | `FaqAccordion` | `items` (`id`, `question`, `answer`), `allowMultiple`, `defaultOpen`, `background` of the section (white, page), `headingLevel` |
-| `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action`, `featured`, `actionVariant` |
+| `PlanCard` | `name`, `tagline`, `badge`, `pricePaise`, `pricePrefix` ("From"), `priceUnit`, `features`, `action` (without `href` the button is disabled, for a plan that cannot be booked yet), `featured`, `actionVariant` |
 | `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`, `mediaBackground`: lavender, page). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
-| `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `as`: div, li, article |
+| `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `layout`: stacked, inline (icon beside the text). `as`: div, li, article |
 | `CampusCard` | `name`, `description`, `status`: live, coming-soon |
 | `CheckList` | `items`. `size`: sm (plan cards), md (steps). `tone`: success, coral |
 
@@ -141,7 +143,7 @@ These are in `@/components/layout`:
 | --- | --- |
 | `Navbar` | `socialLinks`: `<MenuSocialLinks />`, required. `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `notificationCount` shows the bell. `variant`: site, dashboard |
 | `Footer` | `contact`, `socialProfiles`; both come from the settings file by default |
-| `SiteShell` | Navbar, `<main>` and footer. Used by the public layout and the 404 page |
+| `SiteShell` | Navbar, `<main>` and footer. Used by the public layout and the 404 page. `mainClassName` |
 | `Container` | Centres content at the site's width |
 
 - They also accept the normal HTML attributes and `ref`.
