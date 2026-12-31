@@ -36,6 +36,7 @@ import {
   Truck,
   User,
   Users,
+  Warehouse,
   X,
   Zap,
   type LucideIcon,
@@ -82,6 +83,7 @@ const icons = {
   truck: Truck,
   user: User,
   users: Users,
+  warehouse: Warehouse,
   x: X,
   zap: Zap,
 } satisfies Record<string, LucideIcon>;

@@ -46,6 +46,11 @@ export function Buttons() {
             See how it works
           </Button>
         </Example>
+        <Example caption={'variant="outline-accent" size="xl"'}>
+          <Button variant="outline-accent" size="xl">
+            Book a pick-up
+          </Button>
+        </Example>
       </div>
 
       <GroupTitle>On navy</GroupTitle>

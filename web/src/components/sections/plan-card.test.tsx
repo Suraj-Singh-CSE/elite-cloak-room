@@ -54,6 +54,19 @@ test("the plan name is a heading, the features a list and the action a link", ()
   );
 });
 
+test("without an address, the action is a disabled button", () => {
+  render(
+    <PlanCard
+      name="Group Plan"
+      pricePaise={settings.plans.group.pricePerPersonPaise}
+      features={[]}
+      action={{ label: "Coming soon" }}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Coming soon" })).toBeDisabled();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+
 test("no section component contains a price", () => {
   // Prices come from packages/config through props, so a "₹" followed by a digit means one was typed.
   const folder = "src/components/sections";

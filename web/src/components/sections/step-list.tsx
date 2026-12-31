@@ -16,6 +16,8 @@ export type Step = {
    * sits on a lavender panel of 520 × 380 pixels; keep it within 470 × 313.
    */
   media?: ReactNode;
+  /** Colour of the illustration panel (panel variant only). Default: lavender. */
+  mediaBackground?: "lavender" | "page";
 };
 
 export type StepCardProps = Omit<Step, "id"> & {
@@ -43,6 +45,7 @@ export function StepCard({
   description,
   points,
   media,
+  mediaBackground = "lavender",
   mediaPosition = "end",
   variant = "panel",
   headingLevel: Heading = "h3",
@@ -80,11 +83,16 @@ export function StepCard({
       </div>
       {media &&
         (panel ? (
-          <div className="flex aspect-[520/380] w-full shrink-0 items-center justify-center overflow-hidden rounded-4xl bg-lavender-soft p-6 md:w-130">
+          <div
+            className={cn(
+              "flex aspect-[520/380] w-full shrink-0 items-center justify-center overflow-hidden rounded-4xl p-6 md:w-130",
+              mediaBackground === "page" ? "bg-page" : "bg-lavender-soft",
+            )}
+          >
             {media}
           </div>
         ) : (
-          <div className="w-full shrink-0 md:w-150">{media}</div>
+          <div className="w-full shrink-0 md:w-150 md:min-w-0 md:shrink">{media}</div>
         ))}
     </div>
   );
