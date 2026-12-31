@@ -225,6 +225,16 @@ export function FeatureCards() {
           <FeatureCard key={card.title} as="li" {...card} />
         ))}
       </ul>
+      <GroupTitle>{'layout="inline", as the offers on Pricing'}</GroupTitle>
+      <ul className="grid gap-6 lg:grid-cols-3">
+        <FeatureCard
+          as="li"
+          layout="inline"
+          icon="gift"
+          title="Refer a friend"
+          description="Share your referral code. When a friend books, you both get a discount."
+        />
+      </ul>
       <GroupTitle>{'variant="white", on the page background'}</GroupTitle>
       <ul className="grid gap-6 rounded-2xl bg-page p-4 sm:p-8 lg:grid-cols-3">
         <FeatureCard
