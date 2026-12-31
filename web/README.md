@@ -32,7 +32,8 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
 | `src/components/sections` | Building blocks of the public pages |
-| `src/content` | Text of the public pages; see its [README](src/content/README.md) |
+| `src/components/policies` | Layout, menu and text of the policy pages |
+| `src/content` | Text of the public pages, and the policies as Markdown; see its [README](src/content/README.md) |
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/fonts` | Lato font files and their licence |
