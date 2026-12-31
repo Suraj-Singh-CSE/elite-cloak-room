@@ -1,13 +1,13 @@
 import NextLink from "next/link";
 import { Icon } from "@/components/ui/icon";
-import { menuPrefetch, routes } from "@/lib/routes";
+import { prefetchFor, routes } from "@/lib/routes";
 
 /** Round bell with the number of unread notifications. */
 export function NotificationLink({ count }: { count: number }) {
   return (
     <NextLink
       href={routes.notifications}
-      prefetch={menuPrefetch}
+      prefetch={prefetchFor(routes.notifications)}
       aria-label={count > 0 ? `Notifications, ${count} unread` : "Notifications"}
       className="relative flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-white text-navy transition-colors hover:bg-page"
     >

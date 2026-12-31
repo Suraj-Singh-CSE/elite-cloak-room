@@ -2,7 +2,7 @@ import NextLink from "next/link";
 import { Link } from "@/components/ui/link";
 import { cn } from "@/lib/cn";
 import { policies, type PolicySlug } from "@/lib/policies/policy-list";
-import { menuPrefetch, routes } from "@/lib/routes";
+import { prefetchFor, routes } from "@/lib/routes";
 
 /** The grey menu beside a policy, with a link to support below it. */
 export function PolicyMenu({ current }: { current: PolicySlug }) {
@@ -16,6 +16,7 @@ export function PolicyMenu({ current }: { current: PolicySlug }) {
               <li key={slug}>
                 <NextLink
                   href={href}
+                  prefetch={prefetchFor(href)}
                   aria-current={isCurrent ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-3 rounded-md px-4 py-3.5 text-body-md leading-tight transition-colors",
@@ -37,7 +38,11 @@ export function PolicyMenu({ current }: { current: PolicySlug }) {
       </nav>
       <div className="flex flex-col items-start gap-1 px-4 pt-4 pb-2">
         <p className="text-label leading-tight font-medium text-muted">Questions about a policy?</p>
-        <Link href={routes.support} prefetch={menuPrefetch} className="text-body-sm leading-tight">
+        <Link
+          href={routes.support}
+          prefetch={prefetchFor(routes.support)}
+          className="text-body-sm leading-tight"
+        >
           Contact support →
         </Link>
       </div>

@@ -158,8 +158,10 @@ These are in `@/components/layout`:
   size themselves.
 - Each layout needs one `<main id="main-content" tabIndex={-1}>`, for the skip link in the root
   layout. Pages inside `(site)` already have it.
-- Links in the navbar and footer do not preload their pages yet, because most do not exist. See
-  `menuPrefetch` in `src/lib/routes.ts`.
+- Links preload only pages that are built, so that no link loads a 404 in the background.
+  `Link` and `ButtonLink` do this by themselves; a plain `next/link` needs
+  `prefetch={prefetchFor(href)}`. When you build a page, add its address to `builtRoutes` in
+  `src/lib/routes.ts`; it then also appears in the sitemap.
 - The keyboard focus ring is set once, in `src/app/globals.css`.
 
 ## Component sheet
