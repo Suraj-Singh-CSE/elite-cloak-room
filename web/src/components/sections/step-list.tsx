@@ -92,7 +92,7 @@ export function StepCard({
             {media}
           </div>
         ) : (
-          <div className="w-full shrink-0 md:w-150">{media}</div>
+          <div className="w-full shrink-0 md:w-150 md:min-w-0 md:shrink">{media}</div>
         ))}
     </div>
   );
