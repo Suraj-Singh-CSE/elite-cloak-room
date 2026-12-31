@@ -72,7 +72,7 @@ jobs:
         working-directory: backend
         run: ./mvnw -B -ntp cyclonedx:makeBom -DincludeTestScope=true
       - name: Compare all libraries with the OSV database
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           # --no-ignore, because Git ignores the target folder. The scan fails if it cannot read one
           # of the two files.
