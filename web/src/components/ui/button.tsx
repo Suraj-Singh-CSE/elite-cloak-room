@@ -8,6 +8,7 @@ type ButtonVariant =
   | "primary"
   | "accent"
   | "outline"
+  | "outline-accent"
   | "outline-on-navy"
   | "neutral"
   | "danger"
@@ -17,7 +18,7 @@ type ButtonSize = "xl" | "lg" | "md" | "sm";
 
 type ButtonStyleProps = {
   /**
-   * Default: primary (navy). Accent is coral. Neutral is a quiet grey outline, danger a red
+   * Default: primary (navy). Accent is coral, outline-accent a coral outline. Neutral is a quiet grey outline, danger a red
    * outline for actions such as cancelling a booking.
    */
   variant?: ButtonVariant;
@@ -48,6 +49,8 @@ const variantClasses: Record<ButtonVariant, string> = {
   accent: "bg-coral text-white not-disabled:hover:bg-coral-hover",
   outline:
     "border border-navy inset-ring-[0.5px] inset-ring-navy text-navy not-disabled:hover:bg-lavender-soft",
+  "outline-accent":
+    "border border-coral inset-ring-[0.5px] inset-ring-coral text-coral not-disabled:hover:bg-coral-soft",
   "outline-on-navy":
     "border border-navy-line inset-ring-[0.5px] inset-ring-navy-line text-white not-disabled:hover:bg-navy-hover",
   neutral:

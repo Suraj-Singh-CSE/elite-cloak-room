@@ -36,3 +36,15 @@ test("the illustration alternates sides, starting where asked", () => {
     true,
   ]);
 });
+
+test("the illustration panel is lavender unless the page background is asked for", () => {
+  const withMedia: Step[] = steps.map((step, index) => ({
+    ...step,
+    media: <span>{step.id} picture</span>,
+    mediaBackground: index === 1 ? "page" : undefined,
+  }));
+  render(<StepList steps={withMedia} />);
+  const panel = (id: string) => screen.getByText(`${id} picture`).parentElement;
+  expect(panel("book")).toHaveClass("bg-lavender-soft");
+  expect(panel("pick-up")).toHaveClass("bg-page");
+});

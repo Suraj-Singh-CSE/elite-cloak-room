@@ -191,6 +191,16 @@ export function PlanCards() {
           actionVariant="outline"
         />
       </Example>
+      <Example caption="action without href: a plan that cannot be booked yet">
+        <PlanCard
+          name={`${group.name} Plan`}
+          badge="Coming soon"
+          pricePaise={group.pricePerPersonPaise}
+          priceUnit="/ person"
+          features={["Full Basic bundle each"]}
+          action={{ label: "Coming soon" }}
+        />
+      </Example>
     </div>
   );
 }
@@ -198,8 +208,13 @@ export function PlanCards() {
 export function Steps() {
   return (
     <>
-      <GroupTitle>{'StepList firstMedia="start" (default: variant="panel")'}</GroupTitle>
-      <StepList steps={steps} firstMedia="start" />
+      <GroupTitle>{'StepList firstMedia="start", first mediaBackground="page"'}</GroupTitle>
+      <StepList
+        steps={steps.map((step, index) =>
+          index === 0 ? { ...step, mediaBackground: "page" as const } : step,
+        )}
+        firstMedia="start"
+      />
       <GroupTitle>{'StepList variant="plain", as on the home page'}</GroupTitle>
       <StepList variant="plain" steps={steps.map((step) => ({ ...step, points: undefined }))} />
     </>
@@ -214,6 +229,16 @@ export function FeatureCards() {
         {safetyCards.map((card) => (
           <FeatureCard key={card.title} as="li" {...card} />
         ))}
+      </ul>
+      <GroupTitle>{'layout="inline", as the offers on Pricing'}</GroupTitle>
+      <ul className="grid gap-6 lg:grid-cols-3">
+        <FeatureCard
+          as="li"
+          layout="inline"
+          icon="gift"
+          title="Refer a friend"
+          description="Share your referral code. When a friend books, you both get a discount."
+        />
       </ul>
       <GroupTitle>{'variant="white", on the page background'}</GroupTitle>
       <ul className="grid gap-6 rounded-2xl bg-page p-4 sm:p-8 lg:grid-cols-3">
