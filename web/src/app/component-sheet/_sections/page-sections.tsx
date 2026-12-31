@@ -191,6 +191,16 @@ export function PlanCards() {
           actionVariant="outline"
         />
       </Example>
+      <Example caption="action without href: a plan that cannot be booked yet">
+        <PlanCard
+          name={`${group.name} Plan`}
+          badge="Coming soon"
+          pricePaise={group.pricePerPersonPaise}
+          priceUnit="/ person"
+          features={["Full Basic bundle each"]}
+          action={{ label: "Coming soon" }}
+        />
+      </Example>
     </div>
   );
 }
