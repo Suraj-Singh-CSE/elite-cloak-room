@@ -39,7 +39,7 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
-| `public/illustrations` | Drawings exported from Figma as SVG, named after their page, such as `about-india-map.svg`. Photos are not kept here until their licence is known |
+| `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
 | `next.config.ts` | Next.js settings and security headers |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
@@ -122,7 +122,7 @@ These are in `@/components/sections`. They are the building blocks of the public
 | Component | Main options |
 | --- | --- |
 | `PageHero` | The lavender band with the page's `<h1>`. `eyebrow`, `title` (coral part in `<em>`), `lead`. `size`: default, compact (policy pages) |
-| `PageSection` | One band of a page: `background` (white, page, lavender), `spacing` (md 80px, lg 100px for the home page), `heading` (the props of `SectionHeading`), `id` |
+| `PageSection` | One band of a page: `background` (white, page, lavender, page-lavender), `spacing` (md 80px, lg 100px for the home page), `heading` (the props of `SectionHeading`), `id` |
 | `SectionHeading` | `SectionTitle` with `eyebrow` and `subtitle`. `align`: left, center. `as`, `id` |
 | `CtaBand` | The navy "Ready to go home light?" band. `title` (coral part in `<em>`), `text`, `primaryAction`, `secondaryAction` |
 | `FaqAccordion` | `items` (`id`, `question`, `answer`), `allowMultiple`, `defaultOpen`, `background` of the section (white, page), `headingLevel` |
@@ -130,6 +130,7 @@ These are in `@/components/sections`. They are the building blocks of the public
 | `StepList`, `StepCard` | `steps` (`id`, `title`, `description`, `points`, `media`, `mediaBackground`: lavender, page). `variant`: panel (How it works), plain (home page). `firstMedia`: start, end |
 | `FeatureCard` | `icon`, `title`, `description`. `variant`: lavender, white. `layout`: stacked, inline (icon beside the text). `as`: div, li, article |
 | `CampusCard` | `name`, `description`, `status`: live, coming-soon |
+| `PresenceSection` | "Our Presence" with the map, from `settings.locations`. `locations`, `notify` (from `notifyTarget` in `lib/presence.ts`), `background`: lavender, page-lavender |
 | `CheckList` | `items`. `size`: sm (plan cards), md (steps). `tone`: success, coral |
 
 - Pass prices in paise from the settings file; `PlanCard` formats them. A test fails if a section

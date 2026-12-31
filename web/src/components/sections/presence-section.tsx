@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import type { Settings } from "@elite-cloak-room/config";
 import { CampusCard } from "@/components/sections/campus-card";
-import { PageSection } from "@/components/sections/page-section";
+import { PageSection, type PageSectionProps } from "@/components/sections/page-section";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { landingPresence } from "@/content/landing";
-import { locationName, type NotifyTarget } from "./landing-data";
-
-type Location = Settings["locations"][number];
+import { presenceText } from "@/content/presence";
+import { locationName, locationsByStatus, type Location, type NotifyTarget } from "@/lib/presence";
 
 /*
  * Where a live campus's marker is on the map, in % of the map's width and height. The map is a
@@ -18,23 +15,35 @@ const mapMarkers: Record<string, { left: string; top: string }> = {
   lpu: { left: "left-[29.95%]", top: "top-[17.94%]" },
 };
 
-export type LandingPresenceProps = {
-  live: readonly Location[];
-  comingSoon: readonly Location[];
-  /** Where "Notify me" goes: there is no sign-up form yet. */
+export type PresenceSectionProps = {
+  /** From settings.locations. */
+  locations: readonly Location[];
+  /** Where "Notify me" goes, from `notifyTarget`: there is no sign-up form yet. */
   notify: NotifyTarget;
+  /** lavender (default) on the home page, page-lavender on About Us. */
+  background?: Extract<PageSectionProps["background"], "lavender" | "page-lavender">;
 };
 
-/** Figma: "Our Presence — Option 1 (map + panel)", frame 2115:28. */
-export function LandingPresence({ live, comingSoon, notify: target }: LandingPresenceProps) {
-  const { title, heading, notify } = landingPresence;
+/**
+ * "Our Presence": a map of India, the live campuses and the places coming soon. Figma: "Our
+ * Presence — Option 1 (map + panel)", frames 2115:28 (home page) and 2242:272 (About Us). The
+ * section's title is an <h2> and the panel's heading an <h3>.
+ */
+export function PresenceSection({
+  locations,
+  notify: target,
+  background = "lavender",
+}: PresenceSectionProps) {
+  const { title, heading, notify } = presenceText;
+  const { live, comingSoon } = locationsByStatus(locations);
   const marked = live.find((location) => location.id in mapMarkers);
   const marker = marked && mapMarkers[marked.id];
 
   return (
     <PageSection
-      background="lavender"
+      background={background}
       spacing="lg"
+      className="overflow-hidden"
       heading={{
         title: (
           <>
@@ -46,11 +55,11 @@ export function LandingPresence({ live, comingSoon, notify: target }: LandingPre
     >
       <div className="flex flex-col items-center gap-12 md:mt-10 xl:-mx-1.5 xl:flex-row xl:justify-between">
         <div className="flex w-full max-w-161.75 shrink-0 flex-col items-center gap-7">
-          {/* Figma node 2115:3135; the hexagons are exported to landing-india-map.svg. */}
+          {/* Figma node 2115:3135; the hexagons are exported to india-map.svg. */}
           <div className="relative aspect-[647/736] w-full">
             <Image
-              src="/illustrations/landing-india-map.svg"
-              alt={landingPresence.mapAlt}
+              src="/illustrations/india-map.svg"
+              alt={presenceText.mapAlt}
               width={779}
               height={909}
               unoptimized
@@ -59,7 +68,7 @@ export function LandingPresence({ live, comingSoon, notify: target }: LandingPre
             {marked && marker && (
               <MapTooltip
                 name={marked.name}
-                status={landingPresence.liveLegend}
+                status={presenceText.liveLegend}
                 className={`${marker.left} ${marker.top}`}
               />
             )}
@@ -67,10 +76,10 @@ export function LandingPresence({ live, comingSoon, notify: target }: LandingPre
           <ul className="flex flex-wrap justify-center gap-4">
             {live.map((location) => (
               <LegendPill key={location.id} tone="live">
-                {landingPresence.liveLegend} · {locationName(location)}
+                {presenceText.liveLegend} · {locationName(location)}
               </LegendPill>
             ))}
-            <LegendPill tone="soon">{landingPresence.comingSoon}</LegendPill>
+            <LegendPill tone="soon">{presenceText.comingSoon}</LegendPill>
           </ul>
         </div>
 
@@ -79,14 +88,14 @@ export function LandingPresence({ live, comingSoon, notify: target }: LandingPre
             <span className="block">{heading.first}</span>
             <span className="block text-coral">{heading.second}</span>
           </h3>
-          <p className="text-body text-muted">{landingPresence.text}</p>
+          <p className="text-body text-muted">{presenceText.text}</p>
 
           <ul className="flex flex-col gap-3">
             {live.map((location) => (
               <li key={location.id}>
                 <CampusCard
                   name={locationName(location)}
-                  description={landingPresence.liveDescription}
+                  description={presenceText.liveDescription}
                   status="live"
                 />
               </li>
@@ -97,7 +106,7 @@ export function LandingPresence({ live, comingSoon, notify: target }: LandingPre
             <div className="flex flex-col gap-3.5">
               <p className="flex items-center gap-2 text-body-md font-bold text-navy">
                 <span aria-hidden="true" className="size-2.5 rounded-full bg-lavender" />
-                {landingPresence.comingSoon}
+                {presenceText.comingSoon}
               </p>
               <ul className="flex flex-wrap gap-2">
                 {comingSoon.map((location) => (
@@ -164,11 +173,7 @@ function LegendPill({ tone, children }: { tone: "live" | "soon"; children: React
   return (
     <li className="flex items-center gap-2.5 rounded-full bg-white py-3 pr-4.5 pl-4 text-body-sm font-bold text-navy">
       <Image
-        src={
-          tone === "live"
-            ? "/illustrations/landing-hex-live.svg"
-            : "/illustrations/landing-hex-soon.svg"
-        }
+        src={tone === "live" ? "/illustrations/hex-live.svg" : "/illustrations/hex-soon.svg"}
         alt=""
         width={14}
         height={12}

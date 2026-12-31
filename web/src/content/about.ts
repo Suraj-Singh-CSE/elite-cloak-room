@@ -88,28 +88,6 @@ export const aboutSafety = {
   ] satisfies Card[],
 };
 
-/** In percent of the map's width and height. */
-type MapPosition = { left: number; top: number };
-
-export const aboutPresence = {
-  titleBold: "Our",
-  titleRest: "Presence",
-  headingStart: "Starting at LPU.",
-  headingHighlight: "Coming to your city next.",
-  text: "We pick up from your hostel, store your things safely, and drop them back when you return.",
-  /** Under a live campus's name. */
-  liveDescription: "Pick-up & drop-off across campus",
-  comingSoonTitle: "Coming soon",
-  notifyText: "Not in your city yet? Get notified when we launch.",
-  notifyAction: { label: "Notify me", href: routes.support },
-  liveTag: "Live",
-  /**
-   * Where each campus sits on the map, in percent of the map's width and height, by its id in
-   * settings.locations. A campus without a position has no marker.
-   */
-  mapPositions: { lpu: { left: 29.94, top: 17.94 } } as Record<string, MapPosition>,
-};
-
 export type TeamMember = { id: string; name: string; role: string; bio: string };
 
 /** Placeholders from the design until the client sends names, photos and bios. */

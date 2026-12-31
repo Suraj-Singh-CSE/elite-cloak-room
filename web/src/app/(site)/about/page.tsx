@@ -3,19 +3,20 @@ import { CtaBand } from "@/components/sections/cta-band";
 import { FeatureCard } from "@/components/sections/feature-card";
 import { PageHero } from "@/components/sections/page-hero";
 import { PageSection } from "@/components/sections/page-section";
+import { PresenceSection } from "@/components/sections/presence-section";
+import { contact } from "@/config/site";
 import {
   aboutCta,
   aboutHero,
   aboutMetadata,
-  aboutPresence,
   aboutSafety,
   aboutStory,
   aboutTeam,
   aboutValues,
 } from "@/content/about";
 import { pageMetadata } from "@/lib/page-metadata";
+import { notifyTarget } from "@/lib/presence";
 import { routes } from "@/lib/routes";
-import { PresenceSection } from "./_parts/presence-section";
 import { StorySection } from "./_parts/story-section";
 import { TeamCard } from "./_parts/team-card";
 
@@ -69,7 +70,11 @@ export default function AboutPage() {
         </ul>
       </PageSection>
 
-      <PresenceSection text={aboutPresence} locations={settings.locations} />
+      <PresenceSection
+        locations={settings.locations}
+        notify={notifyTarget(contact)}
+        background="page-lavender"
+      />
 
       <PageSection
         heading={{

@@ -1,7 +1,5 @@
 import { formatRupees, type Settings } from "@elite-cloak-room/config";
 import type { PlanCardProps } from "@/components/sections/plan-card";
-import { emailLink, whatsappLink } from "@/lib/contact-links";
-import type { Contact } from "@/config/site";
 import { routes } from "@/lib/routes";
 import { landingPricing } from "@/content/landing";
 
@@ -9,8 +7,6 @@ import { landingPricing } from "@/content/landing";
  * Everything on the home page that comes from packages/config. The functions take the settings as
  * an argument, so the tests can try other values and switches.
  */
-
-type Location = Settings["locations"][number];
 
 /** "1 mattress", or "Up to 2 pillows" when the plan allows more than one. */
 export function includedItemLabel(settings: Settings, itemId: string, quantity: number): string {
@@ -118,30 +114,4 @@ export function earlyBirdText(settings: Settings): string | null {
   if (!settings.features.earlyBird) return null;
   const { fromDaysAhead, percent } = settings.discounts.earlyBird;
   return landingPricing.earlyBird(fromDaysAhead, percent);
-}
-
-/** "LPU Campus, Punjab". */
-export function locationName(location: Location): string {
-  return `${location.name}, ${location.state}`;
-}
-
-export function locationsByStatus(settings: Settings) {
-  return {
-    live: settings.locations.filter((location) => location.status === "live"),
-    comingSoon: settings.locations.filter((location) => location.status === "coming-soon"),
-  };
-}
-
-export type NotifyTarget = { href: string; destination: "whatsapp" | "email" | "support" };
-
-/**
- * Where "Notify me" goes. There is no sign-up form or API for it yet, so it opens WhatsApp, or an
- * email, once that contact detail is confirmed in the settings; until then, the Support page.
- */
-export function notifyTarget(contact: Contact): NotifyTarget {
-  const whatsapp = whatsappLink(contact.whatsapp);
-  if (whatsapp) return { href: whatsapp, destination: "whatsapp" };
-  const email = emailLink(contact.email);
-  if (email) return { href: email, destination: "email" };
-  return { href: routes.support, destination: "support" };
 }
