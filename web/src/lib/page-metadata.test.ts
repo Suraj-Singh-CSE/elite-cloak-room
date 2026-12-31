@@ -28,7 +28,7 @@ test("gives the page a canonical address and Open Graph on the site's address", 
 
 test("the home page shows only the business name", () => {
   const metadata = pageMetadata({ description: "Luggage storage.", path: routes.home });
-  expect(metadata.title).toBeUndefined();
+  expect(metadata.title).toEqual({ absolute: businessName });
   expect(metadata.alternates?.canonical).toBe(`${localSiteUrl}/`);
   expect(metadata.openGraph?.title).toBe(businessName);
 });

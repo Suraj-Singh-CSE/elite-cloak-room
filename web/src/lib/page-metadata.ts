@@ -24,7 +24,9 @@ export function pageMetadata({ title, description, path }: PageMetadataOptions):
   const url = new URL(path, siteUrl).href;
 
   return {
-    title,
+    // Without a title, the page would have no <title> at all: a title of `undefined` replaces the
+    // default of the root layout instead of falling back to it.
+    title: title ?? { absolute: businessName },
     description,
     alternates: { canonical: url },
     openGraph: {

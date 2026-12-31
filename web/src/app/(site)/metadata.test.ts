@@ -28,7 +28,8 @@ test("this test covers every built page", () => {
   expect(Object.keys(pages).sort()).toEqual([...builtRoutes].sort());
 });
 
-test.each(Object.entries(pages))("%s has its own canonical address", (path, metadata) => {
+test.each(Object.entries(pages))("%s has a title and its own canonical address", (path, metadata) => {
+  expect(metadata.title).toBeTruthy();
   expect(metadata.alternates?.canonical).toBe(new URL(path, localSiteUrl).href);
   expect(metadata.openGraph?.url).toBe(new URL(path, localSiteUrl).href);
 });
