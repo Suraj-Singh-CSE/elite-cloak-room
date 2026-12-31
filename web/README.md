@@ -37,6 +37,7 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
+| `public/illustrations` | Drawings exported from Figma as SVG, named after their page, such as `about-india-map.svg`. Photos are not kept here until their licence is known |
 | `next.config.ts` | Next.js settings and security headers |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
