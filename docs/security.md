@@ -47,6 +47,8 @@ open it again.
 - Only Cloudflare or our own proxy may reach the port of the API.
 - Rate limits and logs need the address of the visitor. Trust forwarded headers
   only from the exact addresses of that proxy; never switch them on for everyone.
+  `ClientIp` has a TODO for this: set it up once, with Tomcat's `RemoteIpValve` and the exact
+  proxy addresses, and keep `ClientIp` reading `getRemoteAddr()`.
 - HTTPS ends at the proxy. The proxy must redirect HTTP to HTTPS. HSTS covers
   only the address of the API, not its subdomains; decide that for the whole
   domain at the same time.
@@ -63,7 +65,7 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
 - **Passwords:** `users.password_hash` accepts only a value that starts like an Argon2id or
   BCrypt hash, with or without the `{id}` of Spring Security. A password that was not hashed
   cannot be stored by mistake. The hashing itself comes in part 2.1.
-- **OTP codes are not in PostgreSQL.** They will be in Redis, with an expiry (part 2.2).
+- **OTP codes are not in PostgreSQL.** Only their hashes are in Redis, with an expiry (part 2.2).
 - **Random IDs:** users and sessions have random UUIDs, so IDs cannot be guessed or counted.
 - **Errors leave data out.** PostgreSQL puts the values of a refused row into its error; the
   driver is set to drop them (`logServerErrorDetail=false`), so phone numbers and hashes do not
@@ -84,6 +86,55 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
 
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
+
+## OTP codes and rate limits today
+
+Built in part 2.2: the services, not yet the addresses that use them. Sign-up, login and the
+account parts (2.3 to 2.5) call them. Tests against a real Redis cover everything below.
+
+- **Codes:** 6 digits from `SecureRandom`, each of the million values equally likely, leading zeros
+  included. A code is bound to its phone and purpose (`SIGN_UP`, `LOGIN`, `RESET_PASSWORD`,
+  `CHANGE_PHONE`): a sign-up code does not log in.
+- **Only a hash is stored.** Redis keeps HMAC-SHA256 of the code with the server secret
+  (`APP_PEPPER`), never the code. The key names hold an HMAC of the phone, never the number. A copy
+  of Redis without the secret reveals no code and no phone number, and without the secret nobody
+  can try all million codes against a hash.
+- **5 minutes:** Redis deletes a code after 5 minutes. A new code for the same phone and purpose
+  replaces the old one at once.
+- **5 tries:** each try is counted before the comparison, in the same step of Redis, so 40 guesses
+  sent at the same moment still get at most 5 comparisons. After the fifth wrong try the code is
+  deleted and a new one is needed. The comparison takes the same time wherever the codes differ
+  (`MessageDigest.isEqual`).
+- **Used once:** a right code is deleted in the same step that accepts it. Of two checks at the same
+  moment, one succeeds.
+- **Sending is limited:** one code per phone and purpose every 30 seconds, 5 per phone per hour and
+  10 per day (all purposes together), 20 requests per client address per hour. The answer gives the
+  seconds to wait, for a timer. The numbers are in `app.otp` in `application.yaml`.
+- **No account is revealed:** the service does not know about accounts. The sign-up, login and
+  password addresses must answer the same whether the phone has an account or not.
+- **Nothing secret in the log or the audit log:** `OTP_SENT` and `OTP_FAILED` have the purpose, the
+  reason and the tries left, never the code or the phone. A `PhoneNumber` prints as
+  `+91********10`.
+- **No SMS provider yet.** The default sender refuses every code with 503, so a server without a
+  provider fails loudly. The `dev` profile writes codes to the log instead; that needs two settings
+  (`app.otp.sender=log` and `app.otp.allow-log-sender=true`) and logs a warning at start. See
+  [decisions](decisions.md).
+- **Rate limits** (`RateLimiter`) use a sliding window in one Lua script: two requests at the same
+  moment cannot both take the last place, and there is no burst of twice the limit when an hour
+  starts. A refused request is not counted. Phone numbers and IP addresses are stored only as an
+  HMAC. An IPv6 address counts by its first 64 bits, because one home usually gets all of them.
+- **The client address** comes from `ClientIp`, the one place that decides it: the address of the
+  connection, never `X-Forwarded-For`. It must change when the proxy is set up (see below).
+- **If Redis is down or slow,** every request that needs it fails with 503 within a second; a limit
+  is never skipped. Lettuce refuses commands at once while the connection is down, and reconnects
+  by itself. The health address does not mention Redis.
+- **The connection:** the server and its password come from environment variables only, never an
+  address with the password in it (`SPRING_DATA_REDIS_URL` is refused). The API does not start
+  without a Redis password, or when Redis is on another computer without TLS
+  (`SPRING_DATA_REDIS_SSL_ENABLED=true`). The error names the host, never the password.
+- **The server secret** `APP_PEPPER` is required outside the `dev` profile, at least 32 characters.
+  It is used for nothing else, and each use gets its own key derived from it. Changing it makes the
+  codes that were sent stop working and starts every rate limit again; nothing else is lost.
 
 ## The website today
 
@@ -120,14 +171,17 @@ upgrade-insecure-requests
 ## DDoS and DoS floods
 
 - [ ] Cloudflare in front of every public address
-- [ ] Rate limits per IP and per user (needs Redis)
+- [ ] Rate limits per IP and per user (the limiter is built in part 2.2, with OTP requests limited
+  per phone and per IP; the other addresses get their limits in parts 2.3 to 2.5)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
 
-- [ ] Cool-down after 5 attempts (`users` has `failed_login_count` and `locked_until` since
-  part 2.0; nothing uses them yet)
-- [ ] OTP expires in 5 minutes
+- [ ] Cool-down after 5 attempts (OTP codes since part 2.2: a code is deleted after 5 wrong tries,
+  and a new one needs the 30-second cooldown and the limits per phone. Passwords: `users` has
+  `failed_login_count` and `locked_until` since part 2.0; the lock comes in part 2.5)
+- [x] OTP expires in 5 minutes (part 2.2, see
+  [OTP codes and rate limits today](#otp-codes-and-rate-limits-today))
 - [ ] Passwords hashed with Argon2 or BCrypt (since part 2.0 the database refuses any other
   value; nothing hashes passwords yet)
 

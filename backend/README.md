@@ -2,15 +2,15 @@
 
 Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
-every later part builds on, one error format, API documentation, and the database
-tables for accounts, sessions and the audit log.
+every later part builds on, one error format, API documentation, the database
+tables for accounts, sessions and the audit log, and the OTP service and rate limits in Redis.
 
 ## Run it
 
-You need Java 21 and PostgreSQL: `mvnw` downloads the right Maven version and
-checks it. For PostgreSQL on your own computer, see
+You need Java 21, PostgreSQL and Redis: `mvnw` downloads the right Maven version and
+checks it. For PostgreSQL and Redis on your own computer, see
 [`docs/local-services.md`](../docs/local-services.md#the-backend-and-postgresql); with the
-`dev` profile, export `POSTGRES_PASSWORD` first. Run the commands in this folder.
+`dev` profile, export `POSTGRES_PASSWORD` and `REDIS_PASSWORD` first. Run the commands in this folder.
 
 | | Linux and macOS | Windows (PowerShell) |
 | --- | --- | --- |
@@ -22,8 +22,9 @@ checks it. For PostgreSQL on your own computer, see
 - API documentation: <http://localhost:8080/api/docs>
 
 `verify` compiles with every warning as an error, runs the tests and checks the
-format. The tests start PostgreSQL in Docker; without Docker, set `TEST_DATABASE_URL`
-([database tests](../docs/local-services.md#database-tests)). The build needs `../packages/config`, so a container image must be built
+format. The tests start PostgreSQL and Redis in Docker; without Docker, set `TEST_DATABASE_URL`
+([database tests](../docs/local-services.md#database-tests)) and `TEST_REDIS_URL`
+([Redis tests](../docs/local-services.md#redis-tests)). The build needs `../packages/config`, so a container image must be built
 from the root of the repository.
 
 ## Settings of the server
@@ -41,11 +42,20 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | `SPRING_DATASOURCE_URL` | none (`dev`: compose, from `POSTGRES_PORT` and `POSTGRES_DB`) | JDBC address of PostgreSQL. On a server with `?sslmode=require` or stronger |
 | `SPRING_DATASOURCE_USERNAME` | none (`dev`: `POSTGRES_USER`) | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | none (`dev`: `POSTGRES_PASSWORD`) | Database password |
+| `SPRING_DATA_REDIS_HOST` | `localhost` (`dev`: `127.0.0.1`) | Redis server |
+| `SPRING_DATA_REDIS_PORT` | `6379` (`dev`: `REDIS_PORT`) | Redis port |
+| `SPRING_DATA_REDIS_PASSWORD` | none (`dev`: `REDIS_PASSWORD`) | Redis password. Required |
+| `SPRING_DATA_REDIS_SSL_ENABLED` | `false` | TLS to Redis. Required when Redis is on another computer |
+| `APP_PEPPER` | none (`dev`: a fixed value) | Server secret for the hashes of OTP codes and rate-limit subjects, at least 32 characters |
 
 The backend reads real environment variables. It does not open the `.env` file.
-Without a database address it does not start.
+Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
+`SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS.
 
-It does not use Redis yet.
+The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20 per
+address) are in `app.otp` in `application.yaml`. They belong to the security design, so they are
+not in `packages/config`. `app.otp.sender` is `disabled` (every code is refused with 503) until an
+SMS provider is added; the `dev` profile uses `log`, which needs `app.otp.allow-log-sender=true`.
 
 ## Business settings
 
@@ -86,6 +96,10 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `user` | Accounts: `UserAccount` and its repository |
 | `auth` | Login sessions (refresh tokens): `LoginSession` and its repository |
 | `audit` | The audit log: `AuditLog` writes events |
+| `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |
+| `secret` | `Pepper`: HMAC-SHA256 with the server secret |
+| `ratelimit` | `RateLimiter`: sliding-window limits in Redis |
+| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -103,6 +117,24 @@ hold: [Data](../docs/architecture.md#data).
 - Write audit events only with `AuditLog`, which checks the detail. Never put a password,
   an OTP, a token or a hash in it.
 
+## Redis, rate limits and OTP codes
+
+- **The client address** for limits and the audit log comes only from `ClientIp.of(request)`.
+- **A rate limit:** `rateLimiter.check("login-ip-hour", ClientIp.rateLimitSubject(ip), 20,
+  Duration.ofHours(1))`. If it is not `allowed()`, answer 429 with `Retry-After` set to
+  `retryAfter()`. Several limits that must count together go in one `check(List)`. The subject is
+  hashed; never build a key with a phone number or an address yourself.
+- **Phone numbers** come from `PhoneNumber.parse(text)`, which accepts what people type and gives
+  E.164 (`+919876543210`). It throws `InvalidPhoneNumberException` (400) without repeating the
+  text, and prints as `+91********10`.
+- **OTP codes:** `otpService.request(phone, purpose, ip)` and `otpService.verify(phone, purpose,
+  code, ip)`. Give the same answer whether or not the phone has an account, and limit the
+  addresses that call `verify` per IP as well.
+- **Redis down** throws `RedisUnavailableException`, which becomes 503. Do not catch it to let the
+  request through.
+- **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
+  test.
+
 ## Choices
 
 - **One health address, without Spring Boot Actuator.** It says that the API
@@ -117,7 +149,12 @@ hold: [Data](../docs/architecture.md#data).
   that the code and the tables match.
 - **The tests get their database from `TestDatabase`,** through a Spring test customizer
   in `src/test/resources/META-INF/spring.factories`. It comes before every other setting,
-  so a `SPRING_DATASOURCE_URL` of your own computer is never used by a test.
+  so a `SPRING_DATASOURCE_URL` of your own computer is never used by a test. `TestRedis` does
+  the same for Redis and the server secret.
+- **Lettuce, the Redis client of Spring Boot,** refuses commands at once while the connection is
+  down, instead of keeping them until it is back. A request then gets its 503 without waiting.
+- **No Redis health check.** The health address says only that the API answers, so it cannot be
+  used to learn about Redis.
 
 See [`docs/security.md`](../docs/security.md) for the security rules, and for what
 must happen when login and the server are set up.
