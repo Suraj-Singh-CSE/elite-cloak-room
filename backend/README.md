@@ -209,6 +209,9 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider; `VerifiedPhoneTickets`: single-use proof that a phone was verified |
 | `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
+| `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository` |
+| `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository |
+| `payment` | Razorpay payments and the log of verified webhooks: `Payment`, `PaymentWebhookEvent` and their repositories. No call to Razorpay yet (part 3.4) |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -225,6 +228,32 @@ hold: [Data](../docs/architecture.md#data).
   also a Java enum. `SchemaTest` fails until both are the same.
 - Write audit events only with `AuditLog`, which checks the detail. Never put a password,
   an OTP, a token or a hash in it.
+
+### Bookings (part 3.0)
+
+- **Read a booking, address, item, price line, visit or payment for a student only with a method
+  that takes the owner's user ID:** `findByIdAndUserId`, `findByReferenceAndUserId`,
+  `findByBookingIdForOwner(bookingId, userId)`. Answer 404 when it finds nothing, the same as for a
+  booking that does not exist. Methods named `...ForSystem...` skip the owner and are only for the
+  server itself (the webhook, staff tools later); never pass them an ID from a request.
+- **Change a booking's status only with `Booking.moveTo` and `Booking.cancel`.** They follow the
+  table of `BookingStatus` and throw `BookingTransitionException` otherwise. The details and the
+  price change only while the booking is a `DRAFT`; moving back from `AWAITING_PAYMENT` to `DRAFT`
+  drops the price's expiry, so it must be priced again.
+- **Make Booking IDs with `BookingReferences.newReference()`**, and check input with
+  `BookingReferences.isValid` before a lookup.
+- **Store the price worked out by the server** with `Booking.recordQuote` and replace the
+  `BookingPriceLine`s and `BookingItem`s as a whole (`deleteByBookingId`, then `saveAll`), in the
+  same transaction.
+- **Visits copy the address** (`Visit.atSavedAddress`); never join a booking to the saved address
+  for its history.
+- **Time slots:** reserve with `VisitSlotCounterRepository.reserve(kind, date, slot, capacity, now)`
+  inside the transaction that saves the visit, release with `release`. Never read the count, add
+  one and save it.
+- **Webhooks:** call `PaymentWebhookEventRepository.recordIfNew` first; 0 means the event was
+  handled already. Never store the body of a webhook, a card number or a UPI id.
+- The ids of items, time slots and locations come from settings.json. The database checks only
+  their format; check that they exist before saving.
 
 ## Redis, rate limits and OTP codes
 
