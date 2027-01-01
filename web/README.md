@@ -28,6 +28,7 @@ machine, run `npx next telemetry disable` in this folder.
 | --- | --- |
 | `src/app` | Root layout and 404 page |
 | `src/app/(site)` | Public pages, with the navbar and footer around them. The folder name is not part of the address |
+| `src/app/book` | The booking flow (C1–C9), with its own top bar; see [Booking flow](#booking-flow) |
 | `src/app/component-sheet` | All shared components on one page, to compare with Figma |
 | `src/components/ui` | Shared components |
 | `src/components/layout` | Navbar, footer and page width |
@@ -70,7 +71,8 @@ To try login on your own computer, start PostgreSQL, Redis and the backend with 
 | API address | `src/lib/api/api-url.ts`, `config.ts` | Checks `NEXT_PUBLIC_API_URL`; `apiOrigin` |
 | Client | `src/lib/api/client.ts` | `fetch` for the API; holds the access token **in memory only**; `publicRequest`, `authorizedRequest`, `refreshSession`, `logoutSession`, `logoutAllSessions` |
 | Calls | `src/lib/api/auth-api.ts` | One typed function per address: `signUpStart`, `signUpResend`, `signUpVerify`, `signUpComplete`, `loginWithPassword`, `requestLoginOtp`, `loginWithOtp`, `getMe`, `forgotPasswordRequest`, `forgotPasswordVerify`, `forgotPasswordReset`, `changePassword` |
-| Errors | `src/lib/api/api-error.ts`, `error-reasons.ts` | `ApiError { status, reason, detail, retryAfter, fieldErrors, passwordProblems, requestId }`; `status` 0 means the API could not be reached |
+| Booking calls | `src/lib/api/booking-api.ts` | The same for bookings, addresses, dates and slots, and payments: `createBooking` (with `resumed`), `listBookings`, `getBooking`, `updateBooking(id, version, patch)`, `quoteBooking`, `cancelBooking`, `listAddresses`, `createAddress`, `updateAddress`, `deleteAddress`, `getAvailability`, `startPayment`, `verifyPayment`. No request type has a field for an amount |
+| Errors | `src/lib/api/api-error.ts`, `error-reasons.ts` | `ApiError { status, reason, detail, retryAfter, fieldErrors, passwordProblems, visit, requestId }` (`visit`: `PICKUP` or `RETURN` of a `slot-*` error); `status` 0 means the API could not be reached |
 | Messages | `src/content/auth-errors.ts` | `messageForError(error)`, `passwordProblemLines(error)`: the text for every `reason` |
 | Login state | `src/components/auth/auth-provider.tsx` | `AuthProvider` (in the root layout), `useAuth()`, `LogoutRequestProvider` |
 | Protected pages | `src/components/auth/require-auth.tsx` | `RequireAuth` |
@@ -234,6 +236,109 @@ then goes to the home page. If `logoutAll()` fails, the pop-up says why and stay
 still logged in. After a logout in this tab, `useAuth().loggedOutHere` is true until the next login,
 and `RequireAuth` then leads to the home page instead of the login, so logging out on a protected
 page does not end on the login screen.
+
+## Booking flow
+
+`/book` and the addresses below it are the booking flow (C1–C9 in Figma), part 3.5 onwards. It has
+its own top bar ("Checkout top bar": the name, the 5-step stepper, "Need help? WhatsApp") instead of
+the site's navbar, lives in `src/app/book` (outside `(site)`), and is only for a logged-in student:
+`app/book/layout.tsx` wraps it in `RequireAuth`, so a visitor goes to `/login?next=<the page>`.
+
+### Addresses
+
+| Address | What it does |
+| --- | --- |
+| `/book` | "Book Now" leads here. `POST /api/v1/bookings` with `{plan: "BASIC", locationId: <the live location>, resumeDraft: true}`: the newest draft, or a new one. A new or untouched draft opens at once (`router.replace`); a resumed draft with progress shows C9's "You have an unfinished booking" with "Continue" and "Start over" (cancels it with its version and makes a new one). `too-many-drafts` explains and lists the open bookings; no network offers "Try again" |
+| `/book/<id>` | Opens the step the draft was left at (`draftStep`) |
+| `/book/<id>/<step>` | One step, 1–5. The booking's id (a UUID; the API answers 404 for one that is not the student's) and the step are all the address holds: no choice, name or price ever goes into it. An id that is not a UUID is not sent to the API |
+
+`/book` is `noindex` (the metadata of `app/book/layout.tsx`, for every address below it too), not
+in the sitemap, and in `builtRoutes`, so "Book Now" links are preloaded.
+
+### How it fits together
+
+| Part | File | What it does |
+| --- | --- | --- |
+| Settings and text | `app/book/layout.tsx`, `_flow/config.ts`, `src/content/booking.ts` | The layout reads settings.json on the server and gives the flow only `BookingConfig` (items, the live location, switches, the estimate's rules, the WhatsApp link) and `bookingText` (plain strings; `{name}` places are filled with `fill`). `useBookingSetup()` reads them |
+| Provider | `_flow/booking-flow-provider.tsx` | `BookingFlowProvider` (in `app/book/[bookingId]/layout.tsx`) loads the booking and shows the skeleton or the error until it has it. `useBookingFlow()` gives the rest (below) |
+| Step registry | `_flow/steps.ts` (types and rules), `_steps/index.ts` (the list) | One `StepDefinition` per step, each in its own file of `_steps` |
+| Screen | `_flow/step-screen.tsx` | Chooses what `/book/<id>/<step>` shows (`screenFor`), lays out the step and the card on the right (`FlowBody`), and the "changed elsewhere" banner |
+| Summary | `_flow/booking-summary.tsx`, `_flow/summary.ts` | "Your booking": plan, items, add-ons, pick-up, storage and return, the total and the step's Continue |
+| States | `_flow/states.tsx` | Skeleton, "not found", no network, and `StateCard` for a state instead of a step |
+| Parts | `_flow/step-layout.tsx`, `_flow/controls.tsx`, `_flow/format.ts` | `FlowBody`, `StepHeading` ("Step 2 of 5", the `<h1>`, the lead), `StepCard`; `QuantityStepper`, `Switch`; dates ("Sat 15 May"), slots ("11 AM – 1 PM") and addresses |
+
+**`useBookingFlow()`**:
+
+| | |
+| --- | --- |
+| `booking` | The `BookingView` as the API last answered it (`booking.version` included). Never changed in the browser |
+| `update(patch)` | `PATCH` with the current version. Changes wait for each other, so each uses the newest version. Resolves with the new booking, or with `null` after `booking-changed`: the booking is loaded again and the info banner "This booking was changed in another tab…" is shown. Any other error is thrown (`ApiError`) for the step to show with `messageForError` |
+| `goTo(step)` | Saves every step's unsaved choices (see `registerFlush`), saves `draftStep` (a failure there does not stop the student), then `router.push(/book/<id>/<step>)`. Does nothing for a step that may not be opened |
+| `continueFrom(step)` | The summary's Continue: saves, checks the step's `canContinue`, then opens the next step |
+| `refresh()` | Loads the booking again |
+| `registerFlush(fn)` | A step gives what sends its unsaved choices (`() => Promise<boolean>`, false to stay); returns the unregister function. Use it in an effect |
+| `setPreview(choices)` | Unsaved `addOns`, `packing` or `extraWeeks`, so the summary's estimate follows every click. Set it to null when the step unmounts |
+| `saving`, `notice`, `dismissNotice`, `registry` | A change is being sent; the banner's state; the registry |
+
+**Step registry.** `StepDefinition = { step, built, Component, canContinue?, Aside? }`:
+
+- `Component` gets `{ step }` and renders the step's column: `StepHeading`, its cards, its "Back"
+  link (`goTo(step - 1)`). It reads and changes the booking only through `useBookingFlow()`.
+- `canContinue(booking)` says whether the step has what it asks for. The summary's Continue is
+  disabled until it does, and a step opens by address only when every step before it can continue
+  (otherwise the flow goes to the nearest one that can).
+- `Aside` replaces the "Your booking" card, as C5's "Price details" with "Pay" does. Without it the
+  card has Continue.
+- `built: false` marks a placeholder. **A production build never shows one**: the step before it
+  keeps Continue disabled with "The next step is coming soon. Your booking is saved.", and its
+  address leads back to the nearest built step. `next dev` shows the placeholder, so the flow can be
+  clicked through.
+- `confirmation` (`_steps/confirmation.tsx`) is C6, shown for a paid booking (CONFIRMED and later)
+  once `built`.
+
+**How parts 3.6 and 3.7 plug in.** They replace placeholder files and touch nothing else:
+
+- 3.6: `_steps/pickup-step.tsx` (C3, `canContinue: (b) => b.pickup !== null`) and
+  `_steps/storage-step.tsx` (C4), with `built: true`. `getAvailability`, `listAddresses`,
+  `createAddress` and `update({ pickup })` / `update({ return })` are ready; `slot-*` errors carry
+  `error.visit`.
+- 3.7: `_steps/pay-step.tsx` (C5, with an `Aside`; `quoteBooking`, `startPayment`, `verifyPayment`)
+  and `_steps/confirmation.tsx` (C6), with `built: true`. Razorpay's checkout script needs its own
+  entry in the Content Security Policy, with a test (none is added before then).
+
+**What each booking shows** (`screenFor`): a DRAFT shows its steps; AWAITING_PAYMENT goes to step 5
+once it is built (until then a read-only "This booking is waiting for payment" with the API's price);
+CONFIRMED and later the confirmation once built (until then "This booking is confirmed"); CANCELLED
+and EXPIRED say so and offer a new booking.
+
+### Estimate and price
+
+The card never sends or trusts a price of the browser. Before the booking is priced, its amounts
+are an **estimate** from the pricing page's `estimate.ts` (the Basic plan, the add-ons, packing and
+extra weeks, with the step's unsaved choices), labelled "Estimated total" with "An estimate. We work
+out the final price when you review and pay." Once the API has priced it (`priceLines` set, status
+AWAITING_PAYMENT or later), the card shows the API's lines and `totalPaise` only, labelled "Total".
+No request type has a field for an amount, and the tests check that no PATCH body holds one.
+
+### Step 1 and step 2
+
+| Step | Figma | What happens |
+| --- | --- | --- |
+| 1 · Plan | 2246:29 | The three plans as radio cards. Basic is chosen; Group and Custom are shown as in the design with "Coming soon" and cannot be chosen (Phase 3b; the API refuses them too). "Not sure which plan? Try the price calculator →" goes to `/pricing#calculator`. Continue saves `draftStep` 2 |
+| 2 · Items & add-ons | 2246:156 | "Included in Basic" from `plans.basic.includes`; one row with − / + for each item with `canBeAddOn` (0–20, the API's limit); packing (disabled with "Coming soon" while `features.packing` is off); "Note for our team" (at most 500 characters, with a counter). The add-ons and packing are sent 0.8 s after the last click as one PATCH of the whole add-ons; the note when the field loses focus; whatever is left when the student leaves the step. "Saving…" and "Saved" show beside "Add-ons"; a failed change says why, with "Try again" when a second try can help (no network, a limit, the server) and undone otherwise. "← Back to plans" saves first |
+
+Differences from the design: the design's one "Extra box / bag" row is two rows, "Extra medium box"
+and "Extra trolley / bag", because they are two items with their own ids in settings.json; Group and
+Custom carry a "Coming soon" tag; the total is "Estimated total" with a note until the API prices
+the booking; "Need help? WhatsApp" is text, not a link, until the number is known
+(`contact.whatsapp`); C9's resume text says "Slots are held only once you reach payment" (the API
+holds them when the booking is priced, not after payment). On phones, the stepper shows the circles
+and the current step's name, the price of a plan goes under its tagline, and the card goes under
+the step.
+
+Tests: `_flow/booking-flow.test.tsx` (entry, resume, start over, errors, steps 1–2, conflicts,
+read-only views), `_flow/steps.test.ts`, `_flow/summary.test.ts`, `lib/api/booking-api.test.ts`;
+they use `src/test/booking-fixtures.tsx` and the fake API.
 
 ## Prices, rules and contact details
 

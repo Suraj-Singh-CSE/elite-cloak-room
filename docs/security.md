@@ -682,6 +682,14 @@ in Chrome against a real backend (sign-up, reload, a second tab, logout) without
   pop-up ends this login or, when "Log out from all devices" is ticked, all of them; if that fails
   it says so and nothing changes. `/login`, `/forgot-password` and `/account/password` are
   `noindex` and not in the sitemap.
+- **Booking flow** (part 3.5): `/book` and below are behind `RequireAuth` and `noindex`. The
+  address holds only the booking's id (a UUID, checked before it is sent) and the step; the API
+  checks the owner on every call and answers 404 for another student's booking, which the page
+  shows like a missing one. The browser sends choices only: no request type of
+  `lib/api/booking-api.ts` has a field for an amount, and a test checks every PATCH body. The summary
+  shows an estimate, labelled as one, until the API has priced the booking, then the API's lines
+  only. Every change sends the version last read; a `booking-changed` answer loads the booking
+  again and says so. No new address is in the Content Security Policy.
 - **The API address** (`NEXT_PUBLIC_API_URL`) is checked at build time: an `https` origin without a
   path (or `http` on the same computer), or the build stops.
 
