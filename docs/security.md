@@ -231,6 +231,37 @@ real PostgreSQL cover everything below.
 - **The audit log** accepts booking, payment and address events since `V3`; its rows still cannot be
   changed.
 
+### The dashboard database (part 4.0)
+
+Tables and services only; no address uses them yet (parts 4.1–4.4). Tests against a real
+PostgreSQL cover everything below. Nothing in the checklist is ticked by this part.
+
+- **Handover codes are never stored in plain text.** `visit_handover_codes` has an HMAC-SHA256 of
+  the code (key derived from `APP_PEPPER`) and an AES-256-GCM copy under a key derived for that
+  visit alone, with the visit id as associated data; a test reads every column and the audit log
+  and finds no code. 5 wrong tries lock a code for 15 minutes and 10 end it, counted under a row
+  lock (parallel guesses tested). Only the owner's read decrypts; staff checks compare HMACs.
+  `toString()` of a code shows no digits. If `APP_PEPPER` leaks, the codes of open visits must be
+  replaced (they are on the next opening once the pepper is changed).
+- **Owner-scoped reads for every new table.** Timeline events, charges and their lines, payments
+  of a charge, handover codes, support issues and receipts are read for a student only through the
+  owner's user ID (`...ForOwner`, `findByIdAndUserId`); there is no `findById` or `findAll`.
+  Tests check that another student gets nothing.
+- **The database ties rows to the right owner.** A payment can only pay a charge of its own
+  booking (foreign key on `(charge_id, booking_id)`), and a support issue can only name a booking
+  of its own user (foreign key on `(booking_id, user_id)`).
+- **No status change without its timeline event** (deferred constraint trigger), no event for a
+  change that `BookingStatus` does not allow (`CHECK`), and events cannot be changed (trigger).
+  Notes are short, one line, and cannot hold a run of 9 digits.
+- **Receipts cannot be changed or deleted** (trigger), keep no phone, email, address, card or UPI
+  id, and their numbers have no gaps or duplicates (20 parallel issues tested). A payment with a
+  receipt and a charge with a payment cannot be deleted.
+- **Support messages** allow line breaks but no other control characters, at most 2000
+  characters; photos are not accepted yet.
+- **The audit log** accepts the dashboard events since `V4` (handover codes, charges, issues,
+  receipts, preferences, phone change, account deletion); it still refuses keys that sound like a
+  code, and no handover code is written to it.
+
 ### Prices worked out by the server (part 3.1)
 
 - **The browser sends choices, never prices.** `PricingEngine` is the only code that works out an
@@ -980,6 +1011,9 @@ Accepted for now:
   refunded only when the webhook comes.
 - **Cancelling after payment** and its refund rules wait for Phase 4 and the client's
   cancellation rules.
+- **Part 4.0:** a leaked `APP_PEPPER` would open the handover codes of open visits as well as
+  reveal hashed OTP codes; changing it replaces those codes when they are next opened. Rotating a
+  handover code is not rate-limited yet: the API of part 4.1 must limit it per user.
 - **Settings the client has not confirmed** (`unconfirmed` in `packages/config/settings.json`):
   prices, the 60 days and the extra week, the time slots, 10 places per slot, same-day and short
   notice, early bird and referral, cancellation fees and refund days, taxes and damage cover.

@@ -5,6 +5,7 @@ import com.elitecloakroom.api.audit.AuditLog;
 import com.elitecloakroom.api.booking.Booking;
 import com.elitecloakroom.api.booking.BookingRepository;
 import com.elitecloakroom.api.booking.BookingStatus;
+import com.elitecloakroom.api.booking.StatusActor;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -230,7 +231,9 @@ public class RazorpayWebhookService {
                 refundInFull(data, RefundReason.TOTAL_CHANGED, payment, booking);
                 return WebhookOutcome.PROCESSED;
             }
-            booking.moveTo(BookingStatus.CONFIRMED, now);
+            booking.moveTo(BookingStatus.CONFIRMED, StatusActor.WEBHOOK, now);
+            // Saved (it is managed already) so that its timeline event is stored with it.
+            bookings.save(booking);
             // Slots: the booking keeps the places it reserved when it was priced (part 3.2,
             // SlotReservations.HOLDING_STATUSES has AWAITING_PAYMENT and CONFIRMED alike), so
             // nothing to reserve or release here. The booking API (part 3.3) reserves them only

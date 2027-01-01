@@ -273,9 +273,11 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
 | `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository`; the address API (part 3.3): `AddressController`, `AddressService` |
-| `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository; the booking API (part 3.3): `BookingController`, `BookingService`, `BookingExpiry` and its job, `StudentRateLimits` |
+| `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository; the booking API (part 3.3): `BookingController`, `BookingService`, `BookingExpiry` and its job, `StudentRateLimits`; since part 4.0 the timeline (`BookingStatusEvent`, `StatusActor`), handover codes (`HandoverCodes`, `VisitHandoverCode`) and charges (`BookingCharge`, `BookingChargeLine`) |
 | `payment` | Razorpay payments (part 3.4): `RazorpayClient`, `PaymentService` (start, checkout check), `RazorpayWebhookService` (the only place that confirms a booking), the keys (`RazorpayCredentials`), and the tables `Payment`, `PaymentWebhookEvent` with their repositories |
 | `availability` | Dates and time slots (part 3.2): `VisitCalendar` (the rules), `SlotAvailability` (places left), `SlotReservations` (reserve, release, move for the booking API), `AvailabilityController` |
+| `support` | Support issues (part 4.0, D13): `SupportIssue`, `IssueCategory`, `IssueStatus`, `SupportIssueReferences`, `SupportIssues` |
+| `receipt` | Payment receipts (part 4.0, D10, D16): `Receipt`, `ReceiptLine`, `FinancialYear`, `Receipts` (issues them), `ReceiptCounters` |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -320,6 +322,35 @@ hold: [Data](../docs/architecture.md#data).
   handled already. Never store the body of a webhook, a card number or a UPI id.
 - The ids of items, time slots and locations come from settings.json. The database checks only
   their format; check that they exist before saving.
+
+### Dashboard tables (part 4.0)
+
+- **Change a booking's status only with `Booking.moveTo(target, actor, [note,] now)` and
+  `Booking.cancel(reason, actor, now)`, then `BookingRepository.save`, also for a managed booking.**
+  The booking records a `BookingStatusEvent`; `save` stores it in the same transaction. Without
+  `save`, the commit fails (`bookings_status_event_check`). The actor is `STUDENT`, `SYSTEM`,
+  `STAFF` or `WEBHOOK`; a note is short plain text written in the code, never personal data. Read
+  the timeline with `BookingStatusEventRepository.findByBookingIdForOwner`.
+- **Handover codes only through `HandoverCodes`:** `showForOwner(userId, visitId)` (makes the code
+  the first time), `rotateForOwner` (a new code), `verifyForStaff(visitId, code)` (for the Staff
+  app: `VERIFIED`, `WRONG`, `LOCKED`, `BLOCKED`, `ALREADY_USED`, `NO_CODE`). A visit of another
+  student or one that cannot have a code throws `HandoverCodes.UnavailableException` (`isFound()`
+  false → 404). Never log the code; `HandoverCode.toString()` leaves it out.
+- **Charges:** `BookingCharge.extendStorage` / `returnChange`, priced by the server with its
+  `BookingChargeLine`s (no discounts). It ends once: `markPaid` (signed webhook only), `cancel` or
+  `expire`. A Razorpay order for a charge is `Payment.forCharge(bookingId, chargeId, …)`; the
+  webhook tells it apart by `Payment.isForCharge()`. `PaymentRepository.findBookingPaymentsForOwner`
+  gives the booking's own payments, `findByChargeIdForOwner` those of a charge.
+- **Notification preferences:** `UserAccount.changePreferences(NotificationPreferences, now)` sets
+  the four D7 toggles at once and `preferences_updated_at`; it returns false and touches nothing if
+  nothing changed. Audit a change as `PREFERENCES_UPDATED` (part 4.3).
+- **Support issues only through `SupportIssues.raise`,** which checks the booking with the owner's
+  id and the item against the booking's items; `moveForSystem` follows `IssueStatus`. Issue IDs come
+  from `SupportIssueReferences` (`ISS-` and 8 Crockford base32 characters).
+- **Receipts only through `Receipts.issueFor(paymentId)`**, for a captured payment, after an
+  owner-scoped read of the payment when the student asks. It is idempotent and numbers receipts
+  without gaps per financial year (`ReceiptCounters`, in the same transaction). Read them with
+  `ReceiptRepository.findByIdForOwner`, `findByPaymentIdForOwner` and `findForOwner`.
 
 ## Pricing (part 3.1)
 

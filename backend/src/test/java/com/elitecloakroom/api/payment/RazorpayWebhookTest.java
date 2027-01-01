@@ -1,10 +1,14 @@
 package com.elitecloakroom.api.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.elitecloakroom.api.booking.Booking;
 import com.elitecloakroom.api.booking.BookingRows;
 import com.elitecloakroom.api.booking.BookingStatus;
+import com.elitecloakroom.api.booking.BookingStatusEvent;
+import com.elitecloakroom.api.booking.BookingStatusEventRepository;
+import com.elitecloakroom.api.booking.StatusActor;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -21,11 +25,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import tools.jackson.databind.JsonNode;
 
 /** Razorpay's webhook, over real HTTP, with bodies signed like Razorpay signs them. */
 class RazorpayWebhookTest extends PaymentTestSupport {
+
+    @Autowired private BookingStatusEventRepository timeline;
 
     private static final String WEBHOOK = "/api/v1/payments/razorpay/webhook";
 
@@ -139,6 +146,22 @@ class RazorpayWebhookTest extends PaymentTestSupport {
         Booking confirmed = reload(booking);
         assertThat(confirmed.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(confirmed.getConfirmedAt()).isEqualTo(clock.instant());
+        // The timeline (D2) has the confirmation, by the webhook, written with it.
+        assertThat(timeline.findForSystemByBookingId(booking.getId()))
+                .extracting(
+                        BookingStatusEvent::getFromStatus,
+                        BookingStatusEvent::getToStatus,
+                        BookingStatusEvent::getActor)
+                .containsExactly(
+                        tuple(null, BookingStatus.DRAFT, StatusActor.STUDENT),
+                        tuple(
+                                BookingStatus.DRAFT,
+                                BookingStatus.AWAITING_PAYMENT,
+                                StatusActor.SYSTEM),
+                        tuple(
+                                BookingStatus.AWAITING_PAYMENT,
+                                BookingStatus.CONFIRMED,
+                                StatusActor.WEBHOOK));
         Payment stored = reload(payment);
         assertThat(stored.getStatus()).isEqualTo(PaymentStatus.CAPTURED);
         assertThat(stored.getProviderPaymentId()).isEqualTo("pay_W1");
@@ -160,6 +183,7 @@ class RazorpayWebhookTest extends PaymentTestSupport {
         assertThat(again.statusCode()).isEqualTo(200);
         assertThat(webhookEvents()).hasSize(1);
         assertThat(auditTypes()).containsExactly("PAYMENT_CAPTURED", "BOOKING_CONFIRMED");
+        assertThat(timeline.findForSystemByBookingId(booking.getId())).hasSize(3);
 
         // order.paid for the same payment, with its own event id: noted, nothing changes.
         String orderPaid =
@@ -376,7 +400,7 @@ class RazorpayWebhookTest extends PaymentTestSupport {
         Booking booking = BookingRows.awaitingPayment(student, clock.instant());
         Payment payment = order(bookings.save(booking), 85_800);
         booking = reload(booking);
-        booking.moveTo(BookingStatus.EXPIRED, clock.instant());
+        booking.moveTo(BookingStatus.EXPIRED, StatusActor.SYSTEM, clock.instant());
         booking = bookings.save(booking);
 
         assertThat(deliver(captured("pay_W9", payment), eventId()).statusCode()).isEqualTo(200);
@@ -423,7 +447,7 @@ class RazorpayWebhookTest extends PaymentTestSupport {
     @Test
     void aFailedRefundRollsBackSoThatRazorpaySendsItAgain(CapturedOutput output) throws Exception {
         Booking booking = BookingRows.awaitingPayment(student, clock.instant());
-        booking.cancel("test", clock.instant());
+        booking.cancel("test", StatusActor.SYSTEM, clock.instant());
         booking = bookings.save(booking);
         Payment payment = order(booking, 85_800);
         String body = captured("pay_WD", payment);

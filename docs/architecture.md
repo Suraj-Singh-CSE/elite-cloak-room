@@ -70,6 +70,15 @@ erDiagram
     bookings ||--o{ visits : "has a pick-up and a return, deleted with the booking"
     addresses |o--o{ visits : "copied into, link cleared if deleted"
     bookings ||--o{ payments : "is paid by, blocks deleting the booking"
+    bookings ||--o{ booking_status_events : "has a timeline, deleted with the booking"
+    visits ||--o| visit_handover_codes : "has a handover code, deleted with the visit"
+    bookings ||--o{ booking_charges : "gets extra charges, blocks deleting the booking"
+    booking_charges ||--o{ booking_charge_lines : "is priced by, deleted with the charge"
+    booking_charges |o--o{ payments : "is paid by (same booking), blocks deleting the charge"
+    users ||--o{ support_issues : "raises, blocks deleting the user"
+    bookings |o--o{ support_issues : "concerns (same user), blocks deleting the booking"
+    payments ||--o| receipts : "gets one receipt, blocks deleting the payment"
+    receipts ||--o{ receipt_lines : "shows, never changed"
 ```
 
 Since part 3.0 (`V3`) the database also holds bookings. `visit_slot_counters` (reserved visits per
@@ -89,6 +98,22 @@ alone, without foreign keys.
 | `visit_slot_counters` | kind, date and time slot | `reserved` ≥ 0, changed only in single statements: `... WHERE reserved < :capacity` reserves, `... WHERE reserved > 0` releases. The capacity is `visits.slotCapacity` |
 | `payments` | Razorpay order | Unique `provider_order_id` (`order_...`) and `provider_payment_id` (`pay_...`), amount, status, the kind of method for the invoice, refunded amount. Never card numbers, UPI ids or raw Razorpay answers. A booking with a payment cannot be deleted |
 | `payment_webhook_events` | verified Razorpay webhook | Unique per event id, so a repeated webhook is handled once. Only the SHA-256 of the body, never the body |
+
+Since part 4.0 (`V4`) the database also holds what the student dashboard (D1–D18) needs.
+`receipt_counters` (the last receipt number of each financial year) stands alone.
+
+| Table | One row per | Notes |
+| --- | --- | --- |
+| `booking_status_events` | change of a booking's status (D2 timeline) | `from_status` (NULL only for the first event, once per booking), `to_status`, `actor` (`STUDENT`, `SYSTEM`, `STAFF`, `WEBHOOK`), a short `note` without personal data (no run of 9 digits), `occurred_at`. The allowed changes are a `CHECK`, the same table as `BookingStatus`. Written only by `BookingRepository.save`, in the booking's transaction; a deferred constraint trigger on `bookings` refuses a commit whose status has no matching event. Never changed (trigger). Bookings older than `V4` got one event for their status then |
+| `visit_handover_codes` | handover code of a visit (D2) | The 6-digit code the student shows at pick-up and return. Only `code_hash` (HMAC-SHA256, 32 bytes) and `code_ciphertext` (AES-256-GCM, 22 bytes, with its 12-byte `code_nonce`), never the code. `failed_attempts` 0–10, `locked_until`, `verified_at` (used once). A table of its own, so wrong tries never change the visit's `version` |
+| `booking_charges` | extra money on a paid booking | `kind` `EXTEND_STORAGE` (D4) or `RETURN_CHANGE` (D3, with `return_date` and `return_slot_id`), `status` `PENDING_PAYMENT` → `PAID` / `CANCELLED` / `EXPIRED`, `extra_weeks` ≥ 1, `amount_paise` > 0, `quote_expires_at`, `settings_version`, `paid_at` exactly when PAID. At most one `PENDING_PAYMENT` per booking (partial unique index) |
+| `booking_charge_lines` | line of a charge's price | Like `booking_price_lines`, but only `EXTRA_WEEKS`, `SHORT_NOTICE_FEE`, `SAME_DAY_FEE` and never negative |
+| `payments.charge_id` | | NULL: the payment of the booking itself. Otherwise the charge it pays; the foreign key `(charge_id, booking_id)` → `booking_charges (id, booking_id)` makes sure it is a charge of the same booking |
+| `users` (since `V4`) | | The D7 toggles next to `whatsapp_updates`: `email_receipts` (on by default), `sms_reminders` and `offers_and_referrals` (off), and `preferences_updated_at` |
+| `support_issues` | problem a student raised (D13) | `reference` `ISS-` and 8 random Crockford base32 characters, `category` `DAMAGED_ITEM`, `MISSING_ITEM`, `WRONG_ITEM` or `OTHER`, optional booking and `item_id`, `subject` (≤ 120), `message` (≤ 2000, line breaks allowed), `status` `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED` with `resolved_at` exactly when settled. The foreign key `(booking_id, user_id)` → `bookings (id, user_id)` keeps the booking the student's own. No photos yet |
+| `receipt_counters` | Indian financial year | `financial_year` such as `2026-27` (April–March), `last_number`; changed only by one `INSERT … ON CONFLICT DO UPDATE … RETURNING` in the receipt's transaction |
+| `receipts` | captured payment (D10, D16) | A payment receipt, not a GST tax invoice. `number` `RCPT-2026-27-000001` = `financial_year` + `sequence` (checked), unique; one per payment. A frozen copy of what it shows: Booking ID, payer's name, storage period, subtotal, discount, amount, method, paid at. No phone, email, address, card or UPI id. Never changed or deleted (trigger) |
+| `receipt_lines` | line of a receipt | Frozen copy of the price lines (label, quantity, rate, amount); never changed |
 
 - **Flyway owns the tables.** The migrations are in
   [`backend/src/main/resources/db/migration`](../backend/src/main/resources/db/migration) and
@@ -111,7 +136,9 @@ alone, without foreign keys.
   with `AuditLog` to write it), `signup` (sign-up), `account` (changing and resetting a password),
   and since part 3.0 `address` (saved addresses), `booking` (bookings, items, price lines, visits,
   slot counters, `BookingStatus`, `BookingReferences`), `payment` (payments and webhook events)
-  and, since part 3.2, `availability` (dates and time slots).
+  and, since part 3.2, `availability` (dates and time slots). Since part 4.0 `booking` also has the
+  timeline (`BookingStatusEvent`), handover codes (`HandoverCodes`) and charges (`BookingCharge`);
+  `support` has support issues and `receipt` has receipts.
 - **Reads for a student take the owner.** The booking, address and payment repositories have no
   `findById`: a student's read is `findByIdAndUserId`, `findByReferenceAndUserId` or
   `...ForOwner(bookingId, userId)`, so a booking of someone else looks like one that does not
@@ -120,6 +147,21 @@ alone, without foreign keys.
 - **Money and snapshots.** A booking keeps the price worked out when it was priced, line by line,
   and each visit keeps a copy of its address. A later change of settings.json or of a saved address
   never changes a booking.
+
+### The dashboard tables (part 4.0)
+
+- **A status never changes without its event.** `Booking.moveTo` and `Booking.cancel` (and the
+  constructor, for the first event) record a `BookingStatusEvent` on the entity;
+  `BookingRepository.save` (a repository fragment, `BookingSavingImpl`) stores the booking and then
+  those events in the same transaction. If code changes a status and forgets `save`, the deferred
+  trigger `bookings_status_event_check` fails the commit, so the mistake shows in the first test.
+- **Handover codes** are made, shown and checked only by `HandoverCodes`: made the first time the
+  owner opens a paid visit, shown again by decrypting the stored copy, replaced on request,
+  checked by staff with 5 wrong tries locking it for 15 minutes and 10 ending it.
+- **Charges** (part 4.2) change the booking only once paid. A charge's payment is a normal
+  `payments` row with `charge_id`; the webhook tells the two kinds apart by that column.
+- **Receipts** are issued by `Receipts.issueFor(paymentId)`, idempotent under the payment's row
+  lock; the number is taken last, in the same transaction, so a failure or a retry leaves no gap.
 
 ### Time slots (part 3.2)
 

@@ -106,7 +106,7 @@ class BookingRepositoryTest {
                         BookingStatus.DELIVERED)) {
             Booking current =
                     bookings.findByIdAndUserId(booking.getId(), asha.getId()).orElseThrow();
-            current.moveTo(next, NOW.plusSeconds(30));
+            current.moveTo(next, StatusActor.SYSTEM, NOW.plusSeconds(30));
             bookings.save(current);
         }
         Booking delivered = bookings.findByIdAndUserId(booking.getId(), asha.getId()).orElseThrow();
@@ -118,7 +118,7 @@ class BookingRepositoryTest {
     void storesACancellation() {
         Booking booking = bookings.save(BookingRows.draft(asha, NOW));
         Booking stored = bookings.findByIdAndUserId(booking.getId(), asha.getId()).orElseThrow();
-        stored.cancel("Cancelled by the student", NOW.plusSeconds(5));
+        stored.cancel("Cancelled by the student", StatusActor.SYSTEM, NOW.plusSeconds(5));
         bookings.save(stored);
 
         Booking cancelled = bookings.findByIdAndUserId(booking.getId(), asha.getId()).orElseThrow();

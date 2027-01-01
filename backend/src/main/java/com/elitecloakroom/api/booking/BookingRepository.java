@@ -21,8 +21,14 @@ import org.springframework.data.repository.query.Param;
  * such as the Razorpay webhook, which finds the booking through its payment. Never call them with
  * an ID or a reference that came from a student's request.
  */
-public interface BookingRepository extends Repository<Booking, UUID> {
+public interface BookingRepository extends Repository<Booking, UUID>, BookingSaving {
 
+    /**
+     * Stores the booking and, in the same transaction, every status change it recorded (see {@link
+     * BookingSaving}). Call it after every {@link Booking#moveTo} or {@link Booking#cancel}, also
+     * on a booking that is managed already: without it the commit fails.
+     */
+    @Override
     Booking save(Booking booking);
 
     /** The booking, if it belongs to this user. */

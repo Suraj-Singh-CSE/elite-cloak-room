@@ -19,7 +19,10 @@ public interface PaymentRepository extends Repository<Payment, UUID> {
 
     Payment save(Payment payment);
 
-    /** The payments of a booking of this user, the oldest first. */
+    /**
+     * The payments of a booking of this user, the oldest first: those of the booking itself and
+     * those of its charges ({@link Payment#getChargeId()} tells them apart).
+     */
     @Query(
             "select p from Payment p where p.bookingId = :bookingId and exists"
                     + " (select 1 from com.elitecloakroom.api.booking.Booking b"
@@ -27,6 +30,31 @@ public interface PaymentRepository extends Repository<Payment, UUID> {
                     + " order by p.createdAt, p.id")
     List<Payment> findByBookingIdForOwner(
             @Param("bookingId") UUID bookingId, @Param("userId") UUID userId);
+
+    /** The payments of the booking itself (not of its charges) of this user, the oldest first. */
+    @Query(
+            "select p from Payment p where p.bookingId = :bookingId and p.chargeId is null and"
+                    + " exists (select 1 from com.elitecloakroom.api.booking.Booking b"
+                    + " where b.id = p.bookingId and b.userId = :userId)"
+                    + " order by p.createdAt, p.id")
+    List<Payment> findBookingPaymentsForOwner(
+            @Param("bookingId") UUID bookingId, @Param("userId") UUID userId);
+
+    /** The payments of a charge of a booking of this user, the oldest first. */
+    @Query(
+            "select p from Payment p where p.chargeId = :chargeId and exists"
+                    + " (select 1 from com.elitecloakroom.api.booking.Booking b"
+                    + " where b.id = p.bookingId and b.userId = :userId)"
+                    + " order by p.createdAt, p.id")
+    List<Payment> findByChargeIdForOwner(
+            @Param("chargeId") UUID chargeId, @Param("userId") UUID userId);
+
+    /** One payment of a booking of this user, if it is theirs (a receipt download, D10). */
+    @Query(
+            "select p from Payment p where p.id = :id and exists"
+                    + " (select 1 from com.elitecloakroom.api.booking.Booking b"
+                    + " where b.id = p.bookingId and b.userId = :userId)")
+    Optional<Payment> findByIdForOwner(@Param("id") UUID id, @Param("userId") UUID userId);
 
     /** Without an owner check, locked until the transaction ends: for the verified webhook. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -36,6 +64,18 @@ public interface PaymentRepository extends Repository<Payment, UUID> {
     /** Without an owner check: for the verified webhook. */
     @Query("select p from Payment p where p.providerPaymentId = :paymentId")
     Optional<Payment> findForSystemByProviderPaymentId(@Param("paymentId") String paymentId);
+
+    /** Without an owner check: for the server and staff. The payments of a charge. */
+    @Query("select p from Payment p where p.chargeId = :chargeId order by p.createdAt, p.id")
+    List<Payment> findForSystemByChargeId(@Param("chargeId") UUID chargeId);
+
+    /**
+     * Without an owner check, locked until the transaction ends: for {@code Receipts}, so that two
+     * receipts for one payment are never issued at once. Never with an id from a request.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.id = :id")
+    Optional<Payment> findForSystemByIdForUpdate(@Param("id") UUID id);
 
     /** Without an owner check: for the server and staff. */
     @Query("select p from Payment p where p.bookingId = :bookingId order by p.createdAt, p.id")

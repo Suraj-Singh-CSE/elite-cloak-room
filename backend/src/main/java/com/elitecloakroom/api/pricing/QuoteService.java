@@ -10,6 +10,7 @@ import com.elitecloakroom.api.booking.BookingPriceLineRepository;
 import com.elitecloakroom.api.booking.BookingRepository;
 import com.elitecloakroom.api.booking.BookingStatus;
 import com.elitecloakroom.api.booking.BookingTransitionException;
+import com.elitecloakroom.api.booking.StatusActor;
 import com.elitecloakroom.api.settings.BusinessSettings;
 import java.time.Clock;
 import java.time.Instant;
@@ -121,7 +122,7 @@ public class QuoteService {
         items.deleteByBookingId(bookingId);
 
         if (status == BookingStatus.AWAITING_PAYMENT) {
-            locked.moveTo(BookingStatus.DRAFT, now);
+            locked.moveTo(BookingStatus.DRAFT, StatusActor.STUDENT, "Priced again", now);
         }
         locked.recordQuote(
                 quote.subtotalPaise(),

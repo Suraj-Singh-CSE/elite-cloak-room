@@ -2,6 +2,7 @@ package com.elitecloakroom.api.booking;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -36,6 +37,16 @@ public interface VisitRepository extends Repository<Visit, UUID> {
                     + " order by v.bookingId, v.kind")
     List<Visit> findByBookingIdsForOwner(
             @Param("bookingIds") Collection<UUID> bookingIds, @Param("userId") UUID userId);
+
+    /** One visit, if its booking belongs to this user. */
+    @Query(
+            "select v from Visit v where v.id = :id and exists"
+                    + " (select 1 from Booking b where b.id = v.bookingId and b.userId = :userId)")
+    Optional<Visit> findByIdForOwner(@Param("id") UUID id, @Param("userId") UUID userId);
+
+    /** Without an owner check: for the server and staff only, never with input from a student. */
+    @Query("select v from Visit v where v.id = :id")
+    Optional<Visit> findForSystemById(@Param("id") UUID id);
 
     /** Without an owner check: for the server and staff only, never with input from a student. */
     @Query("select v from Visit v where v.bookingId = :bookingId order by v.kind")
