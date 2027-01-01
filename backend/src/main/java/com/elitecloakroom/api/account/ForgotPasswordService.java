@@ -8,6 +8,7 @@ import com.elitecloakroom.api.otp.OtpPurpose;
 import com.elitecloakroom.api.otp.OtpRequestResult;
 import com.elitecloakroom.api.otp.OtpService;
 import com.elitecloakroom.api.otp.OtpVerifyResult;
+import com.elitecloakroom.api.otp.VerifiedPhoneTickets;
 import com.elitecloakroom.api.ratelimit.RateLimit;
 import com.elitecloakroom.api.ratelimit.RateLimitDecision;
 import com.elitecloakroom.api.ratelimit.RateLimiter;
@@ -18,12 +19,12 @@ import com.elitecloakroom.api.user.UserAccount;
 import com.elitecloakroom.api.user.UserAccountRepository;
 import com.elitecloakroom.api.user.UserStatus;
 import com.elitecloakroom.api.web.ClientIp;
+import com.elitecloakroom.api.web.MinimumAnswerTime;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,7 +44,8 @@ import org.springframework.stereotype.Service;
  *   <li><b>Check.</b> The limits (30 per client address, 10 per identifier, per hour) come first. A
  *       wrong code, an expired one, none at all and no account get the same 400. A number is always
  *       checked with the OTP service, with or without an account, so the limit of the OTP service
- *       applies to both alike. A right code gives a single-use ticket (10 minutes).
+ *       applies to both alike. A right code gives a single-use ticket (10 minutes) of the shared
+ *       {@link VerifiedPhoneTickets}, which the reset reads the phone from.
  *   <li><b>Time.</b> Asking and checking take at least {@code app.account.minimum-answer-time}, so
  *       the extra work for a known number (audit row, code, SMS) does not show in the time.
  *   <li><b>Reset.</b> The ticket is read, the rules are checked (a broken rule keeps the ticket),
@@ -63,7 +65,8 @@ class ForgotPasswordService {
     private final RateLimiter rateLimiter;
     private final OtpService otpService;
     private final UserAccountRepository users;
-    private final PhoneTickets tickets;
+    private final VerifiedPhoneTickets tickets;
+    private final MinimumAnswerTime minimumAnswerTime;
     private final PasswordPolicy policy;
     private final PasswordHasher hasher;
     private final PasswordStore store;
@@ -75,7 +78,8 @@ class ForgotPasswordService {
             RateLimiter rateLimiter,
             OtpService otpService,
             UserAccountRepository users,
-            PhoneTickets tickets,
+            VerifiedPhoneTickets tickets,
+            MinimumAnswerTime minimumAnswerTime,
             PasswordPolicy policy,
             PasswordHasher hasher,
             PasswordStore store,
@@ -86,6 +90,7 @@ class ForgotPasswordService {
         this.otpService = otpService;
         this.users = users;
         this.tickets = tickets;
+        this.minimumAnswerTime = minimumAnswerTime;
         this.policy = policy;
         this.hasher = hasher;
         this.store = store;
@@ -95,82 +100,83 @@ class ForgotPasswordService {
     }
 
     CodeRequested request(String text, InetAddress ip) {
-        long started = System.nanoTime();
-        try {
-            Identifier identifier = Identifier.parse(text);
-            String subject = identifier.rateLimitSubject();
-            limit(
-                    List.of(
-                            new RateLimit(
-                                    "forgot-ip-hour",
-                                    ClientIp.rateLimitSubject(ip),
-                                    otp.perIpPerHour(),
-                                    HOUR),
-                            new RateLimit("forgot-id-cooldown", subject, 1, otp.resendCooldown()),
-                            new RateLimit("forgot-id-hour", subject, otp.perPhonePerHour(), HOUR),
-                            new RateLimit("forgot-id-day", subject, otp.perPhonePerDay(), DAY)));
+        return minimumAnswerTime.atLeast(
+                properties.minimumAnswerTime(), () -> requestCode(text, ip));
+    }
 
-            Optional<UserAccount> account = activeAccount(identifier);
-            if (account.isPresent()) {
-                send(PhoneNumber.parse(account.get().getPhone()), ip, account.get());
-            }
-            return new CodeRequested(
-                    identifier.isPhone() ? identifier.phone().masked() : null,
-                    otp.resendCooldown().toSeconds(),
-                    otp.validFor().toSeconds());
-        } finally {
-            waitUntilMinimum(started);
+    private CodeRequested requestCode(String text, InetAddress ip) {
+        Identifier identifier = Identifier.parse(text);
+        String subject = identifier.rateLimitSubject();
+        limit(
+                List.of(
+                        new RateLimit(
+                                "forgot-ip-hour",
+                                ClientIp.rateLimitSubject(ip),
+                                otp.perIpPerHour(),
+                                HOUR),
+                        new RateLimit("forgot-id-cooldown", subject, 1, otp.resendCooldown()),
+                        new RateLimit("forgot-id-hour", subject, otp.perPhonePerHour(), HOUR),
+                        new RateLimit("forgot-id-day", subject, otp.perPhonePerDay(), DAY)));
+
+        Optional<UserAccount> account = activeAccount(identifier);
+        if (account.isPresent()) {
+            send(PhoneNumber.parse(account.get().getPhone()), ip, account.get());
         }
+        return new CodeRequested(
+                identifier.isPhone() ? identifier.phone().masked() : null,
+                otp.resendCooldown().toSeconds(),
+                otp.validFor().toSeconds());
     }
 
     CodeVerified verify(String text, String code, InetAddress ip) {
-        long started = System.nanoTime();
-        try {
-            Identifier identifier = Identifier.parse(text);
-            limit(
-                    List.of(
-                            new RateLimit(
-                                    "forgot-verify-ip-hour",
-                                    ClientIp.rateLimitSubject(ip),
-                                    properties.verifyPerIpPerHour(),
-                                    HOUR),
-                            new RateLimit(
-                                    "forgot-verify-id-hour",
-                                    identifier.rateLimitSubject(),
-                                    properties.verifyPerIdentifierPerHour(),
-                                    HOUR)));
+        return minimumAnswerTime.atLeast(
+                properties.minimumAnswerTime(), () -> verifyCode(text, code, ip));
+    }
 
-            Optional<PhoneNumber> phone =
-                    identifier.isPhone()
-                            ? Optional.of(identifier.phone())
-                            : activeAccount(identifier)
-                                    .map(account -> PhoneNumber.parse(account.getPhone()));
-            if (phone.isEmpty()) {
-                throw AccountException.codeRejected();
-            }
-            OtpVerifyResult result = otpService.verify(phone.get(), PURPOSE, code, ip);
-            switch (result.status()) {
-                case VERIFIED -> {
-                    if (users.findByPhone(phone.get().e164())
-                            .filter(ForgotPasswordService::isActive)
-                            .isEmpty()) {
-                        throw AccountException.codeRejected();
-                    }
-                    return new CodeVerified(
-                            tickets.issue(phone.get(), PURPOSE), tickets.validFor().toSeconds());
-                }
-                case LIMITED -> {
-                    // A number is checked whether or not it has an account, so both get this.
-                    // Behind an email address only a known account reaches the OTP service.
-                    if (identifier.isPhone()) {
-                        throw AccountException.tooManyAttempts(result.retryAfter());
-                    }
+    private CodeVerified verifyCode(String text, String code, InetAddress ip) {
+        Identifier identifier = Identifier.parse(text);
+        limit(
+                List.of(
+                        new RateLimit(
+                                "forgot-verify-ip-hour",
+                                ClientIp.rateLimitSubject(ip),
+                                properties.verifyPerIpPerHour(),
+                                HOUR),
+                        new RateLimit(
+                                "forgot-verify-id-hour",
+                                identifier.rateLimitSubject(),
+                                properties.verifyPerIdentifierPerHour(),
+                                HOUR)));
+
+        Optional<PhoneNumber> phone =
+                identifier.isPhone()
+                        ? Optional.of(identifier.phone())
+                        : activeAccount(identifier)
+                                .map(account -> PhoneNumber.parse(account.getPhone()));
+        if (phone.isEmpty()) {
+            throw AccountException.codeRejected();
+        }
+        OtpVerifyResult result = otpService.verify(phone.get(), PURPOSE, code, ip);
+        switch (result.status()) {
+            case VERIFIED -> {
+                if (users.findByPhone(phone.get().e164())
+                        .filter(ForgotPasswordService::isActive)
+                        .isEmpty()) {
                     throw AccountException.codeRejected();
                 }
-                default -> throw AccountException.codeRejected();
+                VerifiedPhoneTickets.Ticket ticket =
+                        tickets.issue(phone.get(), PURPOSE, properties.ticketValidFor());
+                return new CodeVerified(ticket.value(), ticket.validFor().toSeconds());
             }
-        } finally {
-            waitUntilMinimum(started);
+            case LIMITED -> {
+                // A number is checked whether or not it has an account, so both get this.
+                // Behind an email address only a known account reaches the OTP service.
+                if (identifier.isPhone()) {
+                    throw AccountException.tooManyAttempts(result.retryAfter());
+                }
+                throw AccountException.codeRejected();
+            }
+            default -> throw AccountException.codeRejected();
         }
     }
 
@@ -183,11 +189,11 @@ class ForgotPasswordService {
                                 properties.resetPerIpPerHour(),
                                 HOUR)));
         PhoneNumber phone =
-                tickets.peek(ticket, PURPOSE).orElseThrow(AccountException::ticketRejected);
+                tickets.peekPhone(ticket, PURPOSE).orElseThrow(AccountException::ticketRejected);
         Optional<UserAccount> found =
                 users.findByPhone(phone.e164()).filter(ForgotPasswordService::isActive);
         if (found.isEmpty()) {
-            tickets.consume(ticket, PURPOSE);
+            tickets.consumePhone(ticket, PURPOSE);
             throw AccountException.ticketRejected();
         }
         UserAccount user = found.get();
@@ -197,7 +203,7 @@ class ForgotPasswordService {
             throw AccountException.passwordRejected(problems);
         }
         String newHash = hasher.hash(newPassword);
-        if (!tickets.consume(ticket, PURPOSE).map(phone::equals).orElse(false)) {
+        if (!tickets.consumePhone(ticket, PURPOSE).map(phone::equals).orElse(false)) {
             // Another request used the ticket in the meantime.
             throw AccountException.ticketRejected();
         }
@@ -240,19 +246,6 @@ class ForgotPasswordService {
         RateLimitDecision decision = rateLimiter.check(limits);
         if (!decision.allowed()) {
             throw AccountException.tooManyAttempts(decision.retryAfter());
-        }
-    }
-
-    /** Sleeps until the answer has taken the minimum time. */
-    private void waitUntilMinimum(long started) {
-        long left = properties.minimumAnswerTime().toNanos() - (System.nanoTime() - started);
-        if (left <= 0) {
-            return;
-        }
-        try {
-            TimeUnit.NANOSECONDS.sleep(left);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
         }
     }
 }

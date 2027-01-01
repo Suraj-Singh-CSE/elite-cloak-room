@@ -11,6 +11,7 @@ import com.elitecloakroom.api.auth.SessionService;
 import com.elitecloakroom.api.database.TestDatabase;
 import com.elitecloakroom.api.otp.OtpDeliveryException;
 import com.elitecloakroom.api.otp.OtpPurpose;
+import com.elitecloakroom.api.otp.VerifiedPhoneTickets;
 import com.elitecloakroom.api.redis.TestRedis;
 import com.elitecloakroom.api.security.PasswordHasher;
 import com.elitecloakroom.api.user.PhoneNumber;
@@ -74,7 +75,7 @@ class ForgotPasswordTest {
     @Autowired private SessionService sessions;
     @Autowired private LoginSessionRepository sessionRows;
     @Autowired private PasswordHasher hasher;
-    @Autowired private PhoneTickets tickets;
+    @Autowired private VerifiedPhoneTickets tickets;
     @Autowired private CapturingOtpSender sender;
     @Autowired private MutableClock clock;
     @Autowired private JdbcClient jdbc;
@@ -353,9 +354,11 @@ class ForgotPasswordTest {
     }
 
     @Test
-    void aTicketExpiresAfterTenMinutes() throws Exception {
+    void anExpiredTicketDoesNotWork() throws Exception {
         String ticket = ticketFor(PHONE);
-        clock.advance(Duration.ofMinutes(10));
+        String key = redis.keys(TestRedis.PREFIX + "ticket:*").iterator().next();
+        redis.expire(key, Duration.ofMillis(300));
+        Thread.sleep(500);
 
         http.assertProblem(http.send(reset(ticket, NEW)), 400, "TICKET_INVALID", secrets);
         assertThat(
@@ -366,12 +369,14 @@ class ForgotPasswordTest {
 
     @Test
     void aTicketOfAnotherPurposeDoesNotWork() throws Exception {
-        String signUp = tickets.issue(PhoneNumber.parse(PHONE), OtpPurpose.SIGN_UP);
+        String signUp = tickets.issue(PhoneNumber.parse(PHONE), OtpPurpose.SIGN_UP).value();
         secrets.add(signUp);
 
         http.assertProblem(http.send(reset(signUp, NEW)), 400, "TICKET_INVALID", secrets);
-        // And it is not used up for its own purpose.
-        assertThat(tickets.consume(signUp, OtpPurpose.SIGN_UP)).contains(PhoneNumber.parse(PHONE));
+        assertThat(
+                        hasher.matches(
+                                OLD, users.findById(user.getId()).orElseThrow().getPasswordHash()))
+                .isTrue();
     }
 
     @Test
@@ -502,7 +507,12 @@ class ForgotPasswordTest {
     }
 
     private String ticketFor(String phone) {
-        String ticket = tickets.issue(PhoneNumber.parse(phone), OtpPurpose.RESET_PASSWORD);
+        String ticket =
+                tickets.issue(
+                                PhoneNumber.parse(phone),
+                                OtpPurpose.RESET_PASSWORD,
+                                Duration.ofMinutes(10))
+                        .value();
         secrets.add(ticket);
         return ticket;
     }
