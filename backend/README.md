@@ -4,9 +4,9 @@ Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
 tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
-the security core of login: password hashing, access tokens, rotating refresh tokens in
-a cookie, refresh and logout, and the login addresses: password and OTP login with a cool-down
-after wrong passwords, "log out on all devices" and "who am I".
+the security core of login (password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout), sign-up, and the login addresses: password and OTP login with a
+cool-down after wrong passwords, "log out on all devices" and "who am I".
 
 ## Run it
 
@@ -73,15 +73,16 @@ access token, which the website gets by itself with the refresh cookie.
 
 Every address under `/api/v1/auth` needs the `Origin` header of the website (CSRF) and may set
 or read the refresh cookie. A login answers like a refresh: the cookie, and
-`{"accessToken": "…", "expiresIn": 900}`. Errors are RFC 9457 JSON with a `code` for the website,
-and `retryAfter` (seconds, also in `Retry-After`) on a 429. See
+`{"accessToken": "…", "expiresIn": 900}`. Errors are RFC 9457 JSON with a `reason` key for the
+website (the same keys as sign-up where the meaning is the same), and `retryAfter` (seconds, also
+in `Retry-After`) on a 429. See
 [The login addresses today](../docs/security.md#the-login-addresses-today).
 
 | Address | Body | Answers |
 | --- | --- | --- |
-| `POST /api/v1/auth/login/password` | `{"identifier": "98765 43210" or "a@b.in", "password": "…"}` | 200 tokens. 401 `WRONG_CREDENTIALS` for every failure. 429 `PASSWORD_LOGIN_LOCKED` during the cool-down, 429 `RATE_LIMITED`. 400 for a missing field |
-| `POST /api/v1/auth/login/otp/request` | `{"phone": "98765 43210"}` | 202 `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, whether or not the phone has an account. 429 `OTP_COOLDOWN` or `RATE_LIMITED`. 400 `INVALID_PHONE`. 503 without an SMS provider |
-| `POST /api/v1/auth/login/otp/verify` | `{"phone": "…", "code": "482719"}` | 200 tokens. 401 `OTP_INVALID` for a wrong, expired or used code and a phone without an account. 429 `RATE_LIMITED` |
+| `POST /api/v1/auth/login/password` | `{"identifier": "98765 43210" or "a@b.in", "password": "…"}` | 200 tokens. 401 `wrong-credentials` for every failure. 429 `password-login-paused` during the cool-down, 429 `too-many-attempts`. 400 for a missing field |
+| `POST /api/v1/auth/login/otp/request` | `{"phone": "98765 43210"}` | 202 `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, whether or not the phone has an account, and never faster than 400 ms. 429 `resend-cooldown` or `too-many-attempts`. 400 `invalid-phone`. 503 without an SMS provider |
+| `POST /api/v1/auth/login/otp/verify` | `{"phone": "…", "code": "482719"}` | 200 tokens. 401 `code-not-accepted` for a wrong, expired or used code and a phone without an account. 429 `too-many-attempts` |
 | `POST /api/v1/auth/logout-all` | none; `Authorization: Bearer` | 204, ends every session of the user and deletes the cookie |
 | `POST /api/v1/auth/refresh`, `/logout` | the cookie | as before (part 2.1) |
 | `GET /api/v1/me` | `Authorization: Bearer` | 200 `{"id", "fullName", "phoneMasked", "email" (or null), "role", "hasPassword", "createdAt"}`. 401 without a token, or when the account is locked or disabled |
@@ -89,7 +90,8 @@ and `retryAfter` (seconds, also in `Retry-After`) on a 429. See
 The numbers are in `app.login` in `application.yaml`: 5 wrong passwords in a row pause password
 login for 15 minutes (OTP login still works); 20 password logins per client address and 10 per
 phone or email in 15 minutes; wrong passwords for a phone or email without an account are
-remembered for 7 days in Redis, so that it pauses the same way.
+remembered for 7 days in Redis, so that it pauses the same way; every answer of the code request
+takes at least 400 ms (`app.login.minimum-answer-time`).
 
 The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20
 requests and 30 checks per address) are in `app.otp` in `application.yaml`. They belong to the
@@ -119,7 +121,7 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh, logout and the login addresses. A new address that anyone may call goes into
+  refresh, logout, sign-up and the login addresses. A new address that anyone may call goes into
   `WITHOUT_ACCESS_TOKEN` there. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
 - **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
@@ -130,9 +132,20 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
   where the Origin check and the CORS rule with credentials of `SecurityConfiguration` already
   cover every address. Record how the person logged in with `create(user, userAgent, ip,
   LoginMethod)`.
+- **A step after an OTP code** (finishing a sign-up, a new password) takes a ticket from
+  `VerifiedPhoneTickets`: `issue` after `VERIFIED`, `consume` right before the change.
 - **An answer that reveals an account** is a bug: a phone or email without an account must get
-  the same status, body, headers and limits as one with an account. See `PasswordLoginService`
-  and `OtpLoginService`.
+  the same status, body, headers, limits and time as one with an account. See `SignUpService`,
+  `PasswordLoginService` and `OtpLoginService`.
+- **An answer that must not reveal which way it went** (an account exists or not): wrap the work
+  in `MinimumAnswerTime.atLeast(floor, work)`, which also covers exceptions.
+- **An invalid phone number** (`InvalidPhoneNumberException`) becomes `400` with a fixed text and
+  `reason: invalid-phone` in `ApiExceptionHandler`, wherever it is thrown; catch it yourself only
+  to name the field.
+- **Errors with a text of their own** (a screen needs more than "The request is not valid."):
+  `Problems.create(status, request, detail)` with a fixed detail written in the code, and a
+  `reason` key for the screen, as `SignUpController` and `LoginController` do. Never put input or
+  an exception message in it.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -155,7 +168,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |
 | `secret` | `Pepper`: HMAC-SHA256 with the server secret |
 | `ratelimit` | `RateLimiter`: sliding-window limits in Redis |
-| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider |
+| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider; `VerifiedPhoneTickets`: single-use proof that a phone was verified |
+| `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -194,6 +208,44 @@ hold: [Data](../docs/architecture.md#data).
   request through.
 - **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
   test.
+
+## Sign-up
+
+Part 2.3, design D-B1. Four addresses, all `POST` with a JSON body, no access token, and only from
+the website (`Origin` must be one of `WEB_ORIGIN`, otherwise 403). What they guarantee:
+[Sign-up today](../docs/security.md#sign-up-today).
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `/api/v1/auth/sign-up/start` | `fullName`, `phone`, `email` (optional) | `202` `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, the same whether or not the number has an account |
+| `/api/v1/auth/sign-up/resend` | `phone` | the same as `start` |
+| `/api/v1/auth/sign-up/verify` | `phone`, `code` | `200` `{"ticket": "…", "validFor": 900}` |
+| `/api/v1/auth/sign-up/complete` | `ticket`, `phone`, `fullName`, `email` (optional), `password`, `acceptedTerms` (must be `true`), `whatsappUpdates` (optional, default `false`) | `201` `{"accessToken": "…", "expiresIn": 900}` and the refresh cookie, like `/api/v1/auth/refresh` |
+
+Errors are RFC 9457 JSON with a fixed `detail`, a `reason` for the screen and the request ID:
+
+| Status | `reason` | When |
+| --- | --- | --- |
+| 400 | `invalid` | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| 400 | `code-not-accepted` | `verify`: the code is wrong, badly formed, expired, used up, or none was sent. One answer for all |
+| 400 | `verification-expired` | `complete`: the ticket is missing, unknown, expired, used, or for another phone |
+| 409 | `phone-not-available` | `complete`: the number has an account (only a verified owner gets this far) |
+| 409 | `email-not-available` | `complete`: the email address belongs to another account. The ticket still works |
+| 429 | `too-many-attempts` | A limit or the resend cooldown. `Retry-After` and `retryAfter` give the seconds |
+
+The limits are in `app.sign-up` in `application.yaml`: 10 code requests per client address and 5 per
+phone in any hour (start and resend together), and 20 attempts to finish per address in any hour.
+The limits of `app.otp` apply as well: the 30-second cooldown, 5 codes per phone per hour and 10 per
+day, and 30 code checks per address per hour. The ticket lives 15 minutes
+(`app.verified-phone-tickets.valid-for`). Every answer of `start` and `resend` takes at least
+400 ms (`app.sign-up.minimum-answer-time`), so its time does not tell whether a code was sent.
+
+For the screens (part 2.7): never show the design's step-1 state "An account with this mobile number
+already exists" (D-B5, 4), because the API never reveals it; step 2 should offer "Already have an
+account? Log in" instead.
+
+Not built here: the referral code of step 3 belongs to pricing and checkout (Phase 4); "Passwords
+don't match" is checked by the screen; "Continue with Google" is not part of Phase 2.
 
 ## Choices
 

@@ -4,6 +4,7 @@ import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.auth.RefreshCookie;
 import com.elitecloakroom.api.health.HealthController;
 import com.elitecloakroom.api.login.LoginController;
+import com.elitecloakroom.api.signup.SignUpController;
 import com.elitecloakroom.api.web.ApiProperties;
 import com.elitecloakroom.api.web.ProblemWriter;
 import com.elitecloakroom.api.web.RequestBodyLimitFilter;
@@ -41,8 +42,8 @@ import org.springframework.web.filter.CorsFilter;
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
  * access token in {@code Authorization: Bearer}, except the health check, refresh and logout (which
- * use the refresh cookie instead) and the login addresses. Method security is on so that a rule
- * such as {@code @PreAuthorize} is never ignored without notice.
+ * use the refresh cookie instead), the sign-up addresses and the login addresses. Method security
+ * is on so that a rule such as {@code @PreAuthorize} is never ignored without notice.
  *
  * <p>Every address under {@code /api/v1/auth} gets the refresh cookie from the browser or sets it,
  * so all of them are protected against CSRF: {@code OriginCheckFilter} and the CORS rule with
@@ -54,7 +55,7 @@ class SecurityConfiguration {
 
     /**
      * Every address that the refresh cookie is sent to ({@code Path=/api/v1/auth}), or that sets
-     * it: refresh, logout, login, and sign-up and a new password in later parts. All are protected
+     * it: refresh, logout, sign-up, login, and a new password in part 2.5. All are protected
      * against CSRF, whatever the method.
      */
     static final String COOKIE_PATHS = RefreshCookie.PATH + "/**";
@@ -64,13 +65,17 @@ class SecurityConfiguration {
 
     /**
      * Addresses that anyone may call without an access token. An access token sent to them is
-     * ignored: an old one that the website still sends must not stop a refresh, a logout or a
-     * login.
+     * ignored: an old one that the website still sends must not stop a refresh, a logout, a sign-up
+     * or a login.
      */
     private static final RequestMatcher WITHOUT_ACCESS_TOKEN =
             new OrRequestMatcher(
                     post(AuthController.REFRESH),
                     post(AuthController.LOGOUT),
+                    post(SignUpController.START),
+                    post(SignUpController.RESEND),
+                    post(SignUpController.VERIFY),
+                    post(SignUpController.COMPLETE),
                     post(LoginController.PASSWORD),
                     post(LoginController.OTP_REQUEST),
                     post(LoginController.OTP_VERIFY));

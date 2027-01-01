@@ -114,6 +114,9 @@ app:
     # Password logins per client address and per phone or email in the window, right or wrong.
     password-per-ip: 20
     password-per-identifier: 10
+    # Every answer of the login code request takes at least this long, so a phone with an account
+    # (audit row and SMS) cannot be told from one without by the time of the answer.
+    minimum-answer-time: 400ms
   # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
   # At least 32 characters: openssl rand -hex 32. The API does not start without it.
   pepper: ${APP_PEPPER:}
@@ -133,6 +136,21 @@ app:
     # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
     sender: disabled
     allow-log-sender: false
+  # Proof that a phone was verified with a code, for the step after it (finishing a sign-up). Used
+  # once. See VerifiedPhoneTickets.
+  verified-phone-tickets:
+    valid-for: 15m
+  # Limits of the sign-up addresses, on top of those of app.otp. See docs/security.md.
+  sign-up:
+    # Codes asked for (start and resend together), per client address and per phone, in any hour.
+    code-per-ip-per-hour: 10
+    code-per-phone-per-hour: 5
+    # Attempts to finish a sign-up per client address in any hour.
+    complete-per-ip-per-hour: 20
+    # Every answer of start and resend takes at least this long, so a number with an account (no
+    # audit row, no SMS) answers no faster than a new one. Above what sending usually takes; a real
+    # SMS provider must send in the background (a queue) so the floor still covers it.
+    minimum-answer-time: 400ms
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:

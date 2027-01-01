@@ -22,6 +22,8 @@ import org.springframework.validation.annotation.Validated;
  * @param passwordPerIp password logins per client address in the window, right or wrong
  * @param passwordPerIdentifier password logins per phone or email in the window, right or wrong,
  *     whether or not it has an account
+ * @param minimumAnswerTime the least time every answer of the login code request takes, so a phone
+ *     with an account (audit row and SMS) answers as fast as one without
  */
 @Validated
 @ConfigurationProperties("app.login")
@@ -31,4 +33,5 @@ public record LoginProperties(
         @NotNull @DurationMin(hours = 1) @DurationMax(days = 30) Duration unknownFailureMemory,
         @NotNull @DurationMin(minutes = 1) @DurationMax(hours = 24) Duration rateLimitWindow,
         @Min(1) @Max(1000) int passwordPerIp,
-        @Min(1) @Max(1000) int passwordPerIdentifier) {}
+        @Min(1) @Max(1000) int passwordPerIdentifier,
+        @NotNull @DurationMin(millis = 0) @DurationMax(seconds = 5) Duration minimumAnswerTime) {}

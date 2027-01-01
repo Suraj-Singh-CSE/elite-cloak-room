@@ -54,6 +54,10 @@ class ApiDocsTest {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/login/otp/verify'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout-all'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/sign-up/start'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/sign-up/resend'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/sign-up/verify'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/sign-up/complete'].post").exists())
                 .andExpect(
                         jsonPath(health + ".default.$ref").value("#/components/responses/Problem"))
                 .andExpect(jsonPath("$.components.schemas.Problem.properties.requestId").exists());

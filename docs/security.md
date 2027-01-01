@@ -9,9 +9,10 @@ far.
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
 and `X-Forwarded-*`, which were tried by hand:
 
-- Every address except the health check, refresh, logout and the three login addresses
-  answers 401 without a valid access token (since part 2.1, see [Login today](#login-today),
-  and part 2.4, see [The login addresses today](#the-login-addresses-today)). There is no
+- Every address except the health check, refresh, logout, the four sign-up addresses and the
+  three login addresses answers 401 without a valid access token (since part 2.1, see
+  [Login today](#login-today); sign-up since part 2.3, see [Sign-up today](#sign-up-today); login
+  since part 2.4, see [The login addresses today](#the-login-addresses-today)). There is no
   default user.
 - Errors never contain exception messages, class names or parts of the request.
   They have a random request ID, which is also in the log. An ID sent by the
@@ -32,8 +33,9 @@ itself. The access token is in the `Authorization` header, which another website
 cannot make a browser send. The refresh token is in a cookie, which the browser
 does send by itself, so since part 2.1 (issue #3) the addresses that read it or set it
 are protected in four ways. Since part 2.4 this covers every address under
-`/api/v1/auth`: refresh, logout, the login addresses, "log out on all devices", and the
-sign-up and new-password addresses of parts 2.3 and 2.5, without a change for each.
+`/api/v1/auth`: refresh, logout, the four sign-up addresses (the last one sets the cookie), the
+login addresses, "log out on all devices", and the new-password addresses of part 2.5, without a
+rule for each.
 
 1. The cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, with
    `Path=/api/v1/auth`: it goes only to the addresses under that path, never to the
@@ -45,11 +47,11 @@ sign-up and new-password addresses of parts 2.3 and 2.5, without a change for ea
    attacker's account in the visitor's browser (login CSRF).
 3. CORS allows credentials only under `/api/v1/auth`, only for `POST`, and only
    for the exact addresses in `WEB_ORIGIN`. Every other address still allows no
-   credentials.
-4. `AuthEndpointsTest` and `LoginEndpointsTest` prove that requests from other websites,
-   from the API's own address, with two `Origin` headers or without one are refused on every
-   one of these addresses, and that they neither log in, send a code, rotate nor end a
-   session.
+   credentials. The website may read `Retry-After`, for its timers.
+4. `AuthEndpointsTest`, `SignUpEndpointsTest` and `LoginEndpointsTest` prove that requests from
+   other websites, from the API's own address, with two `Origin` headers or without one are
+   refused on every one of these addresses, and that they neither log in, send a code, make an
+   account, rotate nor end a session.
 
 A refused refresh never deletes the cookie: if another tab has just rotated the
 token, that would delete its new one.
@@ -210,6 +212,63 @@ Known limits:
 - Phone apps cannot use the cookie. They will need their own way to send the refresh token
   (from the Keychain or Keystore), with its own protection, when they are built.
 
+## Sign-up today
+
+Built in part 2.3: `POST /api/v1/auth/sign-up/start`, `/resend`, `/verify` and `/complete`
+(design D-B1, steps 1 to 3). The addresses are described in
+[backend/README.md](../backend/README.md#sign-up). `SignUpEndpointsTest` covers everything below
+over real HTTP, with PostgreSQL and Redis.
+
+- **No account is revealed.** Step 1 (`start`) and "Resend" answer `202` with the same body
+  whether or not the number has an account. A number with an account gets no code, nothing is
+  stored and nothing is written to the audit log; but the same limits and the same 30-second
+  cooldown run (`OtpService.requestWithoutSending`), so asking twice gives the same `429` in both
+  cases. Step 2 (`verify`) gives one answer for a wrong code, a badly formed code and no code at all
+  ("That code didn't work. Check it or request a new one."), without the tries left. The test
+  compares the answers byte for byte. Only someone who has just verified the number learns, in
+  step 3, that it already has an account (`409`).
+- **Nothing is stored before the phone is verified.** The details of step 1 are only checked there;
+  they come again with step 3, together with the password (which the design asks for in step 3).
+  So someone who starts a sign-up for another person's number cannot put their own password or
+  email address into that person's account: they never get the code.
+- **The ticket.** A right code in step 2 gives a ticket: 256 random bits, valid for 15 minutes,
+  used once, bound to the phone and to sign-up (`VerifiedPhoneTickets`). Redis keeps only its
+  SHA-256 (the key) and an HMAC of the phone (the value). Step 3 checks every field, the ticket
+  and whether the email address is free first, and uses the ticket up (`GETDEL`) right before the
+  account is made; so a typing mistake does not cost a new code, and of two requests with the same
+  ticket exactly one succeeds. A ticket never works for another phone.
+- **The account:** the phone is marked verified, the password is checked by `PasswordPolicy` and
+  stored as an Argon2id hash, the role is `STUDENT`, and `terms_accepted_at` records the agreement
+  to the terms. Two sign-ups for the same number at the same moment end in the unique constraint:
+  one account, `409` for the other. The audit log gets `SIGN_UP`, `PHONE_VERIFIED` and
+  `LOGIN_SUCCEEDED`. The new account is logged in at once, with the refresh cookie and an access
+  token, exactly like a refresh.
+- **Limits** (`app.sign-up` in `application.yaml`), on top of those of the OTP service: 10 code
+  requests per client address and 5 per phone in any hour (start and resend together); 30 code
+  checks per address per hour (the OTP service); 20 attempts to finish per address per hour. A
+  refused request gets `429` with `Retry-After` and `retryAfter` in the body.
+- **Nothing secret in answers or the log:** errors list the fields that are wrong with a fixed
+  message, never the value (a phone number that is not valid gets `400` with a fixed text from
+  every address, never `500`); a password is never repeated. The test checks the log, every key and
+  value in Redis and the audit log for the code, the ticket, the password, both tokens and the
+  phone number.
+
+Known limits:
+
+- **Timing.** A new number costs one audit row and the call to the SMS provider more than a
+  registered one. So every answer of step 1 and "Resend", including a `429` or a `400`, takes at
+  least 400 ms (`app.sign-up.minimum-answer-time`, `MinimumAnswerTime`): only the rest of the
+  time is slept. The floor covers the log sender and a quick provider, not one that takes longer:
+  when a real SMS provider is added, it must send in the background (a queue), so the request never
+  waits for it. The same holds for a provider that fails: with a queue, a new number no longer gets
+  `503` where a registered one gets `202`.
+- **The owner of a registered number** gets no code and no message in step 2. The screen of step 2
+  should say "Already have an account? Log in" (part 2.7); an SMS "you already have an account"
+  would need a second message template under the DLT rules.
+- The design's state "An account with this mobile number already exists" on step 1 (D-B5, 4)
+  would reveal accounts to anyone, so the API never answers it there. See
+  [decisions](decisions.md).
+
 ## The login addresses today
 
 Built in part 2.4. `LoginEndpointsTest` covers all of it over real HTTP, with PostgreSQL and
@@ -239,7 +298,8 @@ Redis. The numbers are in `app.login` and `app.otp` in `application.yaml`.
 - **OTP login** (`POST /api/v1/auth/login/otp/request` and `/verify`):
   - A code is sent only to the phone of an `ACTIVE` account. Any other phone gets the same 202
     with the same body, the same cooldown and the same limits (`OtpService.requestWithoutSending`),
-    but no message. While no SMS provider is set up, both answer 503.
+    but no message, and every answer takes at least 400 ms. While no SMS provider is set up, both
+    answer 503.
   - Every check goes through `OtpService.verify`, also for a phone without an account, so the
     limit per address and the audit row are the same. A wrong, expired or used-up code and a
     phone without an active account get one 401: "The code is wrong or has expired." The tries
@@ -264,11 +324,12 @@ Known limits, accepted for now:
 - **Timing of the failure paths:** a wrong password for an account writes to PostgreSQL (the
   count), one for an unknown identifier writes to Redis; both write one audit row. The difference
   is a millisecond or two, small next to the Argon2id comparison and the network.
-- **Timing of the OTP request:** a real code also writes `OTP_SENT` and calls the SMS provider. The
-  log sender and the disabled sender are fast; a real provider takes longer. When the provider is
-  added, send the message in the background (after the answer), so the time of the answer does not
-  depend on it. If the provider fails for a real account, the answer is 503, which an unknown phone
-  never gets; that is rare, and the person must know that no code is coming.
+- **Timing of the OTP request:** a real code also writes `OTP_SENT` and calls the SMS provider, so
+  every answer of the code request, a `429` or a `400` included, takes at least 400 ms
+  (`app.login.minimum-answer-time`, `MinimumAnswerTime`), as in sign-up. The floor covers the log
+  sender and a quick provider; a real provider must send in the background (see
+  [Sign-up today](#sign-up-today)). Until then, a provider that fails for a real account answers
+  503, which an unknown phone never gets; the person must know that no code is coming.
 - **A campus network behind one address** shares the limit of 20 password logins per 15 minutes.
   Raise `app.login.password-per-ip` if students on the same Wi-Fi hit it.
 
@@ -308,8 +369,8 @@ upgrade-insecure-requests
 
 - [ ] Cloudflare in front of every public address
 - [ ] Rate limits per IP and per user (the limiter is built in part 2.2, with OTP requests limited
-  per phone and per IP; password login per IP and per phone or email since part 2.4; sign-up and
-  the account addresses get their limits in parts 2.3 and 2.5)
+  per phone and per IP; sign-up has its limits since part 2.3; password login per IP and per
+  phone or email since part 2.4; the account addresses get theirs in part 2.5)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
@@ -344,8 +405,8 @@ upgrade-insecure-requests
 ## SQL injection and XSS
 
 - [ ] Parameterised queries (the queries of part 2.0 are; there is no input from users yet)
-- [ ] Input validation and output escaping (the API has the error format for it,
-  but no input yet)
+- [ ] Input validation and output escaping (the API has the error format for it; the sign-up
+  addresses check every field since part 2.3)
 - [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
   [The website today](#the-website-today). The admin panel must use the same policy when it is
   built)

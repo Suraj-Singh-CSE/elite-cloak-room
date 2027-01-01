@@ -7,10 +7,10 @@ import com.elitecloakroom.api.auth.RevokeReason;
 import com.elitecloakroom.api.auth.SessionService;
 import com.elitecloakroom.api.otp.OtpRequestResult;
 import com.elitecloakroom.api.security.AuthenticatedUser;
-import com.elitecloakroom.api.user.InvalidPhoneNumberException;
 import com.elitecloakroom.api.user.PhoneNumber;
 import com.elitecloakroom.api.web.ClientIp;
-import com.elitecloakroom.api.web.ProblemWriter;
+import com.elitecloakroom.api.web.MinimumAnswerTime;
+import com.elitecloakroom.api.web.Problems;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,16 +19,12 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
-import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -52,24 +48,25 @@ public class LoginController {
     public static final String OTP_VERIFY = RefreshCookie.PATH + "/login/otp/verify";
     public static final String LOGOUT_ALL = RefreshCookie.PATH + "/logout-all";
 
-    private static final Logger log = LoggerFactory.getLogger(LoginController.class);
-
     private final PasswordLoginService passwordLogin;
     private final OtpLoginService otpLogin;
     private final SessionService sessions;
-    private final ProblemWriter problemWriter;
+    private final MinimumAnswerTime minimumAnswerTime;
+    private final LoginProperties properties;
     private final Clock clock;
 
     LoginController(
             PasswordLoginService passwordLogin,
             OtpLoginService otpLogin,
             SessionService sessions,
-            ProblemWriter problemWriter,
+            MinimumAnswerTime minimumAnswerTime,
+            LoginProperties properties,
             Clock clock) {
         this.passwordLogin = passwordLogin;
         this.otpLogin = otpLogin;
         this.sessions = sessions;
-        this.problemWriter = problemWriter;
+        this.minimumAnswerTime = minimumAnswerTime;
+        this.properties = properties;
         this.clock = clock;
     }
 
@@ -151,21 +148,29 @@ public class LoginController {
             description =
                     "Sends a 6-digit code by SMS if the number has an account. Answers 202 with the"
                             + " same body either way. 429 with Retry-After while a code was just sent"
-                            + " or a limit is reached. Needs the Origin header of the website.")
+                            + " or a limit is reached. Every answer takes at least"
+                            + " app.login.minimum-answer-time (400 ms). Needs the Origin header of the"
+                            + " website.")
     @PostMapping(
             path = OTP_REQUEST,
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<OtpSentResponse> requestCode(
             @Valid @RequestBody OtpRequest body, HttpServletRequest request) {
-        PhoneNumber phone = PhoneNumber.parse(body.phone());
-        OtpRequestResult result = otpLogin.request(phone, ClientIp.of(request));
-        return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(
-                        new OtpSentResponse(
-                                phone.masked(),
-                                result.retryAfter().toSeconds(),
-                                result.validFor().toSeconds()));
+        // A phone with an account writes an audit row and sends an SMS, one without does neither:
+        // every way out, a 429 or a 400 included, takes the same least time.
+        return minimumAnswerTime.atLeast(
+                properties.minimumAnswerTime(),
+                () -> {
+                    PhoneNumber phone = PhoneNumber.parse(body.phone());
+                    OtpRequestResult result = otpLogin.request(phone, ClientIp.of(request));
+                    return ResponseEntity.status(HttpStatus.ACCEPTED)
+                            .body(
+                                    new OtpSentResponse(
+                                            phone.masked(),
+                                            result.retryAfter().toSeconds(),
+                                            result.validFor().toSeconds()));
+                });
     }
 
     @Operation(
@@ -215,41 +220,21 @@ public class LoginController {
                 tokens.accessToken().value(), tokens.accessToken().lifetime().toSeconds());
     }
 
-    /** The text and the code of the kind, never the reason behind it. */
+    /** The text and the {@code reason} key of the kind, never the reason behind it. */
     @ExceptionHandler
-    void refused(
-            LoginRefusedException exception,
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("code", exception.getKind().name());
+    ResponseEntity<ProblemDetail> refused(
+            LoginRefusedException exception, HttpServletRequest request) {
+        LoginRefusedException.Kind kind = exception.getKind();
+        ProblemDetail problem = Problems.create(kind.status(), request, kind.detail());
+        problem.setProperty("reason", kind.key());
+        ResponseEntity.BodyBuilder answer =
+                ResponseEntity.status(kind.status())
+                        .contentType(MediaType.APPLICATION_PROBLEM_JSON);
         Duration retryAfter = exception.getRetryAfter();
         if (!retryAfter.isZero()) {
-            response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter.toSeconds()));
-            properties.put("retryAfter", retryAfter.toSeconds());
+            problem.setProperty("retryAfter", retryAfter.toSeconds());
+            answer.header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter.toSeconds()));
         }
-        problemWriter.write(
-                request,
-                response,
-                exception.getKind().status(),
-                exception.getKind().detail(),
-                properties);
-    }
-
-    /** The message never repeats the number. */
-    @ExceptionHandler
-    void notAPhoneNumber(
-            InvalidPhoneNumberException exception,
-            HttpServletRequest request,
-            HttpServletResponse response)
-            throws IOException {
-        log.info("Login refused: not a mobile number");
-        problemWriter.write(
-                request,
-                response,
-                HttpStatus.BAD_REQUEST,
-                "Enter a valid 10-digit mobile number.",
-                Map.of("code", "INVALID_PHONE"));
+        return answer.body(problem);
     }
 }

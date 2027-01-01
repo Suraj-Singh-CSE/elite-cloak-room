@@ -7,21 +7,25 @@ import org.springframework.http.ProblemDetail;
 
 /**
  * Builds the body of every error answer (RFC 9457). The text depends only on the status, so an
- * answer cannot reveal an exception message, a class name or part of the request.
+ * answer cannot reveal an exception message, a class name or part of the request. A controller may
+ * replace the detail with a fixed text of its own, written in the code, never one that contains
+ * input or an exception message.
  */
-final class Problems {
+public final class Problems {
 
     private Problems() {}
 
-    static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
+    public static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
         return create(status, request, detail(status));
     }
 
     /**
-     * With a text written in the code for this answer, such as "The phone/email or password is
-     * wrong." Never put a value from the request, an exception message or a secret in it.
+     * The same with a fixed text of the controller instead of the one of the status, such as "The
+     * phone/email or password is wrong." The text is written in the code: never a value from the
+     * request, an exception message or a secret.
      */
-    static ProblemDetail create(HttpStatus status, HttpServletRequest request, String detail) {
+    public static ProblemDetail create(
+            HttpStatus status, HttpServletRequest request, String detail) {
         String requestId = RequestIdFilter.requestId(request);
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(status.getReasonPhrase());

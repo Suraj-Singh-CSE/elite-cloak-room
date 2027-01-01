@@ -173,10 +173,11 @@ public class OtpService {
     /**
      * Takes every limit and the cooldown exactly as {@link #request} does, and answers the same,
      * but makes and sends no code and writes nothing to the audit log. For a phone that must not
-     * get a code, such as one without an account on the login page: the answer, the cooldown and
-     * the limits are then the same as for a phone that gets one, so they do not reveal whether it
-     * has an account. The limits count for the phone and the address as if a code had been sent.
-     * While no SMS provider is set up it fails with 503, like {@link #request}.
+     * get a code, such as a sign-up for a number that already has an account, or a login for one
+     * without an account: the caller then answers exactly as if a code had been sent, and the
+     * limits and the cooldown count for the phone and the address as for a real code, so nobody can
+     * tell the two cases apart by asking twice. A real code of the phone is left alone. While no
+     * SMS provider is set up it fails with 503, like {@link #request}.
      *
      * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
      */

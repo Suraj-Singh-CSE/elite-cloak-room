@@ -275,6 +275,33 @@ class OtpServiceTest {
     }
 
     @Test
+    void requestWithoutSendingAnswersTheSameButSendsNothing() {
+        OtpRequestResult pretended = otp.requestWithoutSending(PHONE, OtpPurpose.SIGN_UP, IP);
+        OtpRequestResult sent = otp.request(OTHER_PHONE, OtpPurpose.SIGN_UP, IP);
+
+        assertThat(pretended).isEqualTo(sent);
+        assertThat(sender.codes).hasSize(1);
+        assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).hasSize(1);
+        assertThat(jdbc.sql("select type from audit_events").query(String.class).list())
+                .containsExactly("OTP_SENT");
+
+        // The cooldown and the limits count as for a real code.
+        OtpRequestResult again = otp.requestWithoutSending(PHONE, OtpPurpose.SIGN_UP, IP);
+        assertThat(again.status()).isEqualTo(Status.COOLDOWN);
+        assertThat(again.retryAfter()).isGreaterThanOrEqualTo(Duration.ofSeconds(29));
+        assertThat(again.validFor()).isZero();
+        assertThat(rateLimiter.check("otp-ip-hour", "ip4:203.0.113.7", 2, Duration.ofHours(1)))
+                .as("two requests of the address were counted")
+                .extracting(decision -> decision.allowed())
+                .isEqualTo(false);
+        // A real code for the phone is left alone.
+        otp.request(PHONE, OtpPurpose.LOGIN, IP);
+        String code = sender.last();
+        otp.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP);
+        assertThat(otp.verify(PHONE, OtpPurpose.LOGIN, code, IP).verified()).isTrue();
+    }
+
+    @Test
     void aNewCodeReplacesTheOldOne() throws Exception {
         OtpService quick =
                 service(settings(Duration.ofMinutes(5), Duration.ofMillis(100), 5, 10, 20));
@@ -504,26 +531,6 @@ class OtpServiceTest {
         assertThatThrownBy(() -> disabled.request(PHONE, OtpPurpose.LOGIN, IP))
                 .isInstanceOf(OtpDeliveryException.class);
         assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).isEmpty();
-    }
-
-    @Test
-    void requestWithoutSendingTakesTheSameLimitsAndSendsNothing() {
-        OtpRequestResult pretended = otp.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP);
-
-        assertThat(pretended).isEqualTo(otp.request(OTHER_PHONE, OtpPurpose.LOGIN, IP));
-        sender.codes.clear();
-        assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).hasSize(1);
-        assertThat(
-                        jdbc.sql("select count(*) from audit_events where type = 'OTP_SENT'")
-                                .query(Long.class)
-                                .single())
-                .isEqualTo(1);
-
-        // The cooldown is the same one as for a real code.
-        assertThat(otp.request(PHONE, OtpPurpose.LOGIN, IP).status()).isEqualTo(Status.COOLDOWN);
-        assertThat(otp.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP).status())
-                .isEqualTo(Status.COOLDOWN);
-        assertThat(sender.codes).isEmpty();
     }
 
     @Test

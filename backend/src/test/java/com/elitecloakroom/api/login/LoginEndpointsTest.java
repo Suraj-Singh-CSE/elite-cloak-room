@@ -208,7 +208,7 @@ class LoginEndpointsTest {
                         send(passwordLogin(PHONE, "x".repeat(1024))));
         JsonNode first = withoutRequestId(answers.getFirst());
         assertThat(first.get("status").asInt()).isEqualTo(401);
-        assertThat(first.get("code").asString()).isEqualTo("WRONG_CREDENTIALS");
+        assertThat(first.get("reason").asString()).isEqualTo("wrong-credentials");
         assertThat(first.get("detail").asString())
                 .isEqualTo("The phone/email or password is wrong.");
         for (HttpResponse<String> answer : answers) {
@@ -302,7 +302,7 @@ class LoginEndpointsTest {
             unknown.add(withoutRequestId(unknownAnswer));
         }
         assertThat(unknown).isEqualTo(real);
-        assertThat(real.get(4).get("code").asString()).isEqualTo("PASSWORD_LOGIN_LOCKED");
+        assertThat(real.get(4).get("reason").asString()).isEqualTo("password-login-paused");
 
         // Email addresses too, whatever their case.
         for (int i = 0; i < 4; i++) {
@@ -388,8 +388,8 @@ class LoginEndpointsTest {
         }
         var limited = send(passwordLogin("someone@example.in", WRONG));
         assertProblem(limited, 429);
-        assertThat(jsonMapper.readTree(limited.body()).get("code").asString())
-                .isEqualTo("RATE_LIMITED");
+        assertThat(jsonMapper.readTree(limited.body()).get("reason").asString())
+                .isEqualTo("too-many-attempts");
         assertThat(Long.parseLong(header(limited, "Retry-After"))).isBetween(1L, 900L);
 
         // Per client address: 20 in 15 minutes. The refused one above was not counted.
@@ -398,8 +398,8 @@ class LoginEndpointsTest {
         }
         var perIp = send(passwordLogin(PHONE, PASSWORD));
         assertProblem(perIp, 429);
-        assertThat(jsonMapper.readTree(perIp.body()).get("code").asString())
-                .isEqualTo("RATE_LIMITED");
+        assertThat(jsonMapper.readTree(perIp.body()).get("reason").asString())
+                .isEqualTo("too-many-attempts");
         assertThat(failedCount()).isZero();
     }
 
@@ -457,8 +457,8 @@ class LoginEndpointsTest {
         assertThat(withoutRequestId(unknownAgain)).isEqualTo(withoutRequestId(knownAgain));
         assertThat(header(unknownAgain, "Retry-After"))
                 .isEqualTo(header(knownAgain, "Retry-After"));
-        assertThat(jsonMapper.readTree(knownAgain.body()).get("code").asString())
-                .isEqualTo("OTP_COOLDOWN");
+        assertThat(jsonMapper.readTree(knownAgain.body()).get("reason").asString())
+                .isEqualTo("resend-cooldown");
         assertThat(sender.sent).hasSize(1);
 
         // And the limit per phone: 5 an hour.
@@ -474,11 +474,30 @@ class LoginEndpointsTest {
         assertProblem(knownLimited, 429);
         assertProblem(unknownLimited, 429);
         assertThat(withoutRequestId(unknownLimited)).isEqualTo(withoutRequestId(knownLimited));
-        assertThat(jsonMapper.readTree(knownLimited.body()).get("code").asString())
-                .isEqualTo("RATE_LIMITED");
+        assertThat(jsonMapper.readTree(knownLimited.body()).get("reason").asString())
+                .isEqualTo("too-many-attempts");
         assertThat(sender.sent)
                 .hasSize(5)
                 .allSatisfy(sent -> assertThat(sent.phone()).isEqualTo(PHONE));
+    }
+
+    @Test
+    void everyAnswerOfTheCodeRequestTakesTheSameLeastTime() throws Exception {
+        for (HttpRequest.Builder request :
+                List.of(
+                        otpRequest(PHONE),
+                        otpRequest(UNKNOWN_PHONE),
+                        otpRequest(PHONE),
+                        otpRequest("12345"))) {
+            long start = System.nanoTime();
+            var answer = send(request);
+            Duration took = Duration.ofNanos(System.nanoTime() - start);
+            assertThat(answer.statusCode()).isIn(202, 429, 400);
+            assertThat(took)
+                    .as("answer %s", answer.statusCode())
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(400));
+        }
+        secrets.add(lastCode());
     }
 
     @Test
@@ -525,7 +544,7 @@ class LoginEndpointsTest {
         answers.add(send(otpVerify("+919000000002", disabledCode)));
 
         JsonNode first = withoutRequestId(answers.getFirst());
-        assertThat(first.get("code").asString()).isEqualTo("OTP_INVALID");
+        assertThat(first.get("reason").asString()).isEqualTo("code-not-accepted");
         assertThat(first.get("detail").asString()).isEqualTo("The code is wrong or has expired.");
         for (var answer : answers) {
             assertProblem(answer, 401);
@@ -545,8 +564,8 @@ class LoginEndpointsTest {
         }
         var limited = send(otpVerify(PHONE, "123456"));
         assertProblem(limited, 429);
-        assertThat(jsonMapper.readTree(limited.body()).get("code").asString())
-                .isEqualTo("RATE_LIMITED");
+        assertThat(jsonMapper.readTree(limited.body()).get("reason").asString())
+                .isEqualTo("too-many-attempts");
         assertThat(Long.parseLong(header(limited, "Retry-After"))).isPositive();
     }
 
@@ -554,8 +573,8 @@ class LoginEndpointsTest {
     void aBadPhoneNumberIsRefusedWithoutRepeatingIt(CapturedOutput output) throws Exception {
         var response = send(otpRequest("12345"));
         assertProblem(response, 400);
-        assertThat(jsonMapper.readTree(response.body()).get("code").asString())
-                .isEqualTo("INVALID_PHONE");
+        assertThat(jsonMapper.readTree(response.body()).get("reason").asString())
+                .isEqualTo("invalid-phone");
         assertThat(response.body()).doesNotContain("12345");
         assertProblem(send(otpVerify("12345", "123456")), 400);
         assertThat(output.toString()).doesNotContain("12345\"");
@@ -696,7 +715,7 @@ class LoginEndpointsTest {
                                 .header("Authorization", "Bearer " + accessToken),
                         withCookie(post(AuthController.REFRESH), refreshToken),
                         withCookie(post(AuthController.LOGOUT), refreshToken),
-                        json(post("/api/v1/auth/signup/start"), "{}", null));
+                        json(post("/api/v1/auth/sign-up/start"), "{}", null));
         for (HttpRequest.Builder request : requests) {
             if (!sent.isEmpty()) {
                 request.header("Origin", sent);
@@ -814,7 +833,7 @@ class LoginEndpointsTest {
         assertProblem(response, 429);
         assertThat(header(response, "Retry-After")).isEqualTo(Long.toString(seconds));
         JsonNode body = jsonMapper.readTree(response.body());
-        assertThat(body.get("code").asString()).isEqualTo("PASSWORD_LOGIN_LOCKED");
+        assertThat(body.get("reason").asString()).isEqualTo("password-login-paused");
         assertThat(body.get("retryAfter").asLong()).isEqualTo(seconds);
         assertThat(body.get("detail").asString()).contains("code sent to your phone");
     }
