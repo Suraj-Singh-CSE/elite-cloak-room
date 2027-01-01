@@ -107,6 +107,67 @@ class VerifiedPhoneTicketsTest {
     }
 
     @Test
+    void thePhoneCanBeReadBackWithTheTicketOnly() {
+        String ticket =
+                tickets.issue(PHONE, OtpPurpose.RESET_PASSWORD, Duration.ofMinutes(10)).value();
+
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.RESET_PASSWORD)).contains(PHONE);
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.RESET_PASSWORD))
+                .as("reading does not use it up")
+                .contains(PHONE);
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.SIGN_UP)).isEmpty();
+        assertThat(tickets.isValid(ticket, PHONE, OtpPurpose.RESET_PASSWORD)).isTrue();
+
+        assertThat(tickets.consumePhone(ticket, OtpPurpose.RESET_PASSWORD)).contains(PHONE);
+        assertThat(tickets.consumePhone(ticket, OtpPurpose.RESET_PASSWORD)).isEmpty();
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.RESET_PASSWORD)).isEmpty();
+    }
+
+    @Test
+    void consumePhoneWithTheWrongPurposeUsesTheTicketUp() {
+        String ticket = tickets.issue(PHONE, OtpPurpose.SIGN_UP).value();
+
+        assertThat(tickets.consumePhone(ticket, OtpPurpose.RESET_PASSWORD)).isEmpty();
+        assertThat(tickets.consume(ticket, PHONE, OtpPurpose.SIGN_UP)).isFalse();
+    }
+
+    @Test
+    void aTicketCanHaveAShorterLife() {
+        tickets.issue(PHONE, OtpPurpose.RESET_PASSWORD, Duration.ofMinutes(10));
+        Set<String> keys = redis.keys(TestRedis.PREFIX + "ticket:*");
+        assertThat(redis.getExpire(keys.iterator().next())).isBetween(595L, 600L);
+        for (Duration wrong : List.of(Duration.ofSeconds(59), Duration.ofMinutes(61))) {
+            assertThatThrownBy(() -> tickets.issue(PHONE, OtpPurpose.RESET_PASSWORD, wrong))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void aChangedValueGivesNoPhone() {
+        String ticket = tickets.issue(PHONE, OtpPurpose.RESET_PASSWORD).value();
+        String key = redis.keys(TestRedis.PREFIX + "ticket:*").iterator().next();
+        String value = redis.opsForValue().get(key);
+        // The HMAC of another phone in front of the sealed phone.
+        String other = tickets.issue(OTHER_PHONE, OtpPurpose.RESET_PASSWORD).value();
+        String otherKey =
+                redis.keys(TestRedis.PREFIX + "ticket:*").stream()
+                        .filter(candidate -> !candidate.equals(key))
+                        .findFirst()
+                        .orElseThrow();
+        String otherValue = redis.opsForValue().get(otherKey);
+        redis.opsForValue()
+                .set(
+                        key,
+                        otherValue.substring(0, otherValue.indexOf('.'))
+                                + value.substring(value.indexOf('.')));
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.RESET_PASSWORD)).isEmpty();
+        // A sealed phone of another ticket cannot be opened with this one.
+        redis.opsForValue().set(key, otherValue);
+        assertThat(tickets.peekPhone(ticket, OtpPurpose.RESET_PASSWORD)).isEmpty();
+        assertThat(tickets.peekPhone(other, OtpPurpose.RESET_PASSWORD)).contains(OTHER_PHONE);
+    }
+
+    @Test
     void refusesAnythingThatIsNotATicket() {
         for (String bad :
                 new String[] {null, "", "abc", "x".repeat(44), "!".repeat(43), "a".repeat(43)}) {
