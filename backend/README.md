@@ -4,8 +4,8 @@ Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
 tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
-and the security core of login: password hashing, access tokens, rotating refresh tokens in
-a cookie, refresh and logout.
+the security core of login (password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout) and sign-up.
 
 ## Run it
 
@@ -96,14 +96,19 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh and logout. Get the caller with `@AuthenticationPrincipal
+  refresh, logout and sign-up. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
 - **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
   Never log or return a password, a token or a hash.
 - **Sessions** only through `SessionService`: `create` after a login, `rotate`,
   `logout`, `revoke`, `revokeAllForUser`. The refresh token goes only into the cookie
-  (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
-  get the Origin check of `SecurityConfiguration`.
+  (`RefreshCookie`); an address that reads or sets the cookie must be under `/api/v1/auth`
+  and get the Origin check of `SecurityConfiguration`.
+- **A step after an OTP code** (finishing a sign-up, a new password) takes a ticket from
+  `VerifiedPhoneTickets`: `issue` after `VERIFIED`, `consume` right before the change.
+- **Errors with a text of their own** (a sign-up screen needs more than "The request is not
+  valid."): start from `Problems.create` and set a fixed detail written in the code, as
+  `SignUpController` does. Never put input or an exception message in it.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -125,7 +130,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |
 | `secret` | `Pepper`: HMAC-SHA256 with the server secret |
 | `ratelimit` | `RateLimiter`: sliding-window limits in Redis |
-| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider |
+| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider; `VerifiedPhoneTickets`: single-use proof that a phone was verified |
+| `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -164,6 +170,39 @@ hold: [Data](../docs/architecture.md#data).
   request through.
 - **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
   test.
+
+## Sign-up
+
+Part 2.3, design D-B1. Four addresses, all `POST` with a JSON body, no access token, and only from
+the website (`Origin` must be one of `WEB_ORIGIN`, otherwise 403). What they guarantee:
+[Sign-up today](../docs/security.md#sign-up-today).
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `/api/v1/auth/sign-up/start` | `fullName`, `phone`, `email` (optional) | `202` `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, the same whether or not the number has an account |
+| `/api/v1/auth/sign-up/resend` | `phone` | the same as `start` |
+| `/api/v1/auth/sign-up/verify` | `phone`, `code` | `200` `{"ticket": "…", "validFor": 900}` |
+| `/api/v1/auth/sign-up/complete` | `ticket`, `phone`, `fullName`, `email` (optional), `password`, `acceptedTerms` (must be `true`), `whatsappUpdates` (optional, default `false`) | `201` `{"accessToken": "…", "expiresIn": 900}` and the refresh cookie, like `/api/v1/auth/refresh` |
+
+Errors are RFC 9457 JSON with a fixed `detail`, a `reason` for the screen and the request ID:
+
+| Status | `reason` | When |
+| --- | --- | --- |
+| 400 | `invalid` | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| 400 | `code-not-accepted` | `verify`: the code is wrong, badly formed, expired, used up, or none was sent. One answer for all |
+| 400 | `verification-expired` | `complete`: the ticket is missing, unknown, expired, used, or for another phone |
+| 409 | `phone-not-available` | `complete`: the number has an account (only a verified owner gets this far) |
+| 409 | `email-not-available` | `complete`: the email address belongs to another account. The ticket still works |
+| 429 | `too-many-attempts` | A limit or the resend cooldown. `Retry-After` and `retryAfter` give the seconds |
+
+The limits are in `app.sign-up` in `application.yaml`: 10 code requests per client address and 5 per
+phone in any hour (start and resend together), and 20 attempts to finish per address in any hour.
+The limits of `app.otp` apply as well: the 30-second cooldown, 5 codes per phone per hour and 10 per
+day, and 30 code checks per address per hour. The ticket lives 15 minutes
+(`app.verified-phone-tickets.valid-for`).
+
+Not built here: the referral code of step 3 belongs to pricing and checkout (Phase 4); "Passwords
+don't match" is checked by the screen; "Continue with Google" is not part of Phase 2.
 
 ## Choices
 
