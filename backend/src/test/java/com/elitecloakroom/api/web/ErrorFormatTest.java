@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.elitecloakroom.api.user.PhoneNumber;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -86,6 +87,12 @@ class ErrorFormatTest {
         @GetMapping("/failure")
         String failure() throws IOException {
             throw new IOException("secret detail\nfake log line");
+        }
+
+        /** Parses without catching, as any later address might. */
+        @GetMapping("/phone")
+        String phone(@RequestParam String number) {
+            return PhoneNumber.parse(number).masked();
         }
 
         @GetMapping("/unavailable")
@@ -194,6 +201,23 @@ class ErrorFormatTest {
         var response = problem(get(BASE + "/query?page=x"), 400, "The request is not valid.");
         assertThat(json(response).get("errors").toString())
                 .isEqualTo("[{\"field\":\"page\",\"message\":\"is not valid\"}]");
+    }
+
+    @Test
+    void invalidPhoneNumberIsABadRequest(CapturedOutput output) throws Exception {
+        for (String number :
+                new String[] {"12345", "+15550100777", "98765x43210", "9".repeat(40)}) {
+            var response =
+                    problem(
+                            get(BASE + "/phone").param("number", number),
+                            400,
+                            "Enter a valid 10-digit Indian mobile number.");
+            assertThat(response.getContentAsString()).doesNotContain(number);
+            assertThat(json(response).has("errors")).isFalse();
+        }
+        assertThat(output.toString()).doesNotContain("98765x43210").doesNotContain("ERROR");
+        assertThat(send(get(BASE + "/phone").param("number", "98765 43210")).getStatus())
+                .isEqualTo(200);
     }
 
     @Test
