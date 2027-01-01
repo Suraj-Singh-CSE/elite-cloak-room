@@ -249,7 +249,7 @@ class ErrorFormatTest {
         problem(
                 get(BASE + "/unavailable"),
                 503,
-                "Something went wrong. Contact support and give the request ID.");
+                "This is not available right now. Try again in a minute.");
         assertThat(output).contains("secret detail");
     }
 

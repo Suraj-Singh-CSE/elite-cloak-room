@@ -47,6 +47,20 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  # Redis, for OTP codes and rate limits. The server and its password come only from the environment:
+  # SPRING_DATA_REDIS_HOST, SPRING_DATA_REDIS_PORT, SPRING_DATA_REDIS_PASSWORD, and
+  # SPRING_DATA_REDIS_SSL_ENABLED=true for a Redis on another computer. SPRING_DATA_REDIS_URL is
+  # refused, so the password is never part of an address. See docs/local-services.md.
+  data:
+    redis:
+      client-type: lettuce
+      connect-timeout: 2s
+      # Longest wait for an answer. A request that needs Redis then fails with 503, never without
+      # its check.
+      timeout: 1s
+      client-name: elite-cloak-room-api
+      repositories:
+        enabled: false
   flyway:
     locations: classpath:db/migration
     fail-on-missing-locations: true
@@ -88,6 +102,25 @@ app:
     refresh-reuse-grace: 5s
     password-hash-concurrency: 4
     random-jwt-secret: false
+  # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
+  # At least 32 characters: openssl rand -hex 32. The API does not start without it.
+  pepper: ${APP_PEPPER:}
+  redis:
+    key-prefix: "ecr:"
+  # The numbers of the security design for one-time codes. See docs/security.md.
+  otp:
+    valid-for: 5m
+    max-attempts: 5
+    resend-cooldown: 30s
+    per-phone-per-hour: 5
+    per-phone-per-day: 10
+    per-ip-per-hour: 20
+    # Checks of a code per client address, for all phones together: one address cannot guess codes
+    # of many phones.
+    verify-per-ip-per-hour: 30
+    # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
+    sender: disabled
+    allow-log-sender: false
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:

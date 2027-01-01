@@ -46,14 +46,14 @@ flowchart TD
 
 This will be confirmed when staging is set up. On a developer's computer,
 PostgreSQL and Redis run in Docker, with the same PostgreSQL major version as Neon:
-see [local services](local-services.md). The API uses PostgreSQL since part 2.0; it does
-not use Redis yet.
+see [local services](local-services.md). The API uses PostgreSQL since part 2.0 and Redis since
+part 2.2.
 
 ## Data
 
-Built in part 2.0. PostgreSQL holds everything that must last. Redis will hold what is
+Built in part 2.0. PostgreSQL holds everything that must last. Redis holds what is
 short-lived: OTP codes and rate limits (part 2.2). An OTP code is never written to
-PostgreSQL.
+PostgreSQL, and Redis has only its hash.
 
 ```mermaid
 erDiagram
@@ -87,4 +87,19 @@ erDiagram
 - **The Java code is split by feature:** `user` (accounts), `auth` (sessions, refresh and
   logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
   with `AuditLog` to write it).
+
+### Redis
+
+Every key starts with `ecr:` (`app.redis.key-prefix`). Nothing in Redis must last: losing it ends
+the codes that were sent and starts the limits again.
+
+| Key | Type | Holds | Expires |
+| --- | --- | --- | --- |
+| `ecr:otp:code:<slot>` | hash | `mac`: HMAC of the code; `tries`: tries so far | 5 minutes after sending |
+| `ecr:otp:cooldown:<slot>` | text | `1` while a new code must wait | 30 seconds |
+| `ecr:rl:<bucket>:<window ms>:<subject>` | sorted set | one random ID per allowed call, scored by its time | after the window |
+
+`<slot>` is an HMAC of the purpose and the phone, and `<subject>` an HMAC of the phone or the
+address: no key holds a phone number or an IP address. The buckets so far are `otp-ip-hour`,
+`otp-phone-hour`, `otp-phone-day` and `otp-verify-ip-hour`.
 

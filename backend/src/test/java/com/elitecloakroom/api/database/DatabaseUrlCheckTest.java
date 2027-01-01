@@ -81,7 +81,10 @@ class DatabaseUrlCheckTest {
                                 "spring.datasource.url=jdbc:postgresql://db.example.com/app"
                                         + "?password=hunter2",
                                 "spring.datasource.username=admin",
-                                "spring.datasource.password=hunter2");
+                                "spring.datasource.password=hunter2",
+                                // Valid, so that only the database address can stop the start.
+                                "spring.data.redis.password=unused",
+                                "app.pepper=0123456789abcdef0123456789abcdef");
         assertThatThrownBy(api::run).hasRootCauseInstanceOf(InsecureDatabaseUrlException.class);
         assertThat(output)
                 .contains("APPLICATION FAILED TO START", "db.example.com", "sslmode=require")
