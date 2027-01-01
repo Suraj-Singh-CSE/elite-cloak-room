@@ -32,7 +32,6 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     static final String INVALID_PHONE = "Enter a valid 10-digit Indian mobile number.";
-    static final String INVALID_PHONE_REASON = "invalid-phone";
 
     /** One value that did not pass validation. */
     record FieldProblem(String field, String message) {}
@@ -54,7 +53,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem =
                 Problems.create(HttpStatus.BAD_REQUEST, ((ServletWebRequest) request).getRequest());
         problem.setDetail(INVALID_PHONE);
-        problem.setProperty("reason", INVALID_PHONE_REASON);
+        problem.setProperty("reason", ErrorReason.INVALID_PHONE.key());
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
         return super.handleExceptionInternal(

@@ -252,7 +252,7 @@ public class SignUpController {
         log.info("Sign-up refused: {}", reason);
         ProblemDetail problem = Problems.create(reason.status, request);
         problem.setDetail(reason.detail);
-        problem.setProperty("reason", reason.key);
+        problem.setProperty("reason", reason.reason.key());
         if (!refused.fieldProblems().isEmpty()) {
             problem.setProperty("errors", refused.fieldProblems());
         }

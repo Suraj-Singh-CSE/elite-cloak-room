@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.signup;
 
+import com.elitecloakroom.api.web.ErrorReason;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -18,35 +19,35 @@ class SignUpException extends RuntimeException {
 
     /** What went wrong, for the client to choose a screen: the status, a key and a text. */
     enum Reason {
-        INVALID(HttpStatus.BAD_REQUEST, "invalid", "Check the highlighted fields."),
+        INVALID(HttpStatus.BAD_REQUEST, ErrorReason.INVALID, "Check the highlighted fields."),
         TOO_MANY(
                 HttpStatus.TOO_MANY_REQUESTS,
-                "too-many-attempts",
+                ErrorReason.TOO_MANY_ATTEMPTS,
                 "Too many attempts. Wait a little and try again."),
         CODE_NOT_ACCEPTED(
                 HttpStatus.BAD_REQUEST,
-                "code-not-accepted",
+                ErrorReason.CODE_NOT_ACCEPTED,
                 "That code didn't work. Check it or request a new one."),
         TICKET_NOT_VALID(
                 HttpStatus.BAD_REQUEST,
-                "verification-expired",
+                ErrorReason.VERIFICATION_EXPIRED,
                 "Your phone check has expired. Verify your number again."),
         PHONE_TAKEN(
                 HttpStatus.CONFLICT,
-                "phone-not-available",
+                ErrorReason.PHONE_NOT_AVAILABLE,
                 "This number can't be used to sign up. Try logging in."),
         EMAIL_TAKEN(
                 HttpStatus.CONFLICT,
-                "email-not-available",
+                ErrorReason.EMAIL_NOT_AVAILABLE,
                 "This email address can't be used. Use another one or leave it empty.");
 
         final HttpStatus status;
-        final String key;
+        final ErrorReason reason;
         final String detail;
 
-        Reason(HttpStatus status, String key, String detail) {
+        Reason(HttpStatus status, ErrorReason reason, String detail) {
             this.status = status;
-            this.key = key;
+            this.reason = reason;
             this.detail = detail;
         }
     }
@@ -56,7 +57,7 @@ class SignUpException extends RuntimeException {
     private final transient Duration retryAfter;
 
     private SignUpException(Reason reason, List<FieldProblem> fieldProblems, Duration retryAfter) {
-        super(reason.key);
+        super(reason.reason.key());
         this.reason = reason;
         this.fieldProblems = List.copyOf(fieldProblems);
         this.retryAfter = retryAfter;

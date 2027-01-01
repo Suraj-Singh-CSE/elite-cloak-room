@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.login;
 
+import com.elitecloakroom.api.web.ErrorReason;
 import java.time.Duration;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -18,35 +19,37 @@ public class LoginRefusedException extends RuntimeException {
         /** The phone/email is unknown, the account has no password, or the password is wrong. */
         WRONG_CREDENTIALS(
                 HttpStatus.UNAUTHORIZED,
-                "wrong-credentials",
+                ErrorReason.WRONG_CREDENTIALS,
                 "The phone/email or password is wrong."),
         /** Too many wrong passwords: password login is stopped for a while. */
         PASSWORD_LOGIN_LOCKED(
                 HttpStatus.TOO_MANY_REQUESTS,
-                "password-login-paused",
+                ErrorReason.PASSWORD_LOGIN_PAUSED,
                 "Too many wrong passwords. For your security, password login is paused. Log in"
                         + " with a code sent to your phone, or try again later."),
         /** The code is wrong, expired, used up or was never sent, or the account cannot log in. */
         OTP_INVALID(
-                HttpStatus.UNAUTHORIZED, "code-not-accepted", "The code is wrong or has expired."),
+                HttpStatus.UNAUTHORIZED,
+                ErrorReason.CODE_NOT_ACCEPTED,
+                "The code is wrong or has expired."),
         /** A code was sent a moment ago. */
         OTP_COOLDOWN(
                 HttpStatus.TOO_MANY_REQUESTS,
-                "resend-cooldown",
+                ErrorReason.RESEND_COOLDOWN,
                 "A code was sent a moment ago. Wait, then try again."),
         /** A rate limit refused the request. */
         RATE_LIMITED(
                 HttpStatus.TOO_MANY_REQUESTS,
-                "too-many-attempts",
+                ErrorReason.TOO_MANY_ATTEMPTS,
                 "Too many attempts. Wait a little and try again.");
 
         private final HttpStatus status;
-        private final String key;
+        private final ErrorReason reason;
         private final String detail;
 
-        Kind(HttpStatus status, String key, String detail) {
+        Kind(HttpStatus status, ErrorReason reason, String detail) {
             this.status = status;
-            this.key = key;
+            this.reason = reason;
             this.detail = detail;
         }
 
@@ -54,13 +57,9 @@ public class LoginRefusedException extends RuntimeException {
             return status;
         }
 
-        /**
-         * The {@code reason} of the answer, for the website to choose a message; the same keys as
-         * sign-up where the meaning is the same ({@code too-many-attempts}, {@code
-         * code-not-accepted}).
-         */
-        public String key() {
-            return key;
+        /** The {@code reason} of the answer, for the website to choose a message. */
+        public ErrorReason reason() {
+            return reason;
         }
 
         /** The text for the person. */
