@@ -1,6 +1,8 @@
 package com.elitecloakroom.api.booking;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +43,27 @@ public interface BookingRepository extends Repository<Booking, UUID> {
     /** The bookings of a user, the newest first. */
     List<Booking> findByUserIdOrderByCreatedAtDescIdDesc(UUID userId, Limit limit);
 
+    /**
+     * The bookings of a user created before the given one (the same time and a smaller id
+     * included), the newest first: the next page of a list.
+     */
+    @Query(
+            "select b from Booking b where b.userId = :userId and (b.createdAt < :createdAt"
+                    + " or (b.createdAt = :createdAt and b.id < :id))"
+                    + " order by b.createdAt desc, b.id desc")
+    List<Booking> findByUserIdBefore(
+            @Param("userId") UUID userId,
+            @Param("createdAt") Instant createdAt,
+            @Param("id") UUID id,
+            Limit limit);
+
+    /** How many bookings of this user are in one of these statuses. */
+    long countByUserIdAndStatusIn(UUID userId, Collection<BookingStatus> statuses);
+
+    /** The draft of this plan and location that the user changed last, to resume it. */
+    Optional<Booking> findFirstByUserIdAndStatusAndPlanAndLocationIdOrderByUpdatedAtDescIdDesc(
+            UUID userId, BookingStatus status, BookingPlan plan, String locationId);
+
     /** Whether any booking has this reference. Says nothing about its owner; used to make one. */
     boolean existsByReference(String reference);
 
@@ -55,4 +78,34 @@ public interface BookingRepository extends Repository<Booking, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findForSystemByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * For the expiry job only: one booking that waits for payment, whose price expired before
+     * {@code cutoff} and that has no payment on its way (authorised or captured), locked until the
+     * transaction ends. A row that another transaction holds (a student changing it, a payment
+     * being started, the webhook, another server's job) is skipped, not waited for.
+     */
+    @Query(
+            nativeQuery = true,
+            value =
+                    "select b.id from bookings b where b.status = 'AWAITING_PAYMENT'"
+                            + " and b.quote_expires_at < :cutoff"
+                            + " and not exists (select 1 from payments p where p.booking_id = b.id"
+                            + " and p.status in ('AUTHORIZED', 'CAPTURED'))"
+                            + " order by b.quote_expires_at, b.id limit 1"
+                            + " for update of b skip locked")
+    Optional<UUID> claimExpiredQuoteForSystem(@Param("cutoff") Instant cutoff);
+
+    /**
+     * For the expiry job only: one draft not changed since before {@code cutoff}, locked until the
+     * transaction ends; rows that another transaction holds are skipped.
+     */
+    @Query(
+            nativeQuery = true,
+            value =
+                    "select b.id from bookings b where b.status = 'DRAFT'"
+                            + " and b.updated_at < :cutoff"
+                            + " order by b.updated_at, b.id limit 1"
+                            + " for update of b skip locked")
+    Optional<UUID> claimStaleDraftForSystem(@Param("cutoff") Instant cutoff);
 }
