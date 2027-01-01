@@ -1,5 +1,8 @@
 import { isApiError, type ApiError } from "@/lib/api/api-error";
-import type { ErrorReason, PasswordProblemReason } from "@/lib/api/error-reasons";
+import type {
+  ErrorReason,
+  PasswordProblemReason,
+} from "@/lib/api/error-reasons";
 
 /*
  * What the login, sign-up and account screens say when the API refuses. Chosen by `reason`
@@ -13,21 +16,41 @@ export const reasonMessages: Record<ErrorReason, string> = {
   invalid: "Some details aren't right. Check the highlighted fields.",
   "invalid-phone": "Enter a valid 10-digit mobile number.",
   "identifier-invalid": "Enter a valid mobile number or email address.",
-  "too-many-attempts": "Too many attempts. For your security, please try again later.",
-  "resend-cooldown": "We just sent you a code. Wait a moment before asking for a new one.",
+  "too-many-attempts":
+    "Too many attempts. For your security, please try again later.",
+  "resend-cooldown":
+    "We just sent you a code. Wait a moment before asking for a new one.",
   "code-not-accepted": "That code didn't work. Check it or request a new one.",
-  "verification-expired": "Your phone check has expired. Verify your number again.",
-  "phone-not-available": "This number can't be used to sign up. Try logging in.",
-  "email-not-available": "This email address is already in use. Use another one.",
-  "wrong-credentials": "Incorrect mobile number, email or password. Try again or reset it.",
+  "verification-expired":
+    "Your phone check has expired. Verify your number again.",
+  "phone-not-available":
+    "This number can't be used to sign up. Try logging in.",
+  "email-not-available":
+    "This email address is already in use. Use another one.",
+  "wrong-credentials":
+    "Incorrect mobile number, email or password. Try again or reset it.",
   "password-login-paused":
     "Too many wrong passwords. Log in with a code instead, or try your password again later.",
   "current-password-wrong": "Your current password is incorrect.",
-  "no-password": "Your account has no password yet. Use “Forgot password” to set one.",
-  "password-changed-meanwhile": "Your password was just changed. Please try again.",
-  "account-not-active": "This account can't be used right now. Contact support for help.",
+  "no-password":
+    "Your account has no password yet. Use “Forgot password” to set one.",
+  "password-changed-meanwhile":
+    "Your password was just changed. Please try again.",
+  "account-not-active":
+    "This account can't be used right now. Contact support for help.",
   "login-ended": "Your session has ended. Please log in again.",
   "password-rules": "Your new password doesn't meet the rules below.",
+  "payments-unavailable":
+    "Online payment isn't available right now. Please try again later.",
+  "payment-provider-unavailable":
+    "We couldn't start the payment. Try again in a minute.",
+  "booking-not-payable": "This booking isn't waiting for payment any more.",
+  "quote-expired":
+    "Your price has expired. Review your booking to get the latest price.",
+  "payment-in-progress":
+    "A payment for this booking is already being processed. Please wait.",
+  "payment-not-verified":
+    "We couldn't verify this payment. Check your booking again in a minute.",
 };
 
 /** One line per broken password rule, as in the D17 checklist. */
@@ -42,10 +65,12 @@ export const passwordProblemMessages: Record<PasswordProblemReason, string> = {
 
 /** When an error has no reason, by status. 0 means the API could not be reached. */
 export const statusMessages = {
-  network: "We couldn't reach our server. Check your internet connection and try again.",
+  network:
+    "We couldn't reach our server. Check your internet connection and try again.",
   unauthorized: "Please log in to continue.",
   forbidden: "You're not allowed to do this.",
-  tooManyRequests: "Too many attempts. For your security, please try again later.",
+  tooManyRequests:
+    "Too many attempts. For your security, please try again later.",
   unavailable: "This isn't available right now. Try again in a minute.",
   fallback: "Something went wrong. Please try again.",
 } as const;
@@ -93,7 +118,8 @@ export function messageForError(error: unknown): string {
   if (error.status === 0) return statusMessages.network;
   if (error.status === 401) return statusMessages.unauthorized;
   if (error.status === 403) return statusMessages.forbidden;
-  if (error.status === 429) return withWait(error, statusMessages.tooManyRequests);
+  if (error.status === 429)
+    return withWait(error, statusMessages.tooManyRequests);
   if (error.status === 503) return statusMessages.unavailable;
   return statusMessages.fallback;
 }

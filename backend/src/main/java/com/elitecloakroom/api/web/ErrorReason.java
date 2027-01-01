@@ -61,7 +61,21 @@ public enum ErrorReason {
      * {@code PasswordPolicy.Problem} in kebab-case: too-short, too-long, no-number, no-symbol,
      * same-as-old, same-as-phone) and its D17 {@code rule}.
      */
-    PASSWORD_RULES("The new password breaks rules; see problems");
+    PASSWORD_RULES("The new password breaks rules; see problems"),
+
+    // Payments
+    /** Online payment is switched off ({@code features.onlinePayment}) or not set up. */
+    PAYMENTS_UNAVAILABLE("Online payment is not available right now"),
+    /** Razorpay did not answer or refused the order: try again in a minute. */
+    PAYMENT_PROVIDER_UNAVAILABLE("Razorpay could not be reached; try again"),
+    /** The booking is not waiting for payment (a draft, confirmed, cancelled or expired). */
+    BOOKING_NOT_PAYABLE("The booking is not waiting for payment"),
+    /** The price of the booking has expired: price it again before paying. */
+    QUOTE_EXPIRED("The price has expired; price the booking again"),
+    /** A payment of this booking is already being taken: wait for its result. */
+    PAYMENT_IN_PROGRESS("A payment of this booking is already being processed"),
+    /** The answer of the checkout does not belong to this booking or its signature is wrong. */
+    PAYMENT_NOT_VERIFIED("The payment details of the checkout are not valid");
 
     private final String key;
     private final String meaning;

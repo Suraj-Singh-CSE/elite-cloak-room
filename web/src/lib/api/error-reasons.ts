@@ -22,6 +22,13 @@ export const errorReasons = [
   "account-not-active",
   "login-ended",
   "password-rules",
+  // Payments (part 3.4)
+  "payments-unavailable",
+  "payment-provider-unavailable",
+  "booking-not-payable",
+  "quote-expired",
+  "payment-in-progress",
+  "payment-not-verified",
 ] as const;
 
 export type ErrorReason = (typeof errorReasons)[number];
