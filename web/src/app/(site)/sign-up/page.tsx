@@ -1,4 +1,3 @@
-import { settings } from "@elite-cloak-room/config";
 import { AccountLayout } from "@/components/auth/account-layout";
 import { signUpMetadata, signUpText } from "@/content/sign-up";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -19,7 +18,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">
 
   return (
     <AccountLayout illustrationLabel={signUpText.illustration}>
-      <SignUpFlow next={safeNext || undefined} referralEnabled={settings.features.referral} />
+      <SignUpFlow next={safeNext || undefined} />
     </AccountLayout>
   );
 }

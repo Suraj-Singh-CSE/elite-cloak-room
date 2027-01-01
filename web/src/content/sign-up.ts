@@ -58,6 +58,7 @@ export const signUpText = {
     rulesLabel: "Your password needs",
     ruleMet: "done",
     ruleNotMet: "not yet",
+    // TODO(Phase 4): show when the sign-up API accepts a referral code. Not rendered until then.
     referral: "Have a referral code?",
     referralCode: "Referral code",
     whatsapp: "Send me booking updates on WhatsApp (pick-up, storage, delivery)",

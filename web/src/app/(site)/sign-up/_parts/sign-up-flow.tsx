@@ -73,11 +73,9 @@ function detailsErrorsFrom(fieldErrors: FieldError[] | undefined): DetailsErrors
 export type SignUpFlowProps = {
   /** Where to continue after "Welcome", already checked with safeNextPath. */
   next?: string;
-  /** The `referral` switch of the settings file. */
-  referralEnabled: boolean;
 };
 
-export function SignUpFlow({ next, referralEnabled }: SignUpFlowProps) {
+export function SignUpFlow({ next }: SignUpFlowProps) {
   const router = useRouter();
   const { status, loginWithTokens } = useAuth();
 
@@ -385,7 +383,6 @@ export function SignUpFlow({ next, referralEnabled }: SignUpFlowProps) {
           blocked={blocked}
           notice={notice}
           next={next}
-          referralEnabled={referralEnabled}
           focusOnShow={moved}
         />
       ) : null;

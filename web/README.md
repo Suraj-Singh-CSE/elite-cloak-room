@@ -144,7 +144,8 @@ fields have no `name`, so a form sent before JavaScript has loaded sends nothing
   design's "An account with this mobile number already exists" on step 1 is never shown, because the
   API never tells.
 - **Switches:** "Continue with Google" is not shown (`googleLogin` is off and not part of Phase 2);
-  the referral code appears only when `referral` is on, and is not sent yet (Phase 4).
+  there is no referral code field, whatever `referral` says, until the sign-up API accepts one
+  (Phase 4).
 - **Logged-in visitors** of `/sign-up` go to `next` or the home page.
 - **Search engines:** both pages use `pageMetadata({ …, noindex: true })` and are in `builtRoutes`
   (links to them are preloaded) but not in `sitemapRoutes` (the sitemap).
