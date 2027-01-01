@@ -102,6 +102,18 @@ app:
     refresh-reuse-grace: 5s
     password-hash-concurrency: 4
     random-jwt-secret: false
+  # Login addresses: the cool-down after wrong passwords and the rate limits. See docs/security.md.
+  login:
+    # Wrong passwords in a row, then password login pauses for lock-duration. OTP login still works.
+    max-failed-passwords: 5
+    lock-duration: 15m
+    # How long wrong passwords for a phone or email without an account are remembered, so that it
+    # pauses like a real account and the answer does not reveal whether an account exists.
+    unknown-failure-memory: 7d
+    rate-limit-window: 15m
+    # Password logins per client address and per phone or email in the window, right or wrong.
+    password-per-ip: 20
+    password-per-identifier: 10
   # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
   # At least 32 characters: openssl rand -hex 32. The API does not start without it.
   pepper: ${APP_PEPPER:}
