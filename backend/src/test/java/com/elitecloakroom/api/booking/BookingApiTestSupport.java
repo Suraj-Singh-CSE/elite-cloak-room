@@ -70,6 +70,7 @@ public abstract class BookingApiTestSupport {
     @Autowired protected JdbcClient jdbc;
     @Autowired protected StringRedisTemplate redis;
     @Autowired protected JsonMapper jsonMapper;
+    @Autowired protected BookingExpiry expiry;
 
     protected final HttpClient http = HttpClient.newHttpClient();
     protected UserAccount student;

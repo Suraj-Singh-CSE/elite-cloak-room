@@ -1,0 +1,6 @@
+# Added to application.yaml for every test (Spring Boot reads classpath:/config/ after the root).
+# The expiry job would change bookings while a test looks at them; the tests run it by hand.
+app:
+  booking:
+    expiry-job:
+      enabled: false
