@@ -3,21 +3,35 @@
 import { useId, useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { Field, fieldAria, fieldBoxClasses, fieldTextClasses, type FieldProps } from "./field";
+import {
+  Field,
+  fieldAria,
+  fieldBoxClasses,
+  fieldTextClasses,
+  type FieldProps,
+  type FieldVariant,
+} from "./field";
 
 export type PasswordInputProps = Omit<ComponentProps<"input">, "prefix" | "size" | "type"> &
-  Omit<FieldProps, "success"> & {
+  FieldProps & {
+    /** dashboard: 14px bold labels and a 50px field, as in the dashboard and its pop-ups (D17). */
+    variant?: FieldVariant;
     /** Tells password managers whether to fill in or suggest a password. */
     autoComplete: "current-password" | "new-password";
   };
 
-/** Password field with a button to show or hide what was typed. */
+/**
+ * Password field with a button to show or hide what was typed. `success` marks a confirmation that
+ * matches.
+ */
 export function PasswordInput({
   id: idProp,
   label,
   optional,
   hint,
   error,
+  success,
+  variant = "default",
   disabled,
   className,
   "aria-describedby": describedBy,
@@ -26,12 +40,26 @@ export function PasswordInput({
   const [visible, setVisible] = useState(false);
   const generatedId = useId();
   const id = idProp ?? generatedId;
-  const message = { hint, error };
+  const message = { hint, error, success };
   const Icon = visible ? EyeOff : Eye;
 
   return (
-    <Field id={id} label={label} optional={optional} className={className} {...message}>
-      <div className={cn("flex h-13 items-center", fieldBoxClasses(message))}>
+    <Field
+      id={id}
+      label={label}
+      optional={optional}
+      variant={variant}
+      className={className}
+      {...message}
+    >
+      {/* 52px on the account screens, 50px in the dashboard, as in Figma. */}
+      <div
+        className={cn(
+          "flex items-center",
+          variant === "dashboard" ? "h-12.5" : "h-13",
+          fieldBoxClasses(message),
+        )}
+      >
         <input
           spellCheck={false}
           autoCapitalize="none"
