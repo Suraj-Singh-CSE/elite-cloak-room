@@ -2,7 +2,7 @@ package com.elitecloakroom.api.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.elitecloakroom.api.environment.Deployment;
+import com.elitecloakroom.api.environment.DeploymentCheck;
 import com.elitecloakroom.api.environment.DeploymentEnvironmentException;
 import com.elitecloakroom.api.payment.PaymentSwitch;
 import com.elitecloakroom.api.settings.BusinessSettings.Features;
@@ -21,7 +21,7 @@ class StagingFeatureOverridesTest {
             new ApplicationContextRunner()
                     .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
                     .withUserConfiguration(
-                            Deployment.class,
+                            DeploymentCheck.class,
                             BusinessSettingsConfiguration.class,
                             PaymentSwitch.class);
 
@@ -80,7 +80,7 @@ class StagingFeatureOverridesTest {
                         context -> {
                             assertThat(context).hasFailed();
                             assertThat(context.getStartupFailure())
-                                    .hasRootCauseInstanceOf(DeploymentEnvironmentException.class);
+                                    .isInstanceOf(DeploymentEnvironmentException.class);
                         });
     }
 }

@@ -13,16 +13,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
-import org.springframework.stereotype.Component;
 
 /**
  * Where the API runs ({@code app.environment}), and the rules that depend on it. Checked once, when
- * the API starts, before the business settings are read; the API does not start when a rule is
- * broken ({@link DeploymentEnvironmentException}):
+ * the API starts, by {@link DeploymentCheck} before any other bean is made (the database, Redis and
+ * the business settings included); the API does not start when a rule is broken ({@link
+ * DeploymentEnvironmentException}):
  *
  * <ul>
  *   <li>{@code app.environment} is required, unless the {@code dev} profile is active (which sets
@@ -37,12 +35,8 @@ import org.springframework.stereotype.Component;
  *   <li>Live Razorpay keys ({@code app.payments.allow-live-keys=true}) are refused everywhere
  *       except {@code production}: a test server never takes real money.
  * </ul>
- *
- * <p>Not lazy, even when lazy initialisation is switched on, so the check always runs at start.
  */
-@Component
-@Lazy(false)
-public class Deployment {
+public final class Deployment {
 
     private static final Logger log = LoggerFactory.getLogger(Deployment.class);
 
@@ -82,7 +76,6 @@ public class Deployment {
     private final AppEnvironment environment;
     private final Set<String> overrides;
 
-    @Autowired
     Deployment(Environment settings) {
         this(
                 settings.getProperty(ENVIRONMENT, ""),

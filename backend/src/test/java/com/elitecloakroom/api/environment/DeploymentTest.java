@@ -172,7 +172,7 @@ class DeploymentTest {
     @Test
     void readsTheSettingsOfTheApplication() {
         new ApplicationContextRunner()
-                .withUserConfiguration(Deployment.class)
+                .withUserConfiguration(DeploymentCheck.class)
                 .withPropertyValues(
                         "app.environment=staging",
                         "app.staging-feature-overrides=onlinePayment",
@@ -186,7 +186,7 @@ class DeploymentTest {
                                     .containsExactly("onlinePayment");
                         });
         new ApplicationContextRunner()
-                .withUserConfiguration(Deployment.class)
+                .withUserConfiguration(DeploymentCheck.class)
                 .withPropertyValues(
                         "app.environment=production", "app.payments.allow-live-keys=true")
                 .run(context -> assertThat(context).hasNotFailed());
@@ -195,7 +195,7 @@ class DeploymentTest {
     @Test
     void theStartFailsWithAnExplanation() {
         new ApplicationContextRunner()
-                .withUserConfiguration(Deployment.class)
+                .withUserConfiguration(DeploymentCheck.class)
                 .withPropertyValues(
                         "app.environment=production", "app.staging-feature-overrides=onlinePayment")
                 .run(
@@ -211,13 +211,11 @@ class DeploymentTest {
                                     .contains("settings.json", "docs/deploy-staging.md");
                         });
         new ApplicationContextRunner()
-                .withUserConfiguration(Deployment.class)
+                .withUserConfiguration(DeploymentCheck.class)
                 .run(
                         context ->
                                 assertThat(context.getStartupFailure())
-                                        .hasRootCauseInstanceOf(
-                                                DeploymentEnvironmentException.class)
-                                        .rootCause()
+                                        .isInstanceOf(DeploymentEnvironmentException.class)
                                         .hasMessageContaining("APP_ENVIRONMENT"));
     }
 
