@@ -12,9 +12,9 @@ campuses and cities.
 
 > **Status:** Phase 1 (public website) is finished. The website has all its
 > public pages, a sitemap and a strict Content Security Policy; login, booking
-> and the student dashboard come next. The backend runs with a health check and
-> its security rules. PostgreSQL and Redis run locally, but the backend does not
-> use them yet.
+> and the student dashboard come next. Phase 2 (login and security) has started:
+> the backend has its database tables for accounts, sessions and the audit log, but
+> no login yet. It needs PostgreSQL to start; Redis runs locally but is not used yet.
 
 ## Tech stack
 
@@ -67,11 +67,14 @@ is in [`web/README.md`](web/README.md).
 
 ### Backend
 
-You need Java 21. Maven is downloaded for you.
+You need Java 21. Maven is downloaded for you. The backend also needs PostgreSQL:
+start it as described [below](#postgresql-and-redis), and export `POSTGRES_PASSWORD` from
+your `.env` first.
 
 Linux and macOS:
 
 ```bash
+set -a; . ./.env; set +a
 cd backend
 ./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
@@ -79,19 +82,23 @@ cd backend
 Windows (PowerShell):
 
 ```powershell
+$env:POSTGRES_PASSWORD = "the password from .env"
 cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 The API answers on <http://localhost:8080/api/v1/health>, and its documentation
 is on <http://localhost:8080/api/docs>. Before sharing changes, run
-`./mvnw clean verify` (Windows: `.\mvnw.cmd clean verify`). More is in
+`./mvnw clean verify` (Windows: `.\mvnw.cmd clean verify`). Its tests start their own
+PostgreSQL in Docker; without Docker, see
+[database tests](docs/local-services.md#database-tests). More is in
 [`backend/README.md`](backend/README.md).
 
 ### PostgreSQL and Redis
 
-The website and the backend run without them for now. You need Docker with
-Compose:
+The backend needs PostgreSQL (see
+[the backend and PostgreSQL](docs/local-services.md#the-backend-and-postgresql)). The
+website runs without either. You need Docker with Compose:
 
 - **Windows and macOS:** install
   [Docker Desktop](https://docs.docker.com/desktop/) and open it. On Windows, keep
@@ -125,7 +132,7 @@ every change:
 | Check | What it covers |
 | --- | --- |
 | Website | Settings file, lint, types, tests and build |
-| Backend | Build, tests and format |
+| Backend | Build, tests against PostgreSQL, and format |
 | Local services | PostgreSQL and Redis start, and refuse wrong passwords |
 | Code scan | Unsafe code in the website, the backend and the pipeline |
 | Library scan | Known vulnerabilities in npm and Java libraries |
@@ -160,6 +167,19 @@ The three scans also run every Monday. What to do when a check fails is in
 - [x] 1.8 404 page
 - [x] 1.9 Final pass: sitemap, robots.txt, link previews, preloading, Content Security Policy,
   accessibility and Lighthouse checks
+
+## Phase 2 roadmap
+
+- [x] 2.0 Database base: tables for accounts, sessions and the audit log
+- [ ] 2.1 Security core
+- [ ] 2.2 OTP
+- [ ] 2.3 Sign-up
+- [ ] 2.4 Login
+- [ ] 2.5 Account
+- [ ] 2.6 To be planned
+- [ ] 2.7 To be planned
+- [ ] 2.8 To be planned
+- [ ] 2.9 Security check
 
 ## Working rules
 

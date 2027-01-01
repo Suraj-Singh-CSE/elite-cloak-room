@@ -35,7 +35,9 @@ GitHub stops it after 60 days without activity; switch it on again under
 Open the check in the pull request; the red step has the reason.
 
 - **Website or Backend:** run the same command on your computer (see below). For
-  the Java format, `./mvnw spotless:apply` repairs it.
+  the Java format, `./mvnw spotless:apply` repairs it. The backend tests start PostgreSQL
+  in Docker with Testcontainers; without Docker, see
+  [database tests](local-services.md#database-tests).
 - **Local services:** the step "Show what went wrong" has the logs. The most
   common reason is a new image version in `compose.yaml`.
 - **Code scan:** the findings are under **Security → Code scanning**. Fix the

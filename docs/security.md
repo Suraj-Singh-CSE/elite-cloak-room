@@ -53,6 +53,35 @@ open it again.
 - Slow uploads must be limited at the proxy: the 10 seconds start again with
   every byte that arrives.
 
+## The database today
+
+Built in part 2.0: the tables that login will use, but no login yet. Tests against a real
+PostgreSQL cover everything below. See [Data](architecture.md#data).
+
+- **Only a hash of a refresh token is stored,** and the database refuses anything that is not
+  32 bytes long. A copy of the database cannot be used to log in.
+- **Passwords:** `users.password_hash` accepts only a value that starts like an Argon2id or
+  BCrypt hash, with or without the `{id}` of Spring Security. A password that was not hashed
+  cannot be stored by mistake. The hashing itself comes in part 2.1.
+- **OTP codes are not in PostgreSQL.** They will be in Redis, with an expiry (part 2.2).
+- **Random IDs:** users and sessions have random UUIDs, so IDs cannot be guessed or counted.
+- **Errors leave data out.** PostgreSQL puts the values of a refused row into its error; the
+  driver is set to drop them (`logServerErrorDetail=false`), so phone numbers and hashes do not
+  reach the log. `toString()` of an account or session shows only IDs.
+- **The audit log** (`audit_events`) cannot be changed once written; a trigger refuses it. Only
+  `user_id` is cleared when a user is deleted. `AuditLog` refuses detail keys that sound like a
+  password, OTP, token or key, long texts and values other than text, numbers, booleans and
+  UUIDs.
+- **The connection:** the address and password come from environment variables only. On a server
+  the address must have `sslmode=require` or stronger; nothing checks this yet.
+- **Transactions:** open session in view is off, so a connection is held only inside a transaction.
+  Hibernate never changes the tables; Flyway does, and the API does not start if a migration was
+  edited after it ran.
+- **The tests** delete rows only in a database whose name ends with `_test`.
+
+Not done yet: a database user with fewer rights for the API (the same user runs the
+migrations), and checking `sslmode` when the API starts.
+
 ## The website today
 
 Built in part 1.9. `web/src/proxy.ts` sends a Content Security Policy with every page, with a new
@@ -93,20 +122,24 @@ upgrade-insecure-requests
 
 ## OTP and password guessing
 
-- [ ] Cool-down after 5 attempts
+- [ ] Cool-down after 5 attempts (`users` has `failed_login_count` and `locked_until` since
+  part 2.0; nothing uses them yet)
 - [ ] OTP expires in 5 minutes
-- [ ] Passwords hashed with Argon2 or BCrypt
+- [ ] Passwords hashed with Argon2 or BCrypt (since part 2.0 the database refuses any other
+  value; nothing hashes passwords yet)
 
 ## Stolen sessions
 
 - [ ] Access tokens last 15 minutes
-- [ ] Refresh tokens rotate on use
+- [ ] Refresh tokens rotate on use (the `sessions` table is ready for it since part 2.0: token
+  hash, family and `replaced_by`)
 - [ ] Secure cookies on web; Keychain or Keystore on phones
 
 ## Viewing other people's bookings
 
 - [ ] Every request checks ownership
-- [ ] Random internal IDs instead of counting numbers
+- [ ] Random internal IDs instead of counting numbers (users and sessions since part 2.0;
+  bookings do not exist yet)
 
 ## Price or payment tampering
 
@@ -115,7 +148,7 @@ upgrade-insecure-requests
 
 ## SQL injection and XSS
 
-- [ ] Parameterised queries
+- [ ] Parameterised queries (the queries of part 2.0 are; there is no input from users yet)
 - [ ] Input validation and output escaping (the API has the error format for it,
   but no input yet)
 - [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
@@ -141,4 +174,5 @@ upgrade-insecure-requests
 
 - [ ] Encrypted daily backups
 - [ ] Restore tested
-- [ ] Audit log of every change
+- [ ] Audit log of every change (`audit_events` and `AuditLog` exist since part 2.0, for
+  accounts and sessions only; nothing writes to it yet)

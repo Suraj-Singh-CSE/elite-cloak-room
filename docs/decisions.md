@@ -25,6 +25,10 @@ Newest entries go at the bottom of each table.
 | 2026-12-21 | Actions are pinned to a commit, not to a version | The owner of an action can move a version to other code, but not a commit |
 | 2026-12-21 | Any known vulnerability in a library fails the check, whatever its severity | Exceptions are written down with a reason and an end date, so none is forgotten |
 | 2026-12-21 | No Dependency Review action | It would repeat the library scan, and it reads only the libraries named in `pom.xml`, not the ones they bring along |
+| 2027-01-01 | Spring Data JPA with Hibernate, not plain JDBC | Three simple tables, optimistic locking and checked mappings for little code. Open session in view is off and Flyway, not Hibernate, changes the tables |
+| 2027-01-01 | The database address comes from `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` | Spring Boot reads these names by itself, and the password stays out of the address, which can appear in the log |
+| 2027-01-01 | Random UUIDs made in the API, not counting numbers | IDs cannot be guessed, and an object has its ID before it is stored |
+| 2027-01-01 | Database tests use Testcontainers, or a database named in `TEST_DATABASE_URL` | The tests run against real PostgreSQL in the pipeline, and also on a computer without Docker |
 
 ## Open
 

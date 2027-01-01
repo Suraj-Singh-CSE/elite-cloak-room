@@ -46,4 +46,44 @@ flowchart TD
 
 This will be confirmed when staging is set up. On a developer's computer,
 PostgreSQL and Redis run in Docker, with the same PostgreSQL major version as Neon:
-see [local services](local-services.md). The API is not connected to either yet.
+see [local services](local-services.md). The API uses PostgreSQL since part 2.0; it does
+not use Redis yet.
+
+## Data
+
+Built in part 2.0. PostgreSQL holds everything that must last. Redis will hold what is
+short-lived: OTP codes and rate limits (part 2.2). An OTP code is never written to
+PostgreSQL.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "has, deleted with the user"
+    users |o--o{ audit_events : "concerns, kept when the user is deleted"
+    sessions |o--o| sessions : "replaced_by"
+```
+
+| Table | One row per | Notes |
+| --- | --- | --- |
+| `users` | person who can log in | Phone in E.164, unique. Email optional, unique without regard to case. Password hash optional, for accounts that log in with an OTP only. `role` is `STUDENT`, `STAFF` or `ADMIN`; `status` is `ACTIVE`, `LOCKED` or `DISABLED` |
+| `sessions` | refresh token | Only the SHA-256 hash of the token. Rotation keeps the `family_id` and sets `replaced_by`, so a reused token can end the whole family |
+| `audit_events` | thing that happened to an account | Never changed after it is written. `detail` is a small JSON object and never holds passwords, OTP codes or tokens |
+
+- **Flyway owns the tables.** The migrations are in
+  [`backend/src/main/resources/db/migration`](../backend/src/main/resources/db/migration) and
+  run when the API starts. Hibernate only checks that the Java classes match
+  (`ddl-auto: validate`). A migration that is on `develop` is never changed; a change is a new
+  file.
+- **The database checks the rules that matter for security,** such as the phone format, a
+  password hash that looks like Argon2id or BCrypt, and the lists of roles, statuses and event
+  types, with `CHECK` constraints. A bug in the code cannot store a bad value. The lists are
+  also Java enums, and a test fails when the two differ.
+- **IDs are random UUIDs** made by the API (`UUID.randomUUID()`), so nobody can guess the ID of
+  another account or session. Only `audit_events` uses a counting number, because it never
+  leaves the server.
+- **Times are `timestamptz`, in UTC.** The API sets them from one `Clock` bean, so tests can fix
+  the time.
+- **Spring Data JPA with Hibernate**, without open session in view: a request holds a database
+  connection only inside a service method.
+- **The Java code is split by feature:** `user` (accounts), `auth` (sessions), `audit` (the
+  audit log, with `AuditLog` to write it).
+
