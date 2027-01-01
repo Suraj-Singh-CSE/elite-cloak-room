@@ -56,6 +56,12 @@ export type AuthContextValue = AuthState & {
   logoutAll: () => Promise<void>;
   /** Loads the user again, after a change to the account. */
   refreshUser: () => Promise<Me | null>;
+  /**
+   * True once the student has logged out in this tab (D18), until the next login. RequireAuth then
+   * leads to the home page instead of the login, so that logging out on a protected page does not
+   * end on the login screen.
+   */
+  loggedOutHere: boolean;
 };
 
 const noop = async () => {};
@@ -68,6 +74,7 @@ const signedOutFallback: AuthContextValue = {
   logout: noop,
   logoutAll: noop,
   refreshUser: async () => null,
+  loggedOutHere: false,
 };
 
 const AuthContext = createContext<AuthContextValue>(signedOutFallback);
@@ -99,6 +106,7 @@ const signedOutState: AuthState = { status: "signed-out", user: null };
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>(loadingState);
   const [expiresAt, setExpiresAt] = useState<number | undefined>(undefined);
+  const [loggedOutHere, setLoggedOutHere] = useState(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const bootedRef = useRef(false);
 
@@ -224,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessTokens(
         typeof tokens === "string" ? { accessToken: tokens, expiresIn: 900 } : tokens,
       );
+      setLoggedOutHere(false);
       const user = await loadUser();
       if (user) post({ type: "login" });
       return user;
@@ -232,6 +241,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    // Set first, in the same render as "signed-out", so RequireAuth never sees one without the other.
+    setLoggedOutHere(true);
     try {
       await logoutSession();
     } catch {
@@ -243,7 +254,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [post]);
 
   const logoutAll = useCallback(async () => {
-    await logoutAllSessions();
+    setLoggedOutHere(true);
+    try {
+      await logoutAllSessions();
+    } catch (error) {
+      setLoggedOutHere(false);
+      throw error;
+    }
     setState(signedOutState);
     post({ type: "logout" });
   }, [post]);
@@ -251,17 +268,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(() => loadUser(), [loadUser]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ ...state, loginWithTokens, logout, logoutAll, refreshUser }),
-    [state, loginWithTokens, logout, logoutAll, refreshUser],
+    () => ({ ...state, loginWithTokens, logout, logoutAll, refreshUser, loggedOutHere }),
+    [state, loginWithTokens, logout, logoutAll, refreshUser, loggedOutHere],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 /*
- * What "Logout" in the navbar does. By default it logs out at once; part 2.8 wraps the layout in a
- * LogoutRequestProvider whose handler opens the D18 "Log out?" popup and calls `logout()` when the
- * student confirms.
+ * What "Logout" in the navbar does. By default it logs out at once; SiteShell wraps the page in
+ * LogoutFlow (components/auth/logout-flow.tsx), whose LogoutRequestProvider opens the D18 "Log out?"
+ * popup and calls `logout()` or `logoutAll()` when the student confirms.
  */
 const LogoutRequestContext = createContext<(() => void | Promise<void>) | null>(null);
 
