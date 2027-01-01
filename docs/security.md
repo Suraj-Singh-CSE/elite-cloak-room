@@ -160,6 +160,26 @@ real PostgreSQL cover everything below.
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
 
+### Dates and slots (part 3.2)
+
+- **The calendar needs a login.** `GET /api/v1/availability` is for logged-in users only (named in
+  `SecurityConfiguration`), so nobody can watch how busy the business is without an account.
+- **No business volume leaks.** Places left are shown only as `AVAILABLE`, `FEW_LEFT` (3 or fewer)
+  or `FULL`, and only for a slot that can be booked; the capacity, the count taken and the count
+  left never leave the server. Someone who books and cancels can still notice when a slot turns
+  full, which the "Full" chip of the design shows anyway.
+- **Rate limit:** 120 calls per user per minute (`app.booking.availability-per-user-per-minute`),
+  invalid calls included, in the sliding window of `RateLimiter`; 429 `too-many-attempts` with
+  `Retry-After`. Redis down: 503, as everywhere.
+- **Bounded work:** at most 62 days per call, dates within 730 days of today (no overflowing date
+  arithmetic), one database query per call. A wrong parameter answers 400 `invalid` with the field
+  name, never the value.
+- **Slots cannot be oversold,** also through the new service: `SlotReservations` checks the calendar,
+  then uses the single-statement counter; tested with 20 students racing for the last 3 places and
+  20 moves racing for the last 2. A move takes the new place before giving back the old one.
+- **Dates are Indian dates,** worked out from the server clock in Asia/Kolkata; tested around
+  midnight in India (18:30 UTC).
+
 ## OTP codes and rate limits today
 
 Built in part 2.2: the services, not yet the addresses that use them. Sign-up, login and the

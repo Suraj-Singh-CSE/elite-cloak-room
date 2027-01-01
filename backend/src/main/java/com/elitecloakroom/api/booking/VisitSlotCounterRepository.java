@@ -2,6 +2,7 @@ package com.elitecloakroom.api.booking;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -19,6 +20,15 @@ public interface VisitSlotCounterRepository
         extends Repository<VisitSlotCounter, VisitSlotCounter.Key> {
 
     Optional<VisitSlotCounter> findById(VisitSlotCounter.Key key);
+
+    /** Every counter of one kind from {@code from} to {@code to}, both included: one query. */
+    @Query(
+            "select c from VisitSlotCounter c where c.key.kind = :kind"
+                    + " and c.key.visitDate between :from and :to")
+    List<VisitSlotCounter> findByKindBetween(
+            @Param("kind") VisitKind kind,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 
     /**
      * Takes one place in the slot if fewer than {@code capacity} are taken. Joins the transaction

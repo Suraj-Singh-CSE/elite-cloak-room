@@ -80,10 +80,10 @@ when a reason is missing here.
 
 | `reason` | Status | Where | Meaning |
 | --- | --- | --- | --- |
-| `invalid` | 400 | sign-up | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| `invalid` | 400 | sign-up, availability | A field or parameter is not valid. `errors` lists `{field, message}`; the value is never repeated |
 | `invalid-phone` | 400 | every address that reads a phone | Not a 10-digit Indian mobile number |
 | `identifier-invalid` | 400 | forgot password: request, verify | Neither a mobile number nor an email address |
-| `too-many-attempts` | 429 | sign-up, login, account | A limit (or, in sign-up, the resend cooldown). Wait `retryAfter` seconds |
+| `too-many-attempts` | 429 | sign-up, login, account, availability | A limit (or, in sign-up, the resend cooldown). Wait `retryAfter` seconds |
 | `resend-cooldown` | 429 | login: code request | A code was sent a moment ago. Wait `retryAfter` seconds |
 | `code-not-accepted` | 400 (sign-up, forgot), 401 (login) | sign-up verify, login with a code, forgot verify | The code is wrong, badly formed, expired, used up, or none was sent (or, in login and forgot, the phone has no usable account). One answer for all |
 | `verification-expired` | 400 | sign-up complete, forgot reset | The ticket of a verified phone is missing, unknown, expired, used, or for another phone or purpose |
@@ -211,6 +211,7 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
 | `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository` |
 | `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository |
+| `availability` | Dates and time slots (part 3.2): `VisitCalendar` (the rules), `SlotAvailability` (places left), `SlotReservations` (reserve, release, move for the booking API), `AvailabilityController` |
 | `payment` | Razorpay payments and the log of verified webhooks: `Payment`, `PaymentWebhookEvent` and their repositories. No call to Razorpay yet (part 3.4) |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
@@ -247,13 +248,108 @@ hold: [Data](../docs/architecture.md#data).
   same transaction.
 - **Visits copy the address** (`Visit.atSavedAddress`); never join a booking to the saved address
   for its history.
-- **Time slots:** reserve with `VisitSlotCounterRepository.reserve(kind, date, slot, capacity, now)`
-  inside the transaction that saves the visit, release with `release`. Never read the count, add
-  one and save it.
+- **Time slots:** since part 3.2, only through `SlotReservations` (see
+  [Dates and slots](#dates-and-slots-part-32)), which checks the calendar first and then uses
+  `VisitSlotCounterRepository.reserve` / `release` inside the transaction that saves the visit.
+  Never read the count, add one and save it.
 - **Webhooks:** call `PaymentWebhookEventRepository.recordIfNew` first; 0 means the event was
   handled already. Never store the body of a webhook, a card number or a UPI id.
 - The ids of items, time slots and locations come from settings.json. The database checks only
   their format; check that they exist before saving.
+
+## Dates and slots (part 3.2)
+
+The package `availability` decides which dates and time slots may be booked and how many places
+are left. What a date costs (same-day fee, early-bird discount) is the pricing engine's job (part
+3.1); this part only says whether a date is allowed and gives the facts a price needs (`daysAhead`,
+`notice`, `extraWeeks`).
+
+### The rules (`VisitCalendar`)
+
+Every date is a local date in `business.timeZone` (Asia/Kolkata), never in the time zone of the
+server. `VisitCalendar` takes the time as a parameter, so every rule is tested at any moment.
+
+| Rule | Pick-up | Return |
+| --- | --- | --- |
+| Window | today … today + `app.booking.pickup-horizon-days` (90) | pick-up + 1 day … pick-up + `storage.includedDays` − 1 + `storage.maxExtraWeeks` × 7 |
+| Today | only if `features.sameDay` is on | the same |
+| 1 day ahead up to `visits.freeFromDaysAhead` − 1 | only if `visits.shortNoticePaise` is set (it is `null`: not offered) | the same |
+| Closed | `app.booking.closed-dates` (ISO dates) and `closed-weekdays` | the same |
+| A slot | starts at least `app.booking.same-day-lead-time` (2 h) from now; one that has started is past | the same |
+
+- **Storage days are counted with the pick-up date as day 1**, as C4 shows ("60 days included,
+  15 May – 13 Jul"). A return on the last included day needs no extra week.
+- **`extraWeeksFor(pickupDate, returnDate)`** = the days after the last included day, divided by 7
+  and **rounded up**: with a pick-up on 15 May, 13 Jul → 0, 14–20 Jul → 1, 21 Jul → 2. The booking
+  API (3.3) and the pricing engine (3.1) take the extra weeks from the chosen return date with it.
+- **"Decide later"** (C4) is a booking without a return visit; nothing is reserved for it.
+- The states, in the order in which they win: `PAST`, `OUTSIDE_WINDOW`, `CLOSED`, `TOO_SOON`,
+  then `FULL` or `AVAILABLE` from the counters (`SlotState`).
+
+### Places left (`SlotAvailability`)
+
+`between(kind, from, to, pickupDate)` gives each date with its facts and, for each slot, the
+capacity (`visits.slotCapacity`), the places taken, the places left and the state. At most 62 days
+per call, read with one query. These exact numbers stay on the server.
+
+### Reserving (`SlotReservations`, for the booking API)
+
+A scheduled visit holds a place while its booking is `AWAITING_PAYMENT`, `CONFIRMED`, `PICKED_UP`,
+`IN_STORAGE` or `OUT_FOR_DELIVERY` (`SlotReservations.heldBy(status, visit)`). So the booking API
+reserves when a booking is priced (DRAFT → AWAITING_PAYMENT), releases when it is priced again
+(→ DRAFT), expires or is cancelled, and keeps the place when it is confirmed.
+
+- **Call `sync(before, after, pickupDate)`** with `heldBy` of the booking before and after the
+  change, **in the transaction that saves the booking and its visits.** It reserves, moves,
+  releases or does nothing. A retried request finds `before == after` and changes nothing; two
+  copies at the same moment are stopped by the booking's `@Version`, and the loser's counter change
+  rolls back with it.
+- `reserve` checks the calendar first and throws `SlotNotBookableException` (`UNKNOWN_SLOT`,
+  `PAST`, `OUTSIDE_WINDOW`, `CLOSED`, `TOO_SOON`) without reserving; it answers `RESERVED` or
+  `FULL`. `move` takes the new place first and gives the old one back only if that worked, in one
+  transaction. `release` never goes below 0 and is not checked against the calendar.
+- A place already held stays held even if it could not be booked now (for example within the lead
+  time): `sync` with the same place does nothing.
+
+### `GET /api/v1/availability`
+
+Needs `Authorization: Bearer` (any logged-in user). 120 calls per user per minute
+(`app.booking.availability-per-user-per-minute`), invalid ones included.
+
+| Parameter | |
+| --- | --- |
+| `kind` | `PICKUP` or `RETURN` (required) |
+| `from`, `to` | `YYYY-MM-DD`, both included, at most 62 days, each within 730 days of today (required) |
+| `pickupDate` | `YYYY-MM-DD`; required for `RETURN`, refused for `PICKUP` |
+
+```json
+{
+  "kind": "RETURN", "timeZone": "Asia/Kolkata", "today": "2027-01-01",
+  "from": "2027-03-01", "to": "2027-03-31", "pickupDate": "2027-01-10",
+  "firstDate": "2027-01-11", "lastDate": "2027-06-30", "includedUntil": "2027-03-10",
+  "timeSlots": [{ "id": "morning", "start": "09:00", "end": "11:00" }, "…"],
+  "dates": [{
+    "date": "2027-03-11", "state": "AVAILABLE", "daysAhead": 69, "notice": "FREE",
+    "sameDay": false, "tooSoon": false, "closed": false,
+    "insideIncludedDays": false, "extraWeeks": 1,
+    "slots": [{ "id": "morning", "state": "FEW_LEFT" }, "…"]
+  }, "…"]
+}
+```
+
+- A slot's `state`: `AVAILABLE`, `FEW_LEFT` (at most `app.booking.few-left-threshold`, 3, places
+  left), `FULL`, `PAST`, `CLOSED`, `TOO_SOON` or `OUTSIDE_WINDOW`. **No counts:** see
+  [decisions](../docs/decisions.md). A date's `state` is that of its best slot, or why the date
+  cannot be booked.
+- `notice` is `SAME_DAY`, `SHORT_NOTICE` or `FREE` (`null` for a past date); `insideIncludedDays`
+  and `extraWeeks` are set for returns inside the window only. `firstDate`/`lastDate` are the
+  window and the notice rules, closed dates aside; `includedUntil` is for returns only.
+- Errors: 401 without a valid token; 400 `invalid` with `errors` (`kind`, `from`, `to`,
+  `pickupDate`); 429 `too-many-attempts` with `retryAfter` and `Retry-After`.
+
+The rules of `app.booking` are in `application.yaml`, not in packages/config, because the client
+has not been asked about them yet and a change there needs the website too. The horizon, closed
+dates and lead time should move to settings.json once the client decides them.
 
 ## Redis, rate limits and OTP codes
 
