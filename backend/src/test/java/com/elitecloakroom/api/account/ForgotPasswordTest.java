@@ -177,7 +177,7 @@ class ForgotPasswordTest {
         for (String identifier : List.of(PHONE, UNKNOWN_PHONE, EMAIL, "nobody@example.com")) {
             assertThat(http.send(request(identifier)).statusCode()).isEqualTo(202);
             var again = http.send(request(identifier));
-            http.assertProblem(again, 429, "TOO_MANY_ATTEMPTS", secrets);
+            http.assertProblem(again, 429, "too-many-attempts", secrets);
             assertThat(Long.parseLong(Http.header(again, "Retry-After"))).isBetween(1L, 30L);
         }
         // The number and the email address lead to the same phone: the OTP service sends one code
@@ -192,7 +192,7 @@ class ForgotPasswordTest {
             assertThat(response.statusCode()).as("request %d", i).isEqualTo(202);
         }
         var refused = http.send(request(PHONE));
-        http.assertProblem(refused, 429, "TOO_MANY_ATTEMPTS", secrets);
+        http.assertProblem(refused, 429, "too-many-attempts", secrets);
         assertThat(Long.parseLong(Http.header(refused, "Retry-After"))).isPositive();
         assertThat(sender.sent()).isEmpty();
     }
@@ -201,7 +201,7 @@ class ForgotPasswordTest {
     @ValueSource(strings = {"", "12345", "not a number", "a@b", "@example.com"})
     void anIdentifierThatIsNeitherIsRefused(String identifier) throws Exception {
         var response = http.send(request(identifier));
-        JsonNode body = http.assertProblem(response, 400, "IDENTIFIER_INVALID", secrets);
+        JsonNode body = http.assertProblem(response, 400, "identifier-invalid", secrets);
         if (!identifier.isEmpty()) {
             assertThat(response.body()).doesNotContain(identifier);
         }
@@ -227,7 +227,7 @@ class ForgotPasswordTest {
 
         Set<JsonNode> bodies = new java.util.HashSet<>();
         for (HttpResponse<String> answer : answers) {
-            JsonNode body = http.assertProblem(answer, 400, "CODE_INVALID", secrets);
+            JsonNode body = http.assertProblem(answer, 400, "code-not-accepted", secrets);
             assertThat(body.get("detail").asString())
                     .isEqualTo("The code is wrong or has expired.");
             ObjectNode comparable = ((ObjectNode) body).deepCopy();
@@ -244,7 +244,7 @@ class ForgotPasswordTest {
             assertThat(http.send(verify(UNKNOWN_PHONE, "123456")).statusCode()).isEqualTo(400);
         }
         var refused = http.send(verify(UNKNOWN_PHONE, "123456"));
-        http.assertProblem(refused, 429, "TOO_MANY_ATTEMPTS", secrets);
+        http.assertProblem(refused, 429, "too-many-attempts", secrets);
         assertThat(Long.parseLong(Http.header(refused, "Retry-After"))).isPositive();
         // Another number from the same address still works.
         assertThat(http.send(verify(PHONE, "123456")).statusCode()).isEqualTo(400);
@@ -303,8 +303,8 @@ class ForgotPasswordTest {
 
         // The code and the ticket work once.
         http.assertProblem(
-                http.send(reset(ticket, "Other-pass-3")), 400, "TICKET_INVALID", secrets);
-        http.assertProblem(http.send(verify(PHONE, code)), 400, "CODE_INVALID", secrets);
+                http.send(reset(ticket, "Other-pass-3")), 400, "verification-expired", secrets);
+        http.assertProblem(http.send(verify(PHONE, code)), 400, "code-not-accepted", secrets);
         assertThat(
                         hasher.matches(
                                 NEW, users.findById(user.getId()).orElseThrow().getPasswordHash()))
@@ -343,11 +343,11 @@ class ForgotPasswordTest {
         String ticket = ticketFor(PHONE);
 
         JsonNode same =
-                http.assertProblem(http.send(reset(ticket, OLD)), 422, "PASSWORD_RULES", secrets);
-        assertThat(same.get("problems").get(0).get("code").asString()).isEqualTo("SAME_AS_OLD");
+                http.assertProblem(http.send(reset(ticket, OLD)), 422, "password-rules", secrets);
+        assertThat(same.get("problems").get(0).get("reason").asString()).isEqualTo("same-as-old");
         JsonNode weak =
                 http.assertProblem(
-                        http.send(reset(ticket, "password")), 422, "PASSWORD_RULES", secrets);
+                        http.send(reset(ticket, "password")), 422, "password-rules", secrets);
         assertThat(weak.get("problems")).hasSize(2);
 
         assertThat(http.send(reset(ticket, NEW)).statusCode()).isEqualTo(204);
@@ -360,7 +360,7 @@ class ForgotPasswordTest {
         redis.expire(key, Duration.ofMillis(300));
         Thread.sleep(500);
 
-        http.assertProblem(http.send(reset(ticket, NEW)), 400, "TICKET_INVALID", secrets);
+        http.assertProblem(http.send(reset(ticket, NEW)), 400, "verification-expired", secrets);
         assertThat(
                         hasher.matches(
                                 OLD, users.findById(user.getId()).orElseThrow().getPasswordHash()))
@@ -372,7 +372,7 @@ class ForgotPasswordTest {
         String signUp = tickets.issue(PhoneNumber.parse(PHONE), OtpPurpose.SIGN_UP).value();
         secrets.add(signUp);
 
-        http.assertProblem(http.send(reset(signUp, NEW)), 400, "TICKET_INVALID", secrets);
+        http.assertProblem(http.send(reset(signUp, NEW)), 400, "verification-expired", secrets);
         assertThat(
                         hasher.matches(
                                 OLD, users.findById(user.getId()).orElseThrow().getPasswordHash()))
@@ -396,7 +396,7 @@ class ForgotPasswordTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "short", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "a/b+c"})
     void anUnknownOrBadlyFormedTicketIsRefused(String ticket) throws Exception {
-        http.assertProblem(http.send(reset(ticket, NEW)), 400, "TICKET_INVALID", secrets);
+        http.assertProblem(http.send(reset(ticket, NEW)), 400, "verification-expired", secrets);
     }
 
     @Test
@@ -435,7 +435,7 @@ class ForgotPasswordTest {
         stored.changeStatus(UserStatus.DISABLED, clock.instant());
         users.save(stored);
 
-        http.assertProblem(http.send(reset(ticket, NEW)), 400, "TICKET_INVALID", secrets);
+        http.assertProblem(http.send(reset(ticket, NEW)), 400, "verification-expired", secrets);
     }
 
     @Test
@@ -444,7 +444,7 @@ class ForgotPasswordTest {
             assertThat(http.send(reset("unknown", NEW)).statusCode()).isEqualTo(400);
         }
         var refused = http.send(reset(ticketFor(PHONE), NEW));
-        http.assertProblem(refused, 429, "TOO_MANY_ATTEMPTS", secrets);
+        http.assertProblem(refused, 429, "too-many-attempts", secrets);
         assertThat(
                         hasher.matches(
                                 OLD, users.findById(user.getId()).orElseThrow().getPasswordHash()))

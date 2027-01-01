@@ -119,7 +119,7 @@ public class ForgotPasswordController {
             description =
                     "A right code gives a single-use ticket for the new password, valid for 10"
                             + " minutes. A wrong or expired code, or no account, gets 400"
-                            + " CODE_INVALID. 429 with Retry-After after too many checks.")
+                            + " code-not-accepted. 429 with Retry-After after too many checks.")
     @PostMapping(
             path = VERIFY,
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -133,7 +133,7 @@ public class ForgotPasswordController {
             description =
                     "Uses up the ticket, stores the new password, ends every login and ends a"
                             + " cool-down after wrong passwords. Does not log in: 204, then the user"
-                            + " logs in. 400 TICKET_INVALID, 422 PASSWORD_RULES (the ticket still"
+                            + " logs in. 400 verification-expired, 422 password-rules (the ticket still"
                             + " works), 429 with Retry-After.")
     @PostMapping(path = RESET, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> reset(

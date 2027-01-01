@@ -1,6 +1,7 @@
 package com.elitecloakroom.api.account;
 
 import com.elitecloakroom.api.security.PasswordPolicy;
+import com.elitecloakroom.api.web.ErrorReason;
 import java.time.Duration;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
@@ -14,20 +15,20 @@ final class AccountException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private final HttpStatus status;
-    private final String code;
+    private final ErrorReason reason;
     private final String detail;
     private final transient Duration retryAfter;
     private final transient Set<PasswordPolicy.Problem> problems;
 
     private AccountException(
             HttpStatus status,
-            String code,
+            ErrorReason reason,
             String detail,
             Duration retryAfter,
             Set<PasswordPolicy.Problem> problems) {
-        super(code, null, false, false);
+        super(reason.key(), null, false, false);
         this.status = status;
-        this.code = code;
+        this.reason = reason;
         this.detail = detail;
         this.retryAfter = retryAfter;
         this.problems = problems == null ? Set.of() : Set.copyOf(problems);
@@ -35,21 +36,27 @@ final class AccountException extends RuntimeException {
 
     static AccountException tooManyAttempts(Duration retryAfter) {
         return new AccountException(
-                HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", null, retryAfter, null);
+                HttpStatus.TOO_MANY_REQUESTS,
+                ErrorReason.TOO_MANY_ATTEMPTS,
+                null,
+                retryAfter,
+                null);
     }
 
     static AccountException loginEnded() {
-        return new AccountException(HttpStatus.UNAUTHORIZED, "LOGIN_ENDED", null, null, null);
+        return new AccountException(
+                HttpStatus.UNAUTHORIZED, ErrorReason.LOGIN_ENDED, null, null, null);
     }
 
     static AccountException accountNotActive() {
-        return new AccountException(HttpStatus.FORBIDDEN, "ACCOUNT_NOT_ACTIVE", null, null, null);
+        return new AccountException(
+                HttpStatus.FORBIDDEN, ErrorReason.ACCOUNT_NOT_ACTIVE, null, null, null);
     }
 
     static AccountException noPassword() {
         return new AccountException(
                 HttpStatus.CONFLICT,
-                "NO_PASSWORD",
+                ErrorReason.NO_PASSWORD,
                 "This account has no password yet. Use Forgot password to set one.",
                 null,
                 null);
@@ -58,7 +65,7 @@ final class AccountException extends RuntimeException {
     static AccountException currentPasswordWrong() {
         return new AccountException(
                 HttpStatus.BAD_REQUEST,
-                "CURRENT_PASSWORD_WRONG",
+                ErrorReason.CURRENT_PASSWORD_WRONG,
                 "The current password is wrong.",
                 null,
                 null);
@@ -67,7 +74,7 @@ final class AccountException extends RuntimeException {
     static AccountException passwordChangedMeanwhile() {
         return new AccountException(
                 HttpStatus.CONFLICT,
-                "PASSWORD_CHANGED_MEANWHILE",
+                ErrorReason.PASSWORD_CHANGED_MEANWHILE,
                 "The password was changed in the meantime. Try again.",
                 null,
                 null);
@@ -76,7 +83,7 @@ final class AccountException extends RuntimeException {
     static AccountException passwordRejected(Set<PasswordPolicy.Problem> problems) {
         return new AccountException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                "PASSWORD_RULES",
+                ErrorReason.PASSWORD_RULES,
                 "The new password does not follow the rules.",
                 null,
                 problems);
@@ -86,7 +93,7 @@ final class AccountException extends RuntimeException {
     static AccountException codeRejected() {
         return new AccountException(
                 HttpStatus.BAD_REQUEST,
-                "CODE_INVALID",
+                ErrorReason.CODE_NOT_ACCEPTED,
                 "The code is wrong or has expired.",
                 null,
                 null);
@@ -96,7 +103,7 @@ final class AccountException extends RuntimeException {
     static AccountException ticketRejected() {
         return new AccountException(
                 HttpStatus.BAD_REQUEST,
-                "TICKET_INVALID",
+                ErrorReason.VERIFICATION_EXPIRED,
                 "This reset has expired. Ask for a new code.",
                 null,
                 null);
@@ -105,7 +112,7 @@ final class AccountException extends RuntimeException {
     static AccountException identifierInvalid() {
         return new AccountException(
                 HttpStatus.BAD_REQUEST,
-                "IDENTIFIER_INVALID",
+                ErrorReason.IDENTIFIER_INVALID,
                 "Enter a mobile number or an email address.",
                 null,
                 null);
@@ -115,8 +122,8 @@ final class AccountException extends RuntimeException {
         return status;
     }
 
-    String code() {
-        return code;
+    ErrorReason reason() {
+        return reason;
     }
 
     /** {@code null} for the text of the status. */

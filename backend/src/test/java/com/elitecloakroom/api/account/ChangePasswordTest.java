@@ -144,12 +144,12 @@ class ChangePasswordTest {
 
         for (int attempt = 0; attempt < 5; attempt++) {
             var wrong = http.send(change(here.accessToken().value(), "Wrong-pass-9", NEW));
-            JsonNode body = http.assertProblem(wrong, 400, "CURRENT_PASSWORD_WRONG", secrets);
+            JsonNode body = http.assertProblem(wrong, 400, "current-password-wrong", secrets);
             assertThat(body.get("detail").asString()).isEqualTo("The current password is wrong.");
         }
         // The sixth attempt is refused before the password is looked at, even the right one.
         var limited = http.send(change(here.accessToken().value(), OLD, NEW));
-        http.assertProblem(limited, 429, "TOO_MANY_ATTEMPTS", secrets);
+        http.assertProblem(limited, 429, "too-many-attempts", secrets);
         long retryAfter = Long.parseLong(Http.header(limited, "Retry-After"));
         assertThat(retryAfter).isBetween(1L, Duration.ofMinutes(15).toSeconds());
 
@@ -173,7 +173,7 @@ class ChangePasswordTest {
 
         var response = http.send(change(login.accessToken().value(), "anything", NEW));
 
-        JsonNode body = http.assertProblem(response, 409, "NO_PASSWORD", secrets);
+        JsonNode body = http.assertProblem(response, 409, "no-password", secrets);
         assertThat(body.get("detail").asString())
                 .isEqualTo("This account has no password yet. Use Forgot password to set one.");
         assertThat(users.findById(otpOnly.getId()).orElseThrow().hasPassword()).isFalse();
@@ -181,11 +181,11 @@ class ChangePasswordTest {
 
     @ParameterizedTest
     @CsvSource({
-        "short-1, TOO_SHORT, LENGTH",
-        "no-number-here, NO_NUMBER, NUMBER_AND_SYMBOL",
-        "NoSymbol123, NO_SYMBOL, NUMBER_AND_SYMBOL",
-        "Old-pass-1, SAME_AS_OLD, NOT_OLD",
-        "+91 98765-43210!, SAME_AS_PHONE, NOT_PHONE"
+        "short-1, too-short, LENGTH",
+        "no-number-here, no-number, NUMBER_AND_SYMBOL",
+        "NoSymbol123, no-symbol, NUMBER_AND_SYMBOL",
+        "Old-pass-1, same-as-old, NOT_OLD",
+        "+91 98765-43210!, same-as-phone, NOT_PHONE"
     })
     void eachRuleOfTheDesignIsReported(String password, String problem, String rule)
             throws Exception {
@@ -194,10 +194,10 @@ class ChangePasswordTest {
 
         var response = http.send(change(login.accessToken().value(), OLD, password));
 
-        JsonNode body = http.assertProblem(response, 422, "PASSWORD_RULES", List.of(password));
+        JsonNode body = http.assertProblem(response, 422, "password-rules", List.of(password));
         assertThat(body.get("problems")).hasSize(1);
         JsonNode first = body.get("problems").get(0);
-        assertThat(first.get("code").asString()).isEqualTo(problem);
+        assertThat(first.get("reason").asString()).isEqualTo(problem);
         assertThat(first.get("rule").asString()).isEqualTo(rule);
         assertThat(first.get("message").asString()).startsWith("Password ");
         assertThat(users.findById(user.getId()).orElseThrow().getPasswordHash()).isEqualTo(before);
@@ -206,10 +206,10 @@ class ChangePasswordTest {
     @Test
     void severalBrokenRulesAreAllReported() throws Exception {
         var response = http.send(change(login().accessToken().value(), OLD, "abc"));
-        JsonNode body = http.assertProblem(response, 422, "PASSWORD_RULES", secrets);
+        JsonNode body = http.assertProblem(response, 422, "password-rules", secrets);
         List<String> codes = new ArrayList<>();
-        body.get("problems").forEach(problem -> codes.add(problem.get("code").asString()));
-        assertThat(codes).containsExactly("TOO_SHORT", "NO_NUMBER", "NO_SYMBOL");
+        body.get("problems").forEach(problem -> codes.add(problem.get("reason").asString()));
+        assertThat(codes).containsExactly("too-short", "no-number", "no-symbol");
     }
 
     @Test
@@ -233,7 +233,7 @@ class ChangePasswordTest {
 
         var response = http.send(change(login.accessToken().value(), OLD, NEW));
 
-        http.assertProblem(response, 401, "LOGIN_ENDED", secrets);
+        http.assertProblem(response, 401, "login-ended", secrets);
         assertThat(
                         hasher.matches(
                                 OLD, users.findById(user.getId()).orElseThrow().getPasswordHash()))
@@ -249,7 +249,7 @@ class ChangePasswordTest {
 
         var response = http.send(change(login.accessToken().value(), OLD, NEW));
 
-        http.assertProblem(response, 403, "ACCOUNT_NOT_ACTIVE", secrets);
+        http.assertProblem(response, 403, "account-not-active", secrets);
     }
 
     @Test
