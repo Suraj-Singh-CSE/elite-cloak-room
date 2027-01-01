@@ -13,6 +13,43 @@ spring:
   servlet:
     multipart:
       enabled: false
+  # PostgreSQL. The address and the login come only from the environment, never from this file:
+  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD. On a server the
+  # address must end with ?sslmode=require or stronger. See docs/local-services.md.
+  datasource:
+    hikari:
+      pool-name: database
+      # Neon's free plan allows few connections, and the API has little to do for now. 0 idle
+      # connections let the database sleep when nobody uses the API.
+      maximum-pool-size: 5
+      minimum-idle: 0
+      # Milliseconds: waiting for a free connection, checking one, and keeping one.
+      connection-timeout: 10000
+      validation-timeout: 3000
+      idle-timeout: 240000
+      max-lifetime: 1500000
+      data-source-properties:
+        # Seconds. Connecting, and waiting for an answer from the database.
+        connectTimeout: 10
+        socketTimeout: 30
+        tcpKeepAlive: true
+        ApplicationName: elite-cloak-room-api
+        # PostgreSQL puts the values of a refused row in the detail of the error, which would
+        # bring phone numbers and hashes into the log.
+        logServerErrorDetail: false
+  jpa:
+    # A request never keeps a database connection after its service method has returned.
+    open-in-view: false
+    hibernate:
+      # Flyway creates and changes the tables; Hibernate only checks that they match.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+    fail-on-missing-locations: true
   web:
     locale: en
     locale-resolver: fixed

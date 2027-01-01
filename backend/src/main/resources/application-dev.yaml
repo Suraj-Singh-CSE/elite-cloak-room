@@ -1,4 +1,12 @@
 # For your own computer only: SPRING_PROFILES_ACTIVE=dev
+spring:
+  # PostgreSQL of compose.yaml, with the same variables as .env. Export POSTGRES_PASSWORD before
+  # starting: the backend does not read .env. SPRING_DATASOURCE_* still wins if it is set.
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:5432}/${POSTGRES_DB:elite_cloak_room}
+    username: ${POSTGRES_USER:elite_cloak_room}
+    password: ${POSTGRES_PASSWORD}
+
 app:
   web-origins: ${WEB_ORIGIN:http://localhost:3000}
   hsts: false
