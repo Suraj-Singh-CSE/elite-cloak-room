@@ -39,6 +39,11 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Rotating a refresh token keeps the end of the login (30 days) | A stolen token cannot be kept alive forever by refreshing it; students log in again once a month |
 | 2027-01-01 | The cool-down after wrong passwords (`locked_until`) stops only new password logins, never a refresh or an existing session | Anyone can type wrong passwords for someone's phone number; that must not log the owner out. Status `LOCKED` or `DISABLED` does end every session |
 | 2027-01-01 | A rotated refresh token that comes back within 5 seconds is refused without ending the login | Two tabs refreshing at once would otherwise log the user out. A thief gains nothing in those seconds: the token is refused either way |
+| 2027-01-01 | Wrong passwords: 5 in a row pause password login for 15 minutes (`locked_until`); the count is kept in `users` and changed under a row lock; OTP login still works and sets it back | A pause stops guessing (at most 20 guesses an hour per account, with the rate limits on top) without letting anyone lock the owner out: OTP login, refreshes and sessions go on. The row lock counts parallel guesses exactly. Status `LOCKED` stays for staff |
+| 2027-01-01 | A phone or email without an account gets the same pause, counted in Redis | Otherwise the pause itself would tell which phone numbers have an account. A count per identifier in Redis costs little and is bounded by the rate limits |
+| 2027-01-01 | Every failure of password login is one 401 with one text; OTP login never shows the tries left | The login page must not tell who has an account, or whether a code is waiting for a phone the person may not own |
+| 2027-01-01 | The login code request answers the same for every phone, and takes the same limits and cooldown without sending (`OtpService.requestWithoutSending`) | A different answer, cooldown or limit for unknown phones would reveal accounts. Without an SMS provider both answer 503, so even that does not differ |
+| 2027-01-01 | The CSRF check and the CORS rule with credentials cover every address under `/api/v1/auth`, whatever the method | Every address there gets the cookie or sets it. A login from another website could otherwise log the visitor into the attacker's account. Sign-up and a new password are covered without a change of their own |
 
 ## Open
 

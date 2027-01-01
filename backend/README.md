@@ -4,8 +4,9 @@ Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
 tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
-and the security core of login: password hashing, access tokens, rotating refresh tokens in
-a cookie, refresh and logout.
+the security core of login: password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout, and the login addresses: password and OTP login with a cool-down
+after wrong passwords, "log out on all devices" and "who am I".
 
 ## Run it
 
@@ -68,6 +69,28 @@ not start without `JWT_SECRET` either.
 If a key may have leaked, skip the waiting: set only the new key. Everyone then needs a new
 access token, which the website gets by itself with the refresh cookie.
 
+## Login addresses
+
+Every address under `/api/v1/auth` needs the `Origin` header of the website (CSRF) and may set
+or read the refresh cookie. A login answers like a refresh: the cookie, and
+`{"accessToken": "…", "expiresIn": 900}`. Errors are RFC 9457 JSON with a `code` for the website,
+and `retryAfter` (seconds, also in `Retry-After`) on a 429. See
+[The login addresses today](../docs/security.md#the-login-addresses-today).
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/auth/login/password` | `{"identifier": "98765 43210" or "a@b.in", "password": "…"}` | 200 tokens. 401 `WRONG_CREDENTIALS` for every failure. 429 `PASSWORD_LOGIN_LOCKED` during the cool-down, 429 `RATE_LIMITED`. 400 for a missing field |
+| `POST /api/v1/auth/login/otp/request` | `{"phone": "98765 43210"}` | 202 `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, whether or not the phone has an account. 429 `OTP_COOLDOWN` or `RATE_LIMITED`. 400 `INVALID_PHONE`. 503 without an SMS provider |
+| `POST /api/v1/auth/login/otp/verify` | `{"phone": "…", "code": "482719"}` | 200 tokens. 401 `OTP_INVALID` for a wrong, expired or used code and a phone without an account. 429 `RATE_LIMITED` |
+| `POST /api/v1/auth/logout-all` | none; `Authorization: Bearer` | 204, ends every session of the user and deletes the cookie |
+| `POST /api/v1/auth/refresh`, `/logout` | the cookie | as before (part 2.1) |
+| `GET /api/v1/me` | `Authorization: Bearer` | 200 `{"id", "fullName", "phoneMasked", "email" (or null), "role", "hasPassword", "createdAt"}`. 401 without a token, or when the account is locked or disabled |
+
+The numbers are in `app.login` in `application.yaml`: 5 wrong passwords in a row pause password
+login for 15 minutes (OTP login still works); 20 password logins per client address and 10 per
+phone or email in 15 minutes; wrong passwords for a phone or email without an account are
+remembered for 7 days in Redis, so that it pauses the same way.
+
 The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20
 requests and 30 checks per address) are in `app.otp` in `application.yaml`. They belong to the
 security design, so they are not in `packages/config`. `app.otp.sender` is `disabled` (every code is
@@ -96,14 +119,20 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh and logout. Get the caller with `@AuthenticationPrincipal
+  refresh, logout and the login addresses. A new address that anyone may call goes into
+  `WITHOUT_ACCESS_TOKEN` there. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
 - **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
   Never log or return a password, a token or a hash.
 - **Sessions** only through `SessionService`: `create` after a login, `rotate`,
   `logout`, `revoke`, `revokeAllForUser`. The refresh token goes only into the cookie
-  (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
-  get the Origin check of `SecurityConfiguration`.
+  (`RefreshCookie`); an address that reads or sets the cookie must be under `/api/v1/auth`,
+  where the Origin check and the CORS rule with credentials of `SecurityConfiguration` already
+  cover every address. Record how the person logged in with `create(user, userAgent, ip,
+  LoginMethod)`.
+- **An answer that reveals an account** is a bug: a phone or email without an account must get
+  the same status, body, headers and limits as one with an account. See `PasswordLoginService`
+  and `OtpLoginService`.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -119,7 +148,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `docs` | API documentation |
 | `settings` | Business settings |
 | `database` | Refuses a remote database address without TLS |
-| `user` | Accounts: `UserAccount` and its repository |
+| `user` | Accounts: `UserAccount` and its repository; "who am I" (`MeController`) |
+| `login` | Password and OTP login, the cool-down after wrong passwords (`LoginAttempts`), "log out on all devices" (`LoginController`) |
 | `auth` | Login sessions (refresh tokens): `LoginSession`, `SessionService`, the cookie, refresh and logout (`AuthController`) |
 | `audit` | The audit log: `AuditLog` writes events |
 | `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |

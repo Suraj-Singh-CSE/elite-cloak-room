@@ -15,8 +15,9 @@ campuses and cities.
 > and the student dashboard come next. Phase 2 (login and security) has started:
 > the backend has its database tables for accounts, sessions and the audit log, the OTP
 > service and rate limits in Redis, and the security core of login (password hashing,
-> access tokens, rotating refresh tokens, refresh and logout), but no login or sign-up
-> addresses yet. It needs PostgreSQL, Redis and `JWT_SECRET` to start.
+> access tokens, rotating refresh tokens, refresh and logout), and the login addresses
+> (password and OTP login, log out on all devices, who am I), but no sign-up yet. It needs
+> PostgreSQL, Redis and `JWT_SECRET` to start.
 
 ## Tech stack
 
@@ -179,8 +180,10 @@ The three scans also run every Monday. What to do when a check fails is in
 - [x] 2.2 OTP service: 6-digit codes stored hashed in Redis, 5-minute expiry, 5 tries, resend
   cooldown, SMS provider slot; Redis setup and the rate limiter
 - [ ] 2.3 Sign-up API (3 steps: details → verify phone → finish)
-- [ ] 2.4 Login API (password, OTP, refresh, log out this device / all devices, who am I)
-- [ ] 2.5 Account API (forgot password, change password, account lock)
+- [x] 2.4 Login API (password, OTP, refresh, log out this device / all devices, who am I), with the
+  cool-down after 5 wrong passwords
+- [ ] 2.5 Account API (forgot password, change password). The account lock after too many tries
+  moved to 2.4
 - [ ] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
   continue booking after login)
 - [ ] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states)
