@@ -89,6 +89,7 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Visits are planned at saved addresses only (`addressId`), and the address's location must be live; the address is not required to be at the booking's location | C3's inline form saves an address first (D15 is the same form), so a visit always has a copy made from a checked address. A return to a home address in another city is a real case; only places we serve are accepted |
 | 2027-01-01 | Removing the default address makes the oldest remaining one the default | The booking flow can always preselect an address while any is left, and the rule matches "the first address saved is the default" |
 | 2027-01-01 | The limits of the booking and address addresses are per user and shared: 60 changes and 120 reads a minute | Enough for a student clicking through the flow and two tabs; a script gets 429 quickly. Reads match the calendar's limit |
+| 2027-01-01 | Request bodies take whole numbers and booleans only as JSON numbers and booleans: `1.5`, `1e1`, `"2"`, `"true"` answer 400 (`StrictJsonInput`, for all addresses) | Part 3.8 found that Jackson rounded `1.5` cycles to 1. The website always sends real numbers and booleans, so nothing it sends changes; a client that sends anything else learns at once instead of getting a booking it did not ask for |
 
 ## Open
 

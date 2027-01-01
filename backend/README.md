@@ -84,6 +84,10 @@ website chooses its message by `reason`, never by the text of `detail`. A 429 al
 (seconds) and the `Retry-After` header. The one list is `web/ErrorReason`; `ErrorReasonTest` fails
 when a reason is missing here.
 
+A body that is not JSON, or has a value of the wrong type, answers 400 without a `reason`. Whole
+numbers and booleans must be JSON numbers and booleans: `1.5`, `1e1`, `"2"` or `"true"` are refused
+(`StrictJsonInput`, since part 3.8).
+
 | `reason` | Status | Where | Meaning |
 | --- | --- | --- | --- |
 | `invalid` | 400 | sign-up, availability, bookings, addresses | A field or parameter is not valid. `errors` lists `{field, message}`; the value is never repeated |

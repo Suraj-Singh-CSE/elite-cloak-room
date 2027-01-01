@@ -99,4 +99,6 @@ confirmed by the client. With it on, the API does not start unless all three var
 ## Going live (not in Phase 3)
 
 Live keys need the business documents approved by Razorpay, a new webhook in live mode with its own
-secret, `app.payments.allow-live-keys=true` on the server only, and the security check of part 3.8.
+secret, `app.payments.allow-live-keys=true` on the server only, and a payment with a test key against the
+deployed API first (the security check of part 3.8 used the fake Razorpay only; see
+[Known limits after Phase 3](security.md#known-limits-after-phase-3)).

@@ -294,6 +294,35 @@ class BookingEndpointsTest extends BookingApiTestSupport {
     }
 
     @Test
+    void numbersAndBooleansMustBeSentAsSuch() throws Exception {
+        // Part 3.8: Jackson turned 1.5 into 1 and "2" into 2, so 1.5 cycles were booked as 1.
+        JsonNode draft = createDraft();
+        String path = "/api/v1/bookings/" + id(draft);
+        long version = version(draft);
+        for (String change :
+                List.of(
+                        "\"addOns\": {\"cycle\": 1.5}",
+                        "\"addOns\": {\"cycle\": 1e1}",
+                        "\"addOns\": {\"cycle\": \"2\"}",
+                        "\"draftStep\": 2.0",
+                        "\"return\": {\"decideLater\": true, \"extraWeeks\": \"3\"}",
+                        "\"packing\": \"false\"",
+                        "\"whatsappUpdates\": 1")) {
+            HttpResponse<String> answer =
+                    call("PATCH", path, "{\"version\": " + version + ", " + change + "}");
+            assertThat(answer.statusCode()).as(change + " " + answer.body()).isEqualTo(400);
+        }
+        assertThat(call("PATCH", path, "{\"version\": \"" + version + "\"}").statusCode())
+                .isEqualTo(400);
+        assertThat(call("PATCH", path, "{\"version\": " + version + ".0}").statusCode())
+                .isEqualTo(400);
+        assertThat(reload(draft).getVersion()).isEqualTo(version);
+
+        JsonNode changed = ok(patch(draft, Map.of("addOns", Map.of("cycle", 2))), 200);
+        assertThat(changed.get("addOns").get("cycle").asInt()).isEqualTo(2);
+    }
+
+    @Test
     void refusesWrongChangesWithClearReasons() throws Exception {
         UUID address = saveAddress(token);
         JsonNode draft = createDraft();

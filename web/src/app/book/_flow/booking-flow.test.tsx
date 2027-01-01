@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { settings } from "@elite-cloak-room/config";
@@ -18,6 +18,7 @@ import {
 import { fakeApi, json, me, problem, tokens, type Handler } from "@/test/fake-api";
 import type { BookingConfig } from "./config";
 import { BookingEntry } from "./booking-entry";
+import { saveDelayMs } from "../_steps/items-step";
 import { BookingFlowRoute, StepRoute } from "./flow-route";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }));
@@ -388,27 +389,42 @@ test("step 2: Back to plans saves what is left first, then opens step 1", async 
 });
 
 test("step 2: a version conflict loads the booking again and says so", async () => {
-  const user = userEvent.setup();
-  const api = bookingApi(draft({ draftStep: 2 }));
-  renderStep("2");
-  await screen.findByRole("heading", { name: "Your items & add-ons" });
-  // Another tab changes the booking.
-  api.stored = draft({ draftStep: 2, version: 7, addOns: { cooler: 2 } });
-  await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
-  expect(await screen.findByText(/changed in another tab/, {}, { timeout: 2000 })).toBeInTheDocument();
-  expect(api.callsTo(GET).length).toBeGreaterThanOrEqual(2);
-  // The latest version is shown, and the next change uses its version.
-  // The banner can come a moment before the step shows the reloaded choices.
-  await waitFor(() => {
-    const cooler = screen.getByRole("group", { name: "Cooler" });
-    expect(within(cooler).getByRole("status")).toHaveTextContent("2");
-    expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
-  });
-  await user.click(screen.getByRole("button", { name: "Dismiss" }));
-  expect(screen.queryByText(/changed in another tab/)).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
-  await waitFor(() => expect(api.callsTo(PATCH)).toHaveLength(2), { timeout: 2000 });
-  expect(api.callsTo(PATCH)[1]?.body).toEqual({ addOns: { cooler: 2, cycle: 1 }, version: 7 });
+  // The add-ons are sent saveDelayMs after the last click. The test moves a fake clock instead of
+  // waiting for the real one, so it does not depend on how busy the computer is: Testing Library
+  // advances the fake timers while it waits (it looks for `jest` to know they are fake).
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+  try {
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const api = bookingApi(draft({ draftStep: 2 }));
+    renderStep("2");
+    await screen.findByRole("heading", { name: "Your items & add-ons" });
+    // Another tab changes the booking.
+    api.stored = draft({ draftStep: 2, version: 7, addOns: { cooler: 2 } });
+    await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
+    // Nothing is sent before the delay, then exactly one change with the version last read.
+    act(() => vi.advanceTimersByTime(saveDelayMs - 1));
+    expect(api.callsTo(PATCH)).toHaveLength(0);
+    expect(await screen.findByText(/changed in another tab/)).toBeInTheDocument();
+    expect(api.callsTo(PATCH).map((call) => call.body)).toEqual([
+      { addOns: { cycle: 1 }, version: 1 },
+    ]);
+    expect(api.callsTo(GET).length).toBeGreaterThanOrEqual(2);
+    // The latest version is shown, and the next change uses its version.
+    await waitFor(() => {
+      const cooler = screen.getByRole("group", { name: "Cooler" });
+      expect(within(cooler).getByRole("status")).toHaveTextContent("2");
+      expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
+    });
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/changed in another tab/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
+    await waitFor(() => expect(api.callsTo(PATCH)).toHaveLength(2));
+    expect(api.callsTo(PATCH)[1]?.body).toEqual({ addOns: { cooler: 2, cycle: 1 }, version: 7 });
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("step 2: a change that fails for the network stays, with Try again", async () => {

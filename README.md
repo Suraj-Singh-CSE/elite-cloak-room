@@ -10,13 +10,15 @@ brought back when they return.
 The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
-> **Status:** Phase 2 done. Phase 1 gave the public website: all its pages, a sitemap and a
-> strict Content Security Policy. Phase 2 added login and security: sign-up with a phone code,
-> password and OTP login with a cool-down after wrong passwords, rotating refresh tokens in a
-> secure cookie, log out on all devices, and changing and resetting a password, in the backend and
-> on the website, with the whole login system attacked and the attacks kept as tests
-> ([Attack scenarios](docs/security.md#attack-scenarios)). The backend needs PostgreSQL, Redis and
-> `JWT_SECRET` to start. Booking and payments come next.
+> **Status:** Phase 3 done. Phase 1 gave the public website with a strict Content Security Policy;
+> Phase 2 login and security (sign-up with a phone code, password and OTP login, rotating refresh
+> tokens in a secure cookie, changing and resetting a password). Phase 3 added booking and payment
+> for the Basic plan: the five-step booking flow, prices worked out on the server only, dates and
+> time slots with places that cannot be oversold, and Razorpay in test mode with a booking confirmed
+> only by its signed webhook. Both the login system and the booking and payment system were attacked
+> and the attacks kept as tests ([Attack scenarios](docs/security.md#attack-scenarios),
+> [Booking and payment attack scenarios](docs/security.md#booking-and-payment-attack-scenarios)).
+> The backend needs PostgreSQL, Redis and `JWT_SECRET` to start.
 
 ## Tech stack
 
@@ -224,16 +226,18 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   until the API reads the booking as CONFIRMED (only the signed webhook confirms), the failed,
   cancelled and unavailable states, and C6 at `/book/<id>/confirmed`; see
   [step 5](web/README.md#step-5--review--pay)
-- [ ] 3.8 Security check and finish
+- [x] 3.8 Security check and finish: the booking and payment system attacked like a tester
+  (ownership, price tampering, forged and replayed payments, races, slot capacity, input, secrets,
+  rate limits), one finding fixed (numbers sent as text or with decimals were rounded), the attacks
+  kept as tests, a full pass in Chrome; see
+  [Booking and payment attack scenarios](docs/security.md#booking-and-payment-attack-scenarios)
 
 ## What's next
 
-- **Phase 3: booking and payments** (see the roadmap above). The booking flow on the website
-  (screens C1–C9), the backend behind it with totals worked out on the server and every booking
-  checked against its owner, and Razorpay in test mode, with a booking confirmed only by its signed
-  webhook.
-- **Phase 3b: Group and Custom plans.**
-- **Phase 4: the student dashboard** (D1–D16).
+- **Phase 3b: Group and Custom plans,** once the client confirms their rules (what happens when a
+  roommate has not joined when the hold ends; whether an extra item costs the same as in the Custom
+  plan; see `unconfirmed` in `packages/config/settings.json`).
+- **Phase 4: the student dashboard** (D1–D16), with cancelling a paid booking and its refund rules.
 
 The open items of the [security checklist](docs/security.md) that wait for them are noted there.
 

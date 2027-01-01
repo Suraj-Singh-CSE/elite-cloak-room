@@ -679,6 +679,17 @@ ticket is written anywhere during login, sign-up and "Forgot password", that `?n
 another site, and that the login pages get the Content Security Policy and the code has no inline
 script or event handler. A new login page or flow belongs in them.
 
+Since part 3.8, `src/test/booking-security.test.tsx` walks a whole booking (steps 1–5, the checkout
+and C6) against a fake API that keeps the booking, and checks that no request carries a price,
+status or owner, that typed HTML is shown as text, that the checkout gets no secret and that only a
+booking read as CONFIRMED shows the confirmation; also that no file injects HTML and that the policy
+allows exactly Razorpay's two origins. A new booking step or screen belongs in it.
+
+A test that waits for a delay of the page (such as the 0.8 s before the add-ons are saved) should
+move fake timers instead of waiting for the real clock: see "a version conflict" in
+`booking-flow.test.tsx`. Testing Library advances Vitest's fake timers while it waits only when a
+global `jest` with `advanceTimersByTime` exists; that test stubs it.
+
 ## Font
 
 Lato 2.0 is self-hosted in weights 300, 400, 500, 600, 700, 800 and 900. The
