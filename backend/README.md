@@ -84,10 +84,10 @@ when a reason is missing here.
 
 | `reason` | Status | Where | Meaning |
 | --- | --- | --- | --- |
-| `invalid` | 400 | sign-up, availability | A field or parameter is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| `invalid` | 400 | sign-up, availability, bookings, addresses | A field or parameter is not valid. `errors` lists `{field, message}`; the value is never repeated |
 | `invalid-phone` | 400 | every address that reads a phone | Not a 10-digit Indian mobile number |
 | `identifier-invalid` | 400 | forgot password: request, verify | Neither a mobile number nor an email address |
-| `too-many-attempts` | 429 | sign-up, login, account, availability | A limit (or, in sign-up, the resend cooldown). Wait `retryAfter` seconds |
+| `too-many-attempts` | 429 | sign-up, login, account, availability, payments, bookings, addresses | A limit (or, in sign-up, the resend cooldown). Wait `retryAfter` seconds |
 | `resend-cooldown` | 429 | login: code request | A code was sent a moment ago. Wait `retryAfter` seconds |
 | `code-not-accepted` | 400 (sign-up, forgot), 401 (login) | sign-up verify, login with a code, forgot verify | The code is wrong, badly formed, expired, used up, or none was sent (or, in login and forgot, the phone has no usable account). One answer for all |
 | `verification-expired` | 400 | sign-up complete, forgot reset | The ticket of a verified phone is missing, unknown, expired, used, or for another phone or purpose |
@@ -104,8 +104,24 @@ when a reason is missing here.
 | `payment-provider-unavailable` | 503 | payments: start | Razorpay did not answer in time or refused the order. Nothing was stored; try again |
 | `booking-not-payable` | 409 | payments: start | The booking does not wait for payment (a draft, confirmed, cancelled or expired), or has no total |
 | `quote-expired` | 409 | payments: start | The price of the booking has expired; price it again |
-| `payment-in-progress` | 409 | payments: start | A payment of the booking is authorised or captured already; wait for the webhook |
+| `payment-in-progress` | 409 | payments: start; bookings: change, quote, cancel | A payment of the booking is authorised or captured already; wait for the webhook |
 | `payment-not-verified` | 400 | payments: verify | The checkout's answer is for an order of another booking, or its signature is wrong. One answer for all |
+| `booking-changed` | 409 | bookings: change, quote, cancel | The `version` sent is not the booking's any more (another tab changed it). Load it again |
+| `booking-not-editable` | 409 | bookings: change, quote | The booking is confirmed, cancelled or expired |
+| `booking-not-cancellable` | 409 | bookings: cancel | The booking is paid (cancelling with a refund comes in Phase 4), cancelled or expired |
+| `plan-not-available` | 409 | bookings: create, quote | Group or Custom plan (Phase 3b) |
+| `location-not-available` | 409 | bookings, addresses | The location (or the location of the chosen address) is not live |
+| `too-many-drafts` | 409 | bookings: create | 3 bookings in DRAFT or AWAITING_PAYMENT already; finish, cancel or resume one |
+| `too-many-addresses` | 409 | addresses: save | 10 saved addresses already; remove one |
+| `address-not-found` | 404 | bookings: change | The `addressId` of a visit is not one of the caller's saved addresses, or was removed. The same for another student's address |
+| `add-on-not-available` | 400 | bookings: change | An add-on that is not in settings.json or cannot be added to the plan |
+| `packing-not-available` | 409 | bookings: change, quote | Packing chosen while `features.packing` is off |
+| `pickup-required` | 409 | bookings: change, quote | A return or a price needs the pick-up first |
+| `slot-full` | 409 | bookings: quote | The time slot is full; nothing was priced or reserved. `visit` is `PICKUP` or `RETURN` |
+| `slot-past` | 409 | bookings: change, quote | The date or slot has passed. `visit` says which |
+| `slot-outside-window` | 409 | bookings: change, quote | The date is beyond the 90 days of pick-ups, or the return is outside the storage window (also after the pick-up moved). `visit` says which |
+| `slot-closed` | 409 | bookings: change, quote | A closed date or weekday. `visit` says which |
+| `slot-too-soon` | 409 | bookings: change, quote | Too little notice for the date, or the slot starts within 2 hours. `visit` says which |
 | `password-rules` | 422 | change password, forgot reset | The new password breaks rules. `problems` lists `{reason, rule, message}`: `reason` is `too-short`, `too-long`, `no-number`, `no-symbol`, `same-as-old` or `same-as-phone`; `rule` is the line of the D17 checklist, `LENGTH`, `NUMBER_AND_SYMBOL`, `NOT_OLD`, or `NOT_PHONE` (which the checklist does not show) |
 
 Errors without a `reason` (401 without a valid access token, 403 from the `Origin` check, 404,
@@ -193,7 +209,7 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Errors with a text of their own** (a screen needs more than "The request is not valid."):
   start from `Problems.create(status, request)`, set a fixed detail written in the code, and set
   `reason` to an `ErrorReason` key, as `SignUpController`, `LoginController` and `AccountErrors`
-  do. A new refusal gets a new `ErrorReason` and a row in [Error reasons](#error-reasons). Never put
+  do; or throw an `ApiRefusal` (since part 3.3), which `ApiExceptionHandler` answers the same way. A new refusal gets a new `ErrorReason` and a row in [Error reasons](#error-reasons). Never put
   input or an exception message in the detail.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
