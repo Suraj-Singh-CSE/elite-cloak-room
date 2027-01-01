@@ -1,9 +1,11 @@
 package com.elitecloakroom.api.security;
 
 import com.elitecloakroom.api.account.ForgotPasswordController;
+import com.elitecloakroom.api.address.AddressController;
 import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.auth.RefreshCookie;
 import com.elitecloakroom.api.availability.AvailabilityController;
+import com.elitecloakroom.api.booking.BookingController;
 import com.elitecloakroom.api.health.HealthController;
 import com.elitecloakroom.api.login.LoginController;
 import com.elitecloakroom.api.payment.RazorpayWebhookController;
@@ -136,6 +138,14 @@ class SecurityConfiguration {
                                         // anonymous (it would show how busy the business is).
                                         .requestMatchers(
                                                 HttpMethod.GET, AvailabilityController.PATH)
+                                        .authenticated()
+                                        // Bookings and saved addresses (part 3.3): a logged-in
+                                        // user, and each service reads only the caller's own.
+                                        .requestMatchers(
+                                                BookingController.BOOKINGS,
+                                                BookingController.BOOKINGS + "/**",
+                                                AddressController.ADDRESSES,
+                                                AddressController.ADDRESSES + "/**")
                                         .authenticated()
                                         .anyRequest()
                                         .authenticated())
