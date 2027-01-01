@@ -20,5 +20,22 @@ public enum AuditEventType {
     ACCOUNT_UNLOCKED,
     ACCOUNT_DISABLED,
     PROFILE_UPDATED,
-    ROLE_CHANGED
+    ROLE_CHANGED,
+    // Bookings, payments and addresses, since part 3.0 (V3).
+    BOOKING_CREATED,
+    BOOKING_UPDATED,
+    BOOKING_QUOTED,
+    BOOKING_CONFIRMED,
+    BOOKING_STATUS_CHANGED,
+    BOOKING_CANCELLED,
+    BOOKING_EXPIRED,
+    PAYMENT_ORDER_CREATED,
+    PAYMENT_CAPTURED,
+    PAYMENT_FAILED,
+    PAYMENT_REFUNDED,
+    /** A Razorpay webhook with a missing or wrong signature. */
+    WEBHOOK_REJECTED,
+    ADDRESS_CREATED,
+    ADDRESS_UPDATED,
+    ADDRESS_ARCHIVED
 }

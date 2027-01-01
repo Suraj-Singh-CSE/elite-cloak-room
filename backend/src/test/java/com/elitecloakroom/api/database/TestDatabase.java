@@ -44,7 +44,12 @@ public final class TestDatabase {
     public static void deleteAllRows(JdbcClient jdbc) {
         String name = jdbc.sql("select current_database()").query(String.class).single();
         assertThat(name).as("name of the test database").endsWith(NAME_SUFFIX);
-        jdbc.sql("truncate users, sessions, audit_events restart identity cascade").update();
+        // CASCADE also empties every table that refers to users: addresses, bookings and the rows
+        // that belong to bookings.
+        jdbc.sql(
+                        "truncate users, sessions, audit_events, payment_webhook_events,"
+                                + " visit_slot_counters restart identity cascade")
+                .update();
     }
 
     private static Map<String, Object> fromEnvironment(String url) {
