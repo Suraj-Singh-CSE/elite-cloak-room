@@ -33,6 +33,8 @@ final class Problems {
             case NOT_ACCEPTABLE -> "The answer is not available in the requested format.";
             case CONTENT_TOO_LARGE -> "The request is too large.";
             case UNSUPPORTED_MEDIA_TYPE -> "This content type is not supported.";
+            case TOO_MANY_REQUESTS -> "Too many attempts. Wait a little and try again.";
+            case SERVICE_UNAVAILABLE -> "This is not available right now. Try again in a minute.";
             default ->
                     status.is5xxServerError()
                             ? "Something went wrong. Contact support and give the request ID."

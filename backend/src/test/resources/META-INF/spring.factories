@@ -1,3 +1,4 @@
-# Gives every Spring test a PostgreSQL database: see TestDatabase.
+# Gives every Spring test a PostgreSQL database and a Redis: see TestDatabase and TestRedis.
 org.springframework.test.context.ContextCustomizerFactory=\
-com.elitecloakroom.api.database.TestDatabaseContextCustomizerFactory
+com.elitecloakroom.api.database.TestDatabaseContextCustomizerFactory,\
+com.elitecloakroom.api.redis.TestRedisContextCustomizerFactory
