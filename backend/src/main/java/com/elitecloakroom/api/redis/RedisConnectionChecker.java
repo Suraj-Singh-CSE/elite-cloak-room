@@ -2,9 +2,14 @@ package com.elitecloakroom.api.redis;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.RedisNode;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.stereotype.Component;
@@ -16,10 +21,17 @@ import org.springframework.stereotype.Component;
 @Component
 class RedisConnectionChecker implements BeanPostProcessor {
 
-    private final ObjectProvider<DataRedisProperties> properties;
+    private static final Logger log = LoggerFactory.getLogger(RedisConnectionChecker.class);
 
-    RedisConnectionChecker(ObjectProvider<DataRedisProperties> properties) {
+    static final String PLAINTEXT_HOSTS = "app.redis.plaintext-hosts";
+
+    private final ObjectProvider<DataRedisProperties> properties;
+    private final Environment environment;
+
+    RedisConnectionChecker(
+            ObjectProvider<DataRedisProperties> properties, Environment environment) {
         this.properties = properties;
+        this.environment = environment;
     }
 
     @Override
@@ -27,10 +39,25 @@ class RedisConnectionChecker implements BeanPostProcessor {
         if (bean instanceof LettuceConnectionFactory factory) {
             DataRedisProperties settings = properties.getIfAvailable();
             String url = settings == null ? null : settings.getUrl();
-            RedisConnectionCheck.check(
-                    url, hosts(factory), factory.isUseSsl(), hasPassword(factory));
+            List<String> hosts = hosts(factory);
+            boolean plaintext =
+                    RedisConnectionCheck.check(
+                            url, hosts, factory.isUseSsl(), hasPassword(factory), plaintextHosts());
+            if (plaintext) {
+                log.warn(
+                        "Redis at {} is reached without TLS, because {} names it. Only for a Redis"
+                                + " on a private Docker network of this server.",
+                        String.join(", ", hosts),
+                        PLAINTEXT_HOSTS);
+            }
         }
         return bean;
+    }
+
+    private List<String> plaintextHosts() {
+        return Binder.get(environment)
+                .bind(PLAINTEXT_HOSTS, Bindable.listOf(String.class))
+                .orElse(List.of());
     }
 
     private static List<String> hosts(LettuceConnectionFactory factory) {

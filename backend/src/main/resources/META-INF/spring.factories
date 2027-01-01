@@ -4,4 +4,5 @@ com.elitecloakroom.api.database.InsecureDatabaseUrlFailureAnalyzer,\
 com.elitecloakroom.api.security.InvalidJwtSecretFailureAnalyzer,\
 com.elitecloakroom.api.redis.InsecureRedisFailureAnalyzer,\
 com.elitecloakroom.api.secret.MissingPepperFailureAnalyzer,\
-com.elitecloakroom.api.payment.PaymentConfigurationFailureAnalyzer
+com.elitecloakroom.api.payment.PaymentConfigurationFailureAnalyzer,\
+com.elitecloakroom.api.environment.DeploymentEnvironmentFailureAnalyzer

@@ -1,0 +1,262 @@
+# Deploys a commit of develop or main to the staging server. Started by hand only: Actions -> Deploy
+# staging -> Run workflow. How to set it up: docs/deploy-staging.md.
+#
+# 1. Resolve: the commit to deploy, which must already be on develop or main (reviewed code).
+# 2. Build: the images of the API and the website for linux/arm64, on GitHub's arm64 runners, pushed
+#    to GHCR with the commit SHA as the tag.
+# 3. Deploy: over SSH with a pinned host key, copy the compose file and the Caddyfile, write the
+#    settings from the secrets of the Environment "staging", pull, start, and wait until
+#    https://<STAGING_HOST>/api/v1/health answers through Caddy.
+#
+# It never runs for pull requests, so no secret of the Environment reaches code that was not merged.
+
+name: Deploy staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy. It must be on develop or main.
+        required: true
+        default: develop
+        type: string
+
+permissions: {}
+
+# One deployment at a time; a second one waits instead of stopping the first halfway.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve the commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Check out the history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find the commit and check that it is on develop or main
+        id: commit
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [[ ! $REF =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]]; then
+            echo "::error::The ref may have only letters, digits, '.', '_', '/' and '-'."
+            exit 1
+          fi
+          sha="$(git rev-parse --verify --quiet "refs/remotes/origin/$REF^{commit}" \
+            || git rev-parse --verify --quiet "refs/tags/$REF^{commit}" \
+            || git rev-parse --verify --quiet "$REF^{commit}" || true)"
+          if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::$REF is not a branch, tag or commit of this repository."
+            exit 1
+          fi
+          reviewed=false
+          for branch in origin/develop origin/main; do
+            if git merge-base --is-ancestor "$sha" "$branch"; then
+              reviewed=true
+            fi
+          done
+          if [[ $reviewed != true ]]; then
+            echo "::error::$sha is not on develop or main. Merge it through a pull request first."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying $sha"
+
+  build:
+    name: Build the ${{ matrix.image }} image
+    needs: resolve
+    # Native arm64 for the Ampere VM: no emulation. Free for public repositories.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    # For the variable STAGING_HOST, which the website is built with.
+    environment: staging
+    permissions:
+      contents: read
+      packages: write # to push the images to GHCR
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: api
+            dockerfile: backend/Dockerfile
+          - image: web
+            dockerfile: web/Dockerfile
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Check STAGING_HOST
+        env:
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+        run: |
+          if [[ ! $STAGING_HOST =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+            echo "::error::Set the variable STAGING_HOST of the Environment staging to a host name such as 203-0-113-10.sslip.io (docs/deploy-staging.md)."
+            exit 1
+          fi
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push
+        env:
+          IMAGE: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          tag="ghcr.io/$owner/elite-cloak-room-$IMAGE:$SHA"
+          args=()
+          if [[ $IMAGE == web ]]; then
+            # One origin for the website and the API (deploy/staging/Caddyfile).
+            args+=(--build-arg "SITE_URL=https://$STAGING_HOST")
+            args+=(--build-arg "NEXT_PUBLIC_API_URL=https://$STAGING_HOST")
+            args+=(--build-arg "STAGING=true")
+          fi
+          docker buildx build \
+            --platform linux/arm64 \
+            --file "$DOCKERFILE" \
+            --tag "$tag" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$SHA" \
+            "${args[@]}" \
+            --push \
+            .
+          echo "Pushed $tag"
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  deploy:
+    name: Deploy to the staging server
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: https://${{ vars.STAGING_HOST }}/
+    permissions:
+      contents: read
+      packages: read # the server pulls the images with this job's token, which ends with the job
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Set up SSH with the pinned host key
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          if [[ ! $SSH_HOST =~ ^[A-Za-z0-9.:-]{1,253}$ || ! $SSH_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+            echo "::error::Set STAGING_SSH_HOST (the IP address of the VM) and STAGING_SSH_USER (deploy)."
+            exit 1
+          fi
+          if [[ -z $SSH_KEY || -z $KNOWN_HOSTS ]]; then
+            echo "::error::Set STAGING_SSH_KEY and STAGING_SSH_KNOWN_HOSTS (docs/deploy-staging.md)."
+            exit 1
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/staging_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/staging_known_hosts
+          {
+            echo "Host staging"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_USER"
+            echo "  IdentityFile ~/.ssh/staging_key"
+            echo "  IdentitiesOnly yes"
+            echo "  UserKnownHostsFile ~/.ssh/staging_known_hosts"
+            echo "  StrictHostKeyChecking yes"
+            echo "  BatchMode yes"
+            echo "  ConnectTimeout 20"
+            echo "  ServerAliveInterval 15"
+          } > ~/.ssh/config
+      - name: Write the settings of the server
+        env:
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+          IMAGE_TAG: ${{ needs.resolve.outputs.sha }}
+          APP_STAGING_FEATURE_OVERRIDES: ${{ vars.APP_STAGING_FEATURE_OVERRIDES }}
+          SPRING_DATASOURCE_URL: ${{ secrets.SPRING_DATASOURCE_URL }}
+          SPRING_DATASOURCE_USERNAME: ${{ secrets.SPRING_DATASOURCE_USERNAME }}
+          SPRING_DATASOURCE_PASSWORD: ${{ secrets.SPRING_DATASOURCE_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          APP_PEPPER: ${{ secrets.APP_PEPPER }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          STAGING_BASIC_AUTH_USER: ${{ vars.STAGING_BASIC_AUTH_USER }}
+          STAGING_BASIC_AUTH_HASH: ${{ secrets.STAGING_BASIC_AUTH_HASH }}
+        run: |
+          umask 077
+          IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/elite-cloak-room"
+          export IMAGE_PREFIX
+          bash deploy/staging/write-env.sh > "$RUNNER_TEMP/staging.env"
+          bash deploy/staging/write-auth.sh > "$RUNNER_TEMP/auth.caddy"
+      - name: Copy the files to the server
+        run: |
+          scp -q \
+            deploy/staging/compose.staging.yaml \
+            deploy/staging/Caddyfile \
+            deploy/staging/remote-deploy.sh \
+            "$RUNNER_TEMP/auth.caddy" \
+            staging:/srv/ecr/
+          scp -q "$RUNNER_TEMP/staging.env" staging:/srv/ecr/.env.new
+      - name: Pull and start the containers
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # A GitHub user name, so it is safe in the command that runs on the server.
+          if [[ ! $GITHUB_ACTOR =~ ^[A-Za-z0-9-]{1,39}(\[bot\])?$ ]]; then
+            echo "::error::Unexpected GITHUB_ACTOR."
+            exit 1
+          fi
+          # shellcheck disable=SC2029 # the user name is meant to be expanded here, on the runner
+          printf '%s\n' "$TOKEN" | ssh staging "bash /srv/ecr/remote-deploy.sh '$GITHUB_ACTOR'"
+      - name: Wait until the API answers through Caddy
+        env:
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+        run: |
+          url="https://$STAGING_HOST/api/v1/health"
+          for attempt in $(seq 1 36); do
+            body="$(curl --silent --show-error --fail --max-time 10 --proto '=https' "$url" 2> /dev/null || true)"
+            if [[ $body == *'"status":"UP"'* ]]; then
+              echo "The API answers at $url (attempt $attempt)."
+              break
+            fi
+            if [[ $attempt == 36 ]]; then
+              echo "::error::$url did not answer UP within 6 minutes. On the server: docker compose --file /srv/ecr/compose.staging.yaml ps"
+              exit 1
+            fi
+            sleep 10
+          done
+          # Only status codes and header names; nothing secret.
+          headers="$(curl --silent --max-time 10 --head "https://$STAGING_HOST/")"
+          echo "Website: $(head -n 1 <<< "$headers" | tr -d '\r')"
+          for name in strict-transport-security x-robots-tag content-security-policy; do
+            if grep -qi "^$name:" <<< "$headers"; then
+              echo "  $name: present"
+            else
+              echo "  $name: missing"
+            fi
+          done
+          echo "HTTP: $(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code} -> %{redirect_url}' "http://$STAGING_HOST/")"
+      - name: Remove the key and the settings from the runner
+        if: always()
+        run: rm -f ~/.ssh/staging_key "$RUNNER_TEMP/staging.env" "$RUNNER_TEMP/auth.caddy"

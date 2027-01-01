@@ -1,6 +1,9 @@
 # Added to application.yaml for every test (Spring Boot reads classpath:/config/ after the root).
-# The expiry job would change bookings while a test looks at them; the tests run it by hand.
 app:
+  # The tests run without the dev profile, like a server, but as development: staging and
+  # production have rules of their own (Deployment), tested in DeploymentTest.
+  environment: development
+  # The expiry job would change bookings while a test looks at them; the tests run it by hand.
   booking:
     expiry-job:
       enabled: false

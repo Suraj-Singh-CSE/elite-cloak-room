@@ -538,6 +538,13 @@ the pages in `sitemapRoutes` (`src/lib/routes.ts`), and `/robots.txt` keeps sear
 passes `noindex: true` to `pageMetadata` (a `noindex, follow` robots tag) and goes only in
 `builtRoutes`, not in `sitemapRoutes`.
 
+**The staging server** is built with `STAGING=true` (`src/lib/staging.ts`): every page gets
+`noindex, nofollow` (the root layout and `pageMetadata`), every answer the header
+`X-Robots-Tag: noindex, nofollow` (`next.config.ts`), `/robots.txt` disallows everything and the
+sitemap is empty. Any other value than `true`, `false` or empty stops the build. The image for a
+server is built by [`Dockerfile`](Dockerfile) (Next.js `standalone` output, the user `node`); see
+[deploying staging](../docs/deploy-staging.md).
+
 ## Content Security Policy
 
 `src/proxy.ts` sends a strict policy with a new nonce on every page, so only the scripts Next.js

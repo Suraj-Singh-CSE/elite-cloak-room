@@ -1,0 +1,171 @@
+# The staging server: Caddy, the website, the API and Redis on one VM (docs/deploy-staging.md).
+# PostgreSQL is Neon, reached over TLS. Never use this file on your own computer: that is compose.yaml.
+#
+# The deploy workflow (.github/workflows/deploy-staging.yml) copies this file and the Caddyfile to
+# /srv/ecr on the server and writes /srv/ecr/.env from the secrets of the GitHub Environment
+# "staging". Each container gets only the values it needs. A missing value stops the start.
+
+name: ecr-staging
+
+x-service: &service
+  # Starts again after a crash and after the VM restarts.
+  restart: unless-stopped
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  # Nothing in an image can be changed at run time; only /tmp and the volumes below can be written.
+  read_only: true
+  tmpfs:
+    - /tmp
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine
+    # The official image runs as root; with every capability dropped except binding ports 80 and 443
+    # it can do little else.
+    cap_add:
+      - NET_BIND_SERVICE
+    # The only ports of the server that the internet can reach (and SSH).
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STAGING_HOST: ${STAGING_HOST:?set STAGING_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./auth.caddy:/etc/caddy/auth.caddy:ro
+      # The certificates and the Let's Encrypt account. Keep them: Let's Encrypt limits how often the
+      # same address gets a new certificate.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      front: {}
+      # The published ports and the way out go through this network.
+      egress:
+        gw_priority: 1
+    mem_limit: 256m
+    cpus: 0.5
+
+  web:
+    <<: *service
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}-web:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+    tmpfs:
+      - /tmp
+      # The only folder Next.js writes to (optimised images).
+      - /app/web/.next/cache
+    # Reachable from Caddy only, and without any way out to the internet.
+    networks:
+      - front
+    mem_limit: 512m
+    cpus: 0.5
+
+  api:
+    <<: *service
+    image: ${IMAGE_PREFIX:?set IMAGE_PREFIX}-api:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      APP_ENVIRONMENT: staging
+      # onlinePayment, so that a real Razorpay test payment can be made; settings.json keeps it off.
+      APP_STAGING_FEATURE_OVERRIDES: ${APP_STAGING_FEATURE_OVERRIDES:-}
+      # All networks of the container; the port is not published, so only Caddy reaches it.
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: "8080"
+      # The one origin of the website and the API (see the Caddyfile).
+      WEB_ORIGIN: https://${STAGING_HOST:?set STAGING_HOST}
+      # Neon: jdbc:postgresql://<host>/<database>?sslmode=require (the API refuses it without TLS).
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?set SPRING_DATASOURCE_URL}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?set SPRING_DATASOURCE_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?set SPRING_DATASOURCE_PASSWORD}
+      # Redis below, on the private network "data" of this server, without TLS: allowed only because
+      # APP_REDIS_PLAINTEXT_HOSTS names it (RedisConnectionCheck). It still needs its password.
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      APP_REDIS_PLAINTEXT_HOSTS: redis
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      APP_PEPPER: ${APP_PEPPER:?set APP_PEPPER}
+      # Test keys only (rzp_test_...): the API refuses live keys outside production.
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      # No SMS provider yet: the codes go to the log of this container (docs/deploy-staging.md).
+      # Refused in production.
+      APP_OTP_SENDER: log
+      APP_OTP_ALLOW_LOG_SENDER: "true"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      front: {}
+      egress:
+        gw_priority: 1
+      data: {}
+    # The JVM takes 65 % of this for its heap (backend/Dockerfile).
+    mem_limit: 1536m
+    cpus: 1.0
+    pids_limit: 512
+    # The API finishes running requests for up to 20 seconds when it stops.
+    stop_grace_period: 30s
+
+  redis:
+    <<: *service
+    image: redis:8.12.2-trixie
+    user: redis
+    environment:
+      # redis-cli reads this name by itself.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    # The settings go through standard input, so the password is not in the process list. Nothing is
+    # written to disk (no appendonly, no save): Redis holds only OTP codes, rate limits and tickets
+    # that expire within minutes, so a restart costs a new code at most (docs/architecture.md), and
+    # no copy of them lies on the disk. When the memory is full, writes fail rather than forget.
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server - <<SETTINGS
+        requirepass "$$REDISCLI_AUTH"
+        dir /data
+        appendonly no
+        save ""
+        maxmemory 128mb
+        maxmemory-policy noeviction
+        SETTINGS
+    tmpfs:
+      - /tmp
+      - /data
+    # Only the API can reach it; no published port and no way out to the internet.
+    networks:
+      - data
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      # redis-cli can end with 0 after an error, so compare the answer.
+      test: ["CMD-SHELL", '[ "$$(redis-cli ping)" = PONG ]']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+networks:
+  # Caddy, the website and the API. No way out to the internet.
+  front:
+    internal: true
+  # Caddy (Let's Encrypt) and the API (Neon, Razorpay) reach the internet through this one.
+  egress: {}
+  # The API and Redis only.
+  data:
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:

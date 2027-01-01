@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { businessName, siteUrl } from "@/config/site";
 import { ogImage } from "./og-image";
+import { isStaging } from "./staging";
 
 export type PageMetadataOptions = {
   /** Shown as "Pricing | Elite Cloak Room". Leave it out on the home page to show only the name. */
@@ -12,7 +13,8 @@ export type PageMetadataOptions = {
   /**
    * Keeps the page out of search results (`<meta name="robots" content="noindex, follow">`), for
    * pages such as sign-up that exist but are not worth finding. Such pages are also left out of the
-   * sitemap: they are not in `sitemapRoutes`.
+   * sitemap: they are not in `sitemapRoutes`. On the staging server every page is kept out of
+   * search results, with `noindex, nofollow`.
    */
   noindex?: boolean;
 };
@@ -51,5 +53,6 @@ export function pageMetadata({
     },
     twitter: { card: "summary_large_image" },
     ...(noindex && { robots: { index: false, follow: true } }),
+    ...(isStaging && { robots: { index: false, follow: false } }),
   };
 }

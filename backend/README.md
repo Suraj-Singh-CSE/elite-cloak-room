@@ -43,6 +43,9 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | none | `dev` on your own computer, never on a server |
+| `APP_ENVIRONMENT` | none (`dev`: `development`) | Where the API runs: `development`, `staging` or `production`. Required outside `dev`; checked before anything else. See [Environments](#environments) |
+| `APP_STAGING_FEATURE_OVERRIDES` | none | Staging only: features of settings.json switched on for this server, separated by commas. Only `onlinePayment` so far |
+| `APP_OTP_SENDER` / `APP_OTP_ALLOW_LOG_SENDER` | `disabled` / `false` (`dev`: `log` / `true`) | `log` writes OTP codes to the log instead of an SMS; needs both. Refused in production |
 | `SERVER_ADDRESS` | `127.0.0.1` | Who can connect. A container needs `0.0.0.0` |
 | `SERVER_PORT` | `8080` | Port |
 | `WEB_ORIGIN` | none (`dev`: `http://localhost:3000`) | Exact addresses of websites that may call the API from a browser, separated by commas. The API does not start with `*` |
@@ -53,6 +56,7 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | `SPRING_DATA_REDIS_PORT` | `6379` (`dev`: `REDIS_PORT`) | Redis port |
 | `SPRING_DATA_REDIS_PASSWORD` | none (`dev`: `REDIS_PASSWORD`) | Redis password. Required |
 | `SPRING_DATA_REDIS_SSL_ENABLED` | `false` | TLS to Redis. Required when Redis is on another computer |
+| `APP_REDIS_PLAINTEXT_HOSTS` | none | Names of Redis services on a private Docker network of this server that may do without TLS, such as `redis` on the staging server. One word each, never a host of another computer |
 | `APP_PEPPER` | none (`dev`: a fixed value) | Server secret for the hashes of OTP codes and rate-limit subjects, at least 32 characters |
 | `JWT_SECRET` | none (`dev`: a random key at every start) | Key that signs access tokens: base64 of at least 32 random bytes, from `openssl rand -base64 32`. The API does not start without it outside `dev`. Different on every server, never in a file of the repository |
 | `JWT_SECRET_PREVIOUS` | none | The key before the last change, still accepted. See below |
@@ -65,7 +69,33 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 The backend reads real environment variables. It does not open the `.env` file.
 Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
 `SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS. Outside `dev`, it does
-not start without `JWT_SECRET` either.
+not start without `JWT_SECRET` and `APP_ENVIRONMENT` either.
+
+`Dockerfile` builds the image for a server (Temurin 21 JRE, its own user, a health check on
+`/api/v1/health`); see [deploying staging](../docs/deploy-staging.md).
+
+### Environments
+
+`app.environment` (`APP_ENVIRONMENT`) says where the API runs. `Deployment` checks its rules before
+any other bean is made, so a wrong setting stops the start with the reason
+(`DeploymentEnvironmentFailureAnalyzer`), before the API connects to anything:
+
+| | `development` | `staging` | `production` |
+| --- | --- | --- | --- |
+| Needed | set by the `dev` profile; the tests set it too | on the staging server | on the live server |
+| The `dev` profile | yes | refused | refused |
+| `APP_STAGING_FEATURE_OVERRIDES` | refused | allowed (`onlinePayment` only) | refused |
+| OTP codes in the log (`app.otp.sender=log`) | allowed | allowed: there is no SMS provider yet, and only test data | refused |
+| Live Razorpay keys (`app.payments.allow-live-keys=true`) | refused | refused | allowed |
+
+- **Staging feature overrides** switch a feature on for one staging server, on top of
+  settings.json, which stays as it is. `onlinePayment` is the only one allowed, so that a real
+  Razorpay test payment can be made while `npm run check:config` keeps the committed file at
+  `false` (cancellation and tax are not confirmed yet). Features that the website reads when it is
+  built (packing, same day, early bird, referral, the plans) are refused: the website and the API
+  would disagree. The API logs a warning at start that names them.
+- Tests: `DeploymentTest` (every rule), `StagingFeatureOverridesTest` (the settings that the API
+  uses) and `StagingStartTest` (the whole API starting as the staging server does).
 
 ### Change the signing key
 

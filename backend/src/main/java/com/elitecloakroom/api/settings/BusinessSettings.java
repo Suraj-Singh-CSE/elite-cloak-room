@@ -54,6 +54,27 @@ public record BusinessSettings(
         unconfirmed = immutable(unconfirmed);
     }
 
+    /** The same settings with other feature switches, for the staging overrides (Deployment). */
+    public BusinessSettings withFeatures(Features newFeatures) {
+        return new BusinessSettings(
+                business,
+                contact,
+                support,
+                locations,
+                itemPrices,
+                items,
+                plans,
+                packing,
+                storage,
+                visits,
+                discounts,
+                cancellation,
+                tax,
+                damageCover,
+                newFeatures,
+                unconfirmed);
+    }
+
     /** Unlike List.copyOf, lets null through, so that validation can say where it is. */
     private static <T> List<T> immutable(List<T> list) {
         return list == null ? null : Collections.unmodifiableList(new ArrayList<>(list));

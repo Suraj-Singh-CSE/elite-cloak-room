@@ -101,6 +101,68 @@ open it again.
 - Slow uploads must be limited at the proxy: the 10 seconds start again with
   every byte that arrives.
 
+## Staging today
+
+The staging server ([deploying staging](deploy-staging.md)): one Oracle Cloud VM with Caddy, the
+website, the API and Redis in Docker, and Neon for PostgreSQL. It is for test data only. Nothing
+below is tested on a real server by the pipeline; the pipeline checks the files (`Staging files`)
+and builds and starts both images (`Image (api)`, `Image (web)`).
+
+What it protects:
+
+- **HTTPS only.** Caddy gets the certificate from Let's Encrypt, redirects HTTP to HTTPS (308) and
+  sends HSTS for one day, without `includeSubDomains` or preload, because the address may change.
+  TLS 1.2 and newer, Caddy's defaults.
+- **One origin** (`https://<STAGING_HOST>/` and `/api/`): the refresh cookie stays `SameSite=Strict`
+  and the Origin check of the API (`WEB_ORIGIN`) gets exactly that origin.
+- **Only 22, 80 and 443 are open,** in Oracle's security list and in the VM's firewall. Only Caddy
+  publishes ports; the website, the API and Redis are reachable from Caddy or the API only, on
+  internal Docker networks. The website and Redis cannot reach the internet at all.
+- **Containers:** read-only file systems, no Linux capabilities (Caddy only the one to open 80 and
+  443), `no-new-privileges`, limits for memory, CPU and processes, their own users (the API `10001`,
+  the website `node`, Redis `redis`; the official Caddy image runs as root without capabilities),
+  images tagged by commit SHA.
+- **SSH:** keys only, no root login, only `ubuntu` and `deploy`, no forwarding, fail2ban. GitHub
+  connects with its own key (option `restrict`) and checks the VM's pinned host key
+  (`StrictHostKeyChecking yes`, never `no`).
+- **Secrets** live only in the GitHub Environment `staging` (used only by the workflow of `develop`
+  and `main`) and in `/srv/ecr/.env` on the VM (mode 600, owner `deploy`). They are not in the
+  images, the repository or the workflow's log; `write-env.sh` checks each value and refuses a line
+  break or a quote. The registry token is the workflow's own, valid for one run, and is deleted from
+  the VM after the pull.
+- **Only reviewed code:** the workflow runs by hand only, never for pull requests, and deploys only
+  a commit that is on `develop` or `main`.
+- **`app.environment=staging`** (`Deployment`, checked before anything else): the `dev` profile is
+  refused, live Razorpay keys are refused (also by `write-env.sh` and `RazorpayCredentials`), and
+  `APP_STAGING_FEATURE_OVERRIDES` may switch on `onlinePayment` only, on staging only. Production
+  refuses the overrides and the log OTP sender.
+- **Never indexed:** `X-Robots-Tag: noindex, nofollow` from Caddy and the website, `noindex,
+  nofollow` on every page, `robots.txt` disallows everything. An optional password for the whole
+  site (`STAGING_BASIC_AUTH_HASH`) leaves only the webhook, which has its signature, and the health
+  check open.
+- **The HTML is never cached:** Caddy caches nothing; every page has its own CSP nonce.
+
+What it does not protect, accepted for staging:
+
+- **The API sees every visitor with Caddy's address.** `ClientIp` still reads only the address of
+  the connection and `X-Forwarded-*` stays ignored, so the limits per address (OTP, sign-up, login,
+  webhook) count all visitors together, and the audit log has Caddy's address. Fine for a few
+  testers; trusting Caddy's `X-Forwarded-For` (Tomcat's `RemoteIpValve` with Caddy's exact address)
+  is Phase 6. The limits per phone and per user still work.
+- **OTP codes are in the API's log,** because there is no SMS provider. Whoever can read the log on
+  the VM can log in as anyone; the workflow never prints it. Production refuses this.
+- **`deploy` is as powerful as root** (group `docker`). Its key is only in GitHub.
+- **Redis without TLS** on the internal network `data`, by name (`APP_REDIS_PLAINTEXT_HOSTS=redis`);
+  the traffic never leaves the VM. It still needs its password.
+- **Neon with `sslmode=require`** encrypts, but does not check Neon's certificate. `verify-full` with
+  the certificate of Neon's authority is the next step, with the database user of fewer rights
+  (Phase 6). One database user runs the migrations and uses the tables.
+- **SSH is open to the whole internet,** because GitHub's runners have many addresses. Keys only
+  and fail2ban.
+- **No Cloudflare, no protection against floods,** and `sslip.io`, a service of others, resolves the
+  address. A domain of our own comes with production.
+- **No backups** beyond what Neon's free plan keeps. Test data only.
+
 ## The database today
 
 Built in part 2.0: the tables that login will use, but no login yet. Tests against a real
@@ -939,7 +1001,8 @@ Accepted for now:
   `https://lumberjack.razorpay.com`; check with a test key in a browser once deployed, and add only
   what is needed, with a test.
 - **A real test-mode payment** needs a deployed API with a public webhook address; every payment so
-  far used the fake Razorpay.
+  far used the fake Razorpay. The staging server ([deploying staging](deploy-staging.md)) is that
+  address; the payment itself is still to be made there.
 - **CAPTURED before the refund:** a payment that was captured and refunded (late, re-priced, wrong
   amount) stays CAPTURED until `refund.processed` arrives, and until then the booking cannot be
   changed, cancelled, paid again or expired.
@@ -956,7 +1019,8 @@ Accepted for now:
   notice, early bird and referral, cancellation fees and refund days, taxes and damage cover.
 - **One database user** runs the migrations and uses the tables (Phase 6).
 - **Rate limits per client address** still see the proxy's address once the API runs behind one
-  (`ClientIp`, Phase 6); the webhook's limit of 600 a minute assumes Razorpay's few addresses.
+  (`ClientIp`, Phase 6), as on the staging server behind Caddy ([Staging today](#staging-today)); the
+  webhook's limit of 600 a minute assumes Razorpay's few addresses.
 
 ## Man-in-the-middle
 
@@ -1060,7 +1124,9 @@ panel remains)
 - [x] Code, library and secret scans on every pull request
   (built in part 0.10, see [Pipeline](pipeline.md))
 - [ ] Secrets kept outside the code (the secret scan checks every commit, and
-  GitHub refuses a push with a key it recognises; the servers do not exist yet)
+  GitHub refuses a push with a key it recognises; the staging server gets its secrets from the
+  GitHub Environment `staging` only, see [Staging today](#staging-today); production does not exist
+  yet)
 - [ ] Only framework versions that still receive security patches (Dependabot
   proposes updates every week, but does not warn when support ends)
 

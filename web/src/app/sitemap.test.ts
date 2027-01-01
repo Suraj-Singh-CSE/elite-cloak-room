@@ -56,3 +56,18 @@ test("both use the address in SITE_URL", async () => {
     vi.resetModules();
   }
 });
+
+test("a staging build keeps every crawler out and lists no page", async () => {
+  vi.stubEnv("STAGING", "true");
+  vi.stubEnv("SITE_URL", "https://203-0-113-10.sslip.io");
+  vi.resetModules();
+  try {
+    const { default: stagingSitemap } = await import("./sitemap");
+    const { default: stagingRobots } = await import("./robots");
+    expect(stagingSitemap()).toEqual([]);
+    expect(stagingRobots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});

@@ -64,7 +64,8 @@ class OtpSenderConfigurationTest {
                                                 "app.otp.sender is log, but"
                                                         + " app.otp.allow-log-sender is not true."
                                                         + " The log sender writes codes to the"
-                                                        + " log and is for development only."));
+                                                        + " log and is for development and the"
+                                                        + " staging server only."));
     }
 
     @Test
@@ -74,7 +75,7 @@ class OtpSenderConfigurationTest {
                         context -> {
                             assertThat(output)
                                     .contains("OTP codes are written to the log")
-                                    .contains("never use this on a server");
+                                    .contains("never use this on a server with real users");
                             OtpSender sender = context.getBean(OtpSender.class);
                             assertThat(sender).isInstanceOf(LoggingOtpSender.class);
                             sender.send(PHONE, OtpPurpose.LOGIN, "042917", Duration.ofMinutes(5));
