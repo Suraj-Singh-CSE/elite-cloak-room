@@ -4,14 +4,13 @@ import com.elitecloakroom.api.web.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.io.IOException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,11 +32,9 @@ public class ForgotPasswordController {
     public static final String RESET = BASE + "/reset";
 
     private final ForgotPasswordService forgotPassword;
-    private final AccountErrors errors;
 
-    ForgotPasswordController(ForgotPasswordService forgotPassword, AccountErrors errors) {
+    ForgotPasswordController(ForgotPasswordService forgotPassword) {
         this.forgotPassword = forgotPassword;
-        this.errors = errors;
     }
 
     /**
@@ -150,8 +147,7 @@ public class ForgotPasswordController {
     }
 
     @ExceptionHandler
-    void refused(AccountException refused, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        errors.write(refused, request, response);
+    ResponseEntity<ProblemDetail> refused(AccountException refused, HttpServletRequest request) {
+        return AccountErrors.answer(refused, request);
     }
 }

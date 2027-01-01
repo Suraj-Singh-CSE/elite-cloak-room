@@ -1,48 +1,46 @@
 package com.elitecloakroom.api.account;
 
 import com.elitecloakroom.api.security.PasswordPolicy;
-import com.elitecloakroom.api.web.ProblemWriter;
+import com.elitecloakroom.api.web.Problems;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.springframework.http.HttpHeaders;
-import org.springframework.stereotype.Component;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 
 /**
- * Writes the answer of an {@link AccountException}: the usual problem JSON, with a {@code code} for
- * the website, {@code Retry-After} on 429, and the broken password rules on 422.
+ * The answer of an {@link AccountException}: the usual problem JSON of {@link Problems}, with a
+ * fixed detail, a {@code code} for the website, {@code Retry-After} on 429, and the broken password
+ * rules on 422.
  */
-@Component
-class AccountErrors {
+final class AccountErrors {
 
     /** One broken rule of a new password. */
     record RuleProblem(String code, String rule, String message) {}
 
-    private final ProblemWriter problemWriter;
+    private AccountErrors() {}
 
-    AccountErrors(ProblemWriter problemWriter) {
-        this.problemWriter = problemWriter;
-    }
-
-    void write(AccountException refused, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        if (refused.retryAfter() != null) {
-            response.setHeader(
-                    HttpHeaders.RETRY_AFTER, Long.toString(refused.retryAfter().toSeconds()));
+    static ResponseEntity<ProblemDetail> answer(
+            AccountException refused, HttpServletRequest request) {
+        ProblemDetail problem = Problems.create(refused.status(), request);
+        if (refused.detail() != null) {
+            problem.setDetail(refused.detail());
         }
-        Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("code", refused.code());
+        problem.setProperty("code", refused.code());
+        ResponseEntity.BodyBuilder answer =
+                ResponseEntity.status(refused.status())
+                        .contentType(MediaType.APPLICATION_PROBLEM_JSON);
         if (refused.retryAfter() != null) {
-            properties.put("retryAfter", refused.retryAfter().toSeconds());
+            long seconds = Math.max(1, refused.retryAfter().toSeconds());
+            problem.setProperty("retryAfter", seconds);
+            answer.header(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
         }
         if (!refused.problems().isEmpty()) {
-            properties.put("problems", ruleProblems(refused));
+            problem.setProperty("problems", ruleProblems(refused));
         }
-        problemWriter.write(request, response, refused.status(), refused.detail(), properties);
+        return answer.body(problem);
     }
 
     private static List<RuleProblem> ruleProblems(AccountException refused) {

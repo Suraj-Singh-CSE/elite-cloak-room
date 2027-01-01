@@ -5,12 +5,11 @@ import com.elitecloakroom.api.web.ClientIp;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import java.io.IOException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -26,11 +25,9 @@ public class AccountController {
     public static final String PASSWORD = "/api/v1/account/password";
 
     private final ChangePasswordService changePassword;
-    private final AccountErrors errors;
 
-    AccountController(ChangePasswordService changePassword, AccountErrors errors) {
+    AccountController(ChangePasswordService changePassword) {
         this.changePassword = changePassword;
-        this.errors = errors;
     }
 
     /** The body of a password change. Prints without the passwords. */
@@ -66,8 +63,7 @@ public class AccountController {
     }
 
     @ExceptionHandler
-    void refused(AccountException refused, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        errors.write(refused, request, response);
+    ResponseEntity<ProblemDetail> refused(AccountException refused, HttpServletRequest request) {
+        return AccountErrors.answer(refused, request);
     }
 }
