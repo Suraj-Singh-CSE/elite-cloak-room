@@ -313,8 +313,8 @@ HTTP, against a real PostgreSQL and Redis.
   is never a way to receive a code.
 - **Checking:** 30 per client address and 10 per identifier per hour, before anything else, plus
   the 30 checks per address of the OTP service. A wrong code, an expired code, no code and no
-  account get the same 400 (`CODE_INVALID`), without tries left. A number is always checked with
-  the OTP service, with or without an account, so its limit applies to both alike.
+  account get the same 400 (`code-not-accepted`), without tries left. A number is always checked
+  with the OTP service, with or without an account, so its limit applies to both alike.
 - **The ticket:** a right code gives a ticket of the shared `VerifiedPhoneTickets` (see
   [Sign-up today](#sign-up-today)), valid for 10 minutes, for one use and one purpose. The reset
   sends only the ticket, so the value in Redis also holds the phone, encrypted (AES-256-GCM) with a

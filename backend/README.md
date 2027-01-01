@@ -70,13 +70,42 @@ not start without `JWT_SECRET` either.
 If a key may have leaked, skip the waiting: set only the new key. Everyone then needs a new
 access token, which the website gets by itself with the refresh cookie.
 
+## Error reasons
+
+Every error is RFC 9457 JSON (`application/problem+json`) with `status`, `title`, a fixed `detail`
+and `requestId`. Errors that a screen must tell apart also have a `reason`, in kebab-case; the
+website chooses its message by `reason`, never by the text of `detail`. A 429 also has `retryAfter`
+(seconds) and the `Retry-After` header. The one list is `web/ErrorReason`; `ErrorReasonTest` fails
+when a reason is missing here.
+
+| `reason` | Status | Where | Meaning |
+| --- | --- | --- | --- |
+| `invalid` | 400 | sign-up | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| `invalid-phone` | 400 | every address that reads a phone | Not a 10-digit Indian mobile number |
+| `identifier-invalid` | 400 | forgot password: request, verify | Neither a mobile number nor an email address |
+| `too-many-attempts` | 429 | sign-up, login, account | A limit (or, in sign-up, the resend cooldown). Wait `retryAfter` seconds |
+| `resend-cooldown` | 429 | login: code request | A code was sent a moment ago. Wait `retryAfter` seconds |
+| `code-not-accepted` | 400 (sign-up, forgot), 401 (login) | sign-up verify, login with a code, forgot verify | The code is wrong, badly formed, expired, used up, or none was sent (or, in login and forgot, the phone has no usable account). One answer for all |
+| `verification-expired` | 400 | sign-up complete, forgot reset | The ticket of a verified phone is missing, unknown, expired, used, or for another phone or purpose |
+| `phone-not-available` | 409 | sign-up complete | The number has an account (only a verified owner gets this far) |
+| `email-not-available` | 409 | sign-up complete | The email address belongs to another account. The ticket still works |
+| `wrong-credentials` | 401 | login with a password | Unknown phone/email, no password, wrong password, or an account that cannot log in. One answer for all |
+| `password-login-paused` | 429 | login with a password | 5 wrong passwords: password login is paused for `retryAfter` seconds; a code still works |
+| `current-password-wrong` | 400 | change password | The current password is wrong |
+| `no-password` | 409 | change password | The account has no password yet (OTP only): use "Forgot password" to set one |
+| `password-changed-meanwhile` | 409 | change password | The password changed while this change was checked. Try again |
+| `account-not-active` | 403 | change password | The account is locked or disabled |
+| `login-ended` | 401 | change password | The login of the access token has ended. Log in again |
+| `password-rules` | 422 | change password, forgot reset | The new password breaks rules. `problems` lists `{reason, rule, message}`: `reason` is `too-short`, `too-long`, `no-number`, `no-symbol`, `same-as-old` or `same-as-phone`; `rule` is the line of the D17 checklist, `LENGTH`, `NUMBER_AND_SYMBOL`, `NOT_OLD`, or `NOT_PHONE` (which the checklist does not show) |
+
+Errors without a `reason` (401 without a valid access token, 403 from the `Origin` check, 404,
+415, 503 …) are told apart by their status.
+
 ## Login addresses
 
 Every address under `/api/v1/auth` needs the `Origin` header of the website (CSRF) and may set
 or read the refresh cookie. A login answers like a refresh: the cookie, and
-`{"accessToken": "…", "expiresIn": 900}`. Errors are RFC 9457 JSON with a `reason` key for the
-website (the same keys as sign-up where the meaning is the same), and `retryAfter` (seconds, also
-in `Retry-After`) on a 429. See
+`{"accessToken": "…", "expiresIn": 900}`. Errors: see [Error reasons](#error-reasons). See
 [The login addresses today](../docs/security.md#the-login-addresses-today).
 
 | Address | Body | Answers |
@@ -146,9 +175,10 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
   `reason: invalid-phone` in `ApiExceptionHandler`, wherever it is thrown; catch it yourself only
   to name the field.
 - **Errors with a text of their own** (a screen needs more than "The request is not valid."):
-  start from `Problems.create(status, request)` and set a fixed detail written in the code, and a
-  key for the screen, as `SignUpController`, `LoginController` and `AccountErrors` do. Never put
-  input or an exception message in it.
+  start from `Problems.create(status, request)`, set a fixed detail written in the code, and set
+  `reason` to an `ErrorReason` key, as `SignUpController`, `LoginController` and `AccountErrors`
+  do. A new refusal gets a new `ErrorReason` and a row in [Error reasons](#error-reasons). Never put
+  input or an exception message in the detail.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -226,16 +256,8 @@ the website (`Origin` must be one of `WEB_ORIGIN`, otherwise 403). What they gua
 | `/api/v1/auth/sign-up/verify` | `phone`, `code` | `200` `{"ticket": "…", "validFor": 900}` |
 | `/api/v1/auth/sign-up/complete` | `ticket`, `phone`, `fullName`, `email` (optional), `password`, `acceptedTerms` (must be `true`), `whatsappUpdates` (optional, default `false`) | `201` `{"accessToken": "…", "expiresIn": 900}` and the refresh cookie, like `/api/v1/auth/refresh` |
 
-Errors are RFC 9457 JSON with a fixed `detail`, a `reason` for the screen and the request ID:
-
-| Status | `reason` | When |
-| --- | --- | --- |
-| 400 | `invalid` | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
-| 400 | `code-not-accepted` | `verify`: the code is wrong, badly formed, expired, used up, or none was sent. One answer for all |
-| 400 | `verification-expired` | `complete`: the ticket is missing, unknown, expired, used, or for another phone |
-| 409 | `phone-not-available` | `complete`: the number has an account (only a verified owner gets this far) |
-| 409 | `email-not-available` | `complete`: the email address belongs to another account. The ticket still works |
-| 429 | `too-many-attempts` | A limit or the resend cooldown. `Retry-After` and `retryAfter` give the seconds |
+Errors: `invalid`, `code-not-accepted` (verify), `verification-expired`, `phone-not-available` and
+`email-not-available` (complete), `too-many-attempts`; see [Error reasons](#error-reasons).
 
 The limits are in `app.sign-up` in `application.yaml`: 10 code requests per client address and 5 per
 phone in any hour (start and resend together), and 20 attempts to finish per address in any hour.
@@ -258,13 +280,13 @@ those of `app.otp`. Why: [security](../docs/security.md#changing-and-resetting-a
 
 | Address | Body | Answers |
 | --- | --- | --- |
-| `POST /api/v1/account/password` (access token) | `{currentPassword, newPassword}` | 204: stored, every other login ended, this one stays. 400 `CURRENT_PASSWORD_WRONG`; 401 `LOGIN_ENDED` (the login of the token is over); 403 `ACCOUNT_NOT_ACTIVE`; 409 `NO_PASSWORD` ("This account has no password yet. Use Forgot password to set one.") or `PASSWORD_CHANGED_MEANWHILE`; 422 `PASSWORD_RULES`; 429 |
-| `POST /api/v1/auth/password/forgot/request` | `{identifier}`: mobile number or email | 202 `{codeSentTo, resendAfter, validFor}`, the same with or without an account: `codeSentTo` is the typed number masked, or `null` for an email address; `resendAfter` 30, `validFor` 300 (seconds). 400 `IDENTIFIER_INVALID`; 429 |
-| `POST /api/v1/auth/password/forgot/verify` | `{identifier, code}` | 200 `{ticket, validFor: 600}`. 400 `CODE_INVALID` for a wrong or expired code, no code and no account alike; 429 |
-| `POST /api/v1/auth/password/forgot/reset` | `{ticket, newPassword}` | 204: stored, every login ended, the cool-down ended, nobody logged in. 400 `TICKET_INVALID`; 422 `PASSWORD_RULES` (the ticket still works); 429 |
+| `POST /api/v1/account/password` (access token) | `{currentPassword, newPassword}` | 204: stored, every other login ended, this one stays. 400 `current-password-wrong`; 401 `login-ended` (the login of the token is over); 403 `account-not-active`; 409 `no-password` ("This account has no password yet. Use Forgot password to set one.") or `password-changed-meanwhile`; 422 `password-rules`; 429 `too-many-attempts` |
+| `POST /api/v1/auth/password/forgot/request` | `{identifier}`: mobile number or email | 202 `{codeSentTo, resendAfter, validFor}`, the same with or without an account: `codeSentTo` is the typed number masked, or `null` for an email address; `resendAfter` 30, `validFor` 300 (seconds). 400 `identifier-invalid`; 429 `too-many-attempts` |
+| `POST /api/v1/auth/password/forgot/verify` | `{identifier, code}` | 200 `{ticket, validFor: 600}`. 400 `code-not-accepted` for a wrong or expired code, no code and no account alike; 429 `too-many-attempts` |
+| `POST /api/v1/auth/password/forgot/reset` | `{ticket, newPassword}` | 204: stored, every login ended, the cool-down ended, nobody logged in. 400 `verification-expired`; 422 `password-rules` (the ticket still works); 429 `too-many-attempts` |
 
-- **Errors** have a `code` for the website. 429 has `Retry-After` and `retryAfter` (seconds).
-  422 has `problems`: `[{code, rule, message}]`, where `code` is a `PasswordPolicy.Problem` and
+- **Errors** have a `reason`, see [Error reasons](#error-reasons). 422 has `problems`:
+  `[{reason, rule, message}]`, where `reason` is a `PasswordPolicy.Problem` in kebab-case and
   `rule` is the line of the D17 checklist: `LENGTH`, `NUMBER_AND_SYMBOL`, `NOT_OLD`, or
   `NOT_PHONE`, which the checklist does not show.
 - **Limits:** change 5 per user per 15 minutes. Request: 1 per number or email per 30 seconds,

@@ -51,6 +51,7 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Every failure of password login is one 401 with one text; OTP login never shows the tries left | The login page must not tell who has an account, or whether a code is waiting for a phone the person may not own |
 | 2027-01-01 | The login code request answers the same for every phone: the same limits and cooldown without sending (`OtpService.requestWithoutSending`, shared with sign-up) and at least 400 ms for every answer (`MinimumAnswerTime`) | A different answer, cooldown, limit or time for unknown phones would reveal accounts. Without an SMS provider both answer 503, so even that does not differ |
 | 2027-01-01 | The CSRF check and the CORS rule with credentials cover every address under `/api/v1/auth`, whatever the method, instead of a list of addresses | Every address there gets the cookie or sets it. A login from another website could otherwise log the visitor into the attacker's account. Sign-up and "Forgot password" are covered without a rule of their own |
+| 2027-01-01 | Every error that a screen must tell apart has one field, `reason`, in kebab-case, from one list (`ErrorReason`); the same key where the meaning is the same | Sign-up, login and account had grown `reason` and `code` with two styles. The website maps one field, and a new refusal cannot appear without a row in the table of backend/README.md (a test checks it) |
 
 ## Open
 
