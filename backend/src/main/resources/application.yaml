@@ -165,6 +165,25 @@ app:
     # number does not show in the time of the answer.
     minimum-answer-time: 400ms
 
+  # Razorpay, in test mode only in Phase 3. See docs/payments.md. The keys come only from the
+  # environment, never from a file. With features.onlinePayment on, the API does not start without
+  # all three; a live key (rzp_live_...) is refused unless allow-live-keys is true.
+  payments:
+    allow-live-keys: false
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+      base-url: https://api.razorpay.com
+      connect-timeout: 5s
+      read-timeout: 10s
+    # Payments started and checkout answers checked, per user in user-window.
+    start-per-user: 20
+    verify-per-user: 30
+    user-window: 15m
+    # Webhooks per client address in any minute: loose, Razorpay sends from few addresses.
+    webhook-per-ip-per-minute: 600
+
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:
   api-docs:
