@@ -171,15 +171,19 @@ The three scans also run every Monday. What to do when a check fails is in
 ## Phase 2 roadmap
 
 - [x] 2.0 Database base: tables for accounts, sessions and the audit log
-- [ ] 2.1 Security core
-- [ ] 2.2 OTP
-- [ ] 2.3 Sign-up
-- [ ] 2.4 Login
-- [ ] 2.5 Account
-- [ ] 2.6 To be planned
-- [ ] 2.7 To be planned
-- [ ] 2.8 To be planned
-- [ ] 2.9 Security check
+- [ ] 2.1 Security core: Argon2id password hashing, 15-minute access tokens, rotating refresh
+  tokens with reuse detection, secure cookie, CSRF protection (issue #3), rate limits per IP and
+  per phone (Redis)
+- [ ] 2.2 OTP service: 6-digit codes stored hashed in Redis, 5-minute expiry, 5 tries, resend
+  cooldown, SMS provider slot
+- [ ] 2.3 Sign-up API (3 steps: details → verify phone → finish)
+- [ ] 2.4 Login API (password, OTP, refresh, log out this device / all devices, who am I)
+- [ ] 2.5 Account API (forgot password, change password, account lock)
+- [ ] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
+  continue booking after login)
+- [ ] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states)
+- [ ] 2.8 Login and forgot-password screens (B2, B4, D17 change password, D18 log out)
+- [ ] 2.9 Security check and finish
 
 ## Working rules
 
