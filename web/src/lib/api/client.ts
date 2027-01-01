@@ -96,7 +96,7 @@ export function accessTokenExpiresAt(): number | undefined {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   /** Sent as JSON. */
   body?: unknown;
   /** Send and accept cookies: only for the /api/v1/auth addresses that use the refresh cookie. */
@@ -254,6 +254,17 @@ export async function publicRequest<T>(path: string, options: RequestOptions = {
  * is over.
  */
 export async function authorizedRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await authorizedRequestWithStatus<T>(path, options)).body;
+}
+
+/**
+ * `authorizedRequest` that also gives the status of the answer, for the few addresses whose status
+ * means something, such as 200 (a draft resumed) or 201 (a new one) of `POST /api/v1/bookings`.
+ */
+export async function authorizedRequestWithStatus<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ status: number; body: T }> {
   if (path.startsWith("/api/v1/auth/") && path !== authPaths.logoutAll) {
     throw new TypeError(`${path} is a public address: use publicRequest`);
   }
@@ -282,7 +293,7 @@ export async function authorizedRequest<T>(path: string, options: RequestOptions
   }
 
   if (!response.ok) throw await apiErrorFromResponse(response);
-  return readBody<T>(response);
+  return { status: response.status, body: await readBody<T>(response) };
 }
 
 /**

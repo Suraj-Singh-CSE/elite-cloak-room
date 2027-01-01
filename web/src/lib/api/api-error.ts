@@ -22,8 +22,12 @@ export type ApiErrorInit = {
   retryAfter?: number;
   fieldErrors?: FieldError[];
   passwordProblems?: PasswordProblem[];
+  visit?: VisitKind;
   requestId?: string;
 };
+
+/** Which visit a `slot-*` error of the booking API is about. */
+export type VisitKind = "PICKUP" | "RETURN";
 
 /**
  * A failed API call. `status` is 0 when the API could not be reached at all (offline, blocked, or
@@ -39,6 +43,8 @@ export class ApiError extends Error {
   readonly retryAfter?: number;
   readonly fieldErrors?: FieldError[];
   readonly passwordProblems?: PasswordProblem[];
+  /** The visit that a `slot-*` error of the booking API is about. */
+  readonly visit?: VisitKind;
   /** Quote it to support; it is also in the API's log. */
   readonly requestId?: string;
 
@@ -51,6 +57,7 @@ export class ApiError extends Error {
     this.retryAfter = init.retryAfter;
     this.fieldErrors = init.fieldErrors;
     this.passwordProblems = init.passwordProblems;
+    this.visit = init.visit;
     this.requestId = init.requestId;
   }
 
@@ -153,6 +160,7 @@ export async function apiErrorFromResponse(response: Response): Promise<ApiError
       retryAfterFromBody(problem.retryAfter),
     fieldErrors: fieldErrorsFrom(problem.errors),
     passwordProblems: passwordProblemsFrom(problem.problems),
+    visit: problem.visit === "PICKUP" || problem.visit === "RETURN" ? problem.visit : undefined,
     requestId: typeof problem.requestId === "string" ? problem.requestId : undefined,
   });
 }
