@@ -13,6 +13,8 @@ export const routes = {
   signUp: "/sign-up",
   welcome: "/welcome",
   forgotPassword: "/forgot-password",
+  /** TEMPORARY: the change-password pop-up (D17) until the profile page exists (Phase 4). */
+  accountPassword: "/account/password",
   book: "/book",
   dashboard: "/dashboard",
   bookings: "/dashboard/bookings",

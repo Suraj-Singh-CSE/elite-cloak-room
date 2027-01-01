@@ -82,6 +82,11 @@ test("a logged-in student sees the account chip and menu (D-B6), and Book Now go
   for (const name of ["My Bookings", "Profile", "Help & Support"]) {
     expect(screen.getAllByRole("link", { name })[0]).toBeInTheDocument();
   }
+  // Until the profile page exists (Phase 4), D17 is opened from its own page.
+  expect(screen.getAllByRole("link", { name: "Change password" })[0]).toHaveAttribute(
+    "href",
+    "/account/password",
+  );
 });
 
 test("Logout logs out and brings back Login / Sign up", async () => {

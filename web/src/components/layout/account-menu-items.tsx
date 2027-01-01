@@ -14,6 +14,8 @@ export type AccountProps = {
 const links: { label: string; href: string; icon: IconName }[] = [
   { label: "My Bookings", href: routes.bookings, icon: "package" },
   { label: "Profile", href: routes.profile, icon: "user" },
+  // TODO(Phase 4): move to "Change" on the profile page, with the pop-up.
+  { label: "Change password", href: routes.accountPassword, icon: "lock" },
   { label: "Help & Support", href: routes.dashboardSupport, icon: "help" },
 ];
 
