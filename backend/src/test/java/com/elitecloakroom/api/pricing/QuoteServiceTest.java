@@ -25,6 +25,7 @@ import com.elitecloakroom.api.booking.BookingRows;
 import com.elitecloakroom.api.booking.BookingStatus;
 import com.elitecloakroom.api.booking.BookingTransitionException;
 import com.elitecloakroom.api.booking.PriceLineKind;
+import com.elitecloakroom.api.booking.StatusActor;
 import com.elitecloakroom.api.database.TestDatabase;
 import com.elitecloakroom.api.settings.TestSettings;
 import com.elitecloakroom.api.user.UserAccount;
@@ -185,7 +186,7 @@ class QuoteServiceTest {
     @Test
     void refusesAConfirmedBookingAndChangesNothing() {
         Booking paid = BookingRows.awaitingPayment(asha, clock.instant());
-        paid.moveTo(BookingStatus.CONFIRMED, clock.instant());
+        paid.moveTo(BookingStatus.CONFIRMED, StatusActor.SYSTEM, clock.instant());
         Booking saved = bookings.save(paid);
 
         assertThatExceptionOfType(BookingTransitionException.class)

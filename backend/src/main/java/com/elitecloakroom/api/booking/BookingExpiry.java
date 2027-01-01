@@ -129,7 +129,7 @@ public class BookingExpiry {
                         .map(visit -> SlotReservations.heldBy(booking.getStatus(), visit))
                         .flatMap(Optional::stream)
                         .toList();
-        booking.moveTo(BookingStatus.DRAFT, now);
+        booking.moveTo(BookingStatus.DRAFT, StatusActor.SYSTEM, "Price expired", now);
         bookings.save(booking);
         for (SlotRef place : held) {
             slots.sync(place, null, null);
@@ -167,7 +167,7 @@ public class BookingExpiry {
                 || !booking.getUpdatedAt().isBefore(cutoff)) {
             return false;
         }
-        booking.moveTo(BookingStatus.EXPIRED, now);
+        booking.moveTo(BookingStatus.EXPIRED, StatusActor.SYSTEM, "Draft left unused", now);
         bookings.save(booking);
         audit.record(
                 AuditEventType.BOOKING_EXPIRED,

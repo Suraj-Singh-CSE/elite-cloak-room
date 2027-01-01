@@ -232,12 +232,33 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   kept as tests, a full pass in Chrome; see
   [Booking and payment attack scenarios](docs/security.md#booking-and-payment-attack-scenarios)
 
+## Phase 4 roadmap
+
+The student dashboard (D1–D10, D13–D18).
+
+- [x] 4.0 Dashboard database: the booking timeline (every status change with its actor, enforced by
+  the database), handover codes for pick-up and drop-off (hashed and encrypted, never in plain
+  text, 5 tries then a lock), extra charges with their payments, notification preferences, support
+  issues and payment receipts numbered without gaps per financial year; see
+  [the dashboard tables](docs/architecture.md#the-dashboard-tables-part-40)
+- [ ] 4.1 Dashboard API
+- [ ] 4.2 Return + extend storage (with their extra payments)
+- [ ] 4.3 Profile API
+- [ ] 4.4 Support + receipts API
+- [ ] 4.5 Dashboard shell + home
+- [ ] 4.6 Booking screens
+- [ ] 4.7 Account screens
+- [ ] 4.8 Security check and finish
+
+Later: D12 cancel after payment (client rules), D6 refer & earn, D11 notifications (Phase 5), real
+item photos (Staff app).
+
 ## What's next
 
 - **Phase 3b: Group and Custom plans,** once the client confirms their rules (what happens when a
   roommate has not joined when the hold ends; whether an extra item costs the same as in the Custom
   plan; see `unconfirmed` in `packages/config/settings.json`).
-- **Phase 4: the student dashboard** (D1–D16), with cancelling a paid booking and its refund rules.
+- **Phase 4: the student dashboard,** see the [Phase 4 roadmap](#phase-4-roadmap).
 
 The open items of the [security checklist](docs/security.md) that wait for them are noted there.
 

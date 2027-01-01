@@ -13,7 +13,10 @@ import java.util.UUID;
 
 /**
  * A Razorpay order made for a booking, and what became of it: a row of {@code payments}. A booking
- * may have several, one per try. Holds ids, amounts and the kind of method only: never a card
+ * may have several, one per try. A payment is either for the booking itself ({@link #getChargeId()}
+ * is {@code null}, the amount is the booking's total) or for one {@link
+ * com.elitecloakroom.api.booking.BookingCharge} of the same booking (the database checks that the
+ * charge belongs to that booking). Holds ids, amounts and the kind of method only: never a card
  * number, a UPI id, a name, a phone number or a raw answer of Razorpay.
  *
  * <p>Nothing here calls Razorpay or checks a signature: {@link PaymentService} and {@link
@@ -32,6 +35,10 @@ public class Payment {
 
     @Column(nullable = false, updatable = false)
     private UUID bookingId;
+
+    /** The charge this pays, or {@code null} for the booking itself. */
+    @Column(updatable = false)
+    private UUID chargeId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false)
@@ -78,11 +85,35 @@ public class Payment {
      * @param amountPaise the total of the booking, more than 0
      */
     public Payment(UUID bookingId, String providerOrderId, long amountPaise, Instant now) {
+        this(bookingId, null, providerOrderId, amountPaise, now);
+    }
+
+    /**
+     * A Razorpay order that was just made for a charge of a booking (extend storage, a later
+     * return).
+     *
+     * @param bookingId the booking of the charge
+     * @param chargeId the charge, which must belong to that booking
+     * @param amountPaise the amount of the charge, more than 0
+     */
+    public static Payment forCharge(
+            UUID bookingId, UUID chargeId, String providerOrderId, long amountPaise, Instant now) {
+        return new Payment(
+                bookingId,
+                Objects.requireNonNull(chargeId, "chargeId"),
+                providerOrderId,
+                amountPaise,
+                now);
+    }
+
+    private Payment(
+            UUID bookingId, UUID chargeId, String providerOrderId, long amountPaise, Instant now) {
         if (amountPaise <= 0) {
             throw new IllegalArgumentException("A payment must be more than 0");
         }
         this.id = UUID.randomUUID();
         this.bookingId = Objects.requireNonNull(bookingId, "bookingId");
+        this.chargeId = chargeId;
         this.provider = PaymentProvider.RAZORPAY;
         this.providerOrderId = Objects.requireNonNull(providerOrderId, "providerOrderId");
         this.amountPaise = amountPaise;
@@ -184,6 +215,16 @@ public class Payment {
 
     public UUID getBookingId() {
         return bookingId;
+    }
+
+    /** The charge this payment is for, or {@code null} if it pays the booking itself. */
+    public UUID getChargeId() {
+        return chargeId;
+    }
+
+    /** Whether this pays a charge rather than the booking itself. */
+    public boolean isForCharge() {
+        return chargeId != null;
     }
 
     public PaymentProvider getProvider() {

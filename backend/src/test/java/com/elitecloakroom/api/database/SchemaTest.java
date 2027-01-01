@@ -9,13 +9,19 @@ import com.elitecloakroom.api.auth.RevokeReason;
 import com.elitecloakroom.api.booking.BookingItemSource;
 import com.elitecloakroom.api.booking.BookingPlan;
 import com.elitecloakroom.api.booking.BookingStatus;
+import com.elitecloakroom.api.booking.ChargeKind;
+import com.elitecloakroom.api.booking.ChargeLineKind;
+import com.elitecloakroom.api.booking.ChargeStatus;
 import com.elitecloakroom.api.booking.PriceLineKind;
+import com.elitecloakroom.api.booking.StatusActor;
 import com.elitecloakroom.api.booking.VisitKind;
 import com.elitecloakroom.api.booking.VisitStatus;
 import com.elitecloakroom.api.payment.PaymentMethod;
 import com.elitecloakroom.api.payment.PaymentProvider;
 import com.elitecloakroom.api.payment.PaymentStatus;
 import com.elitecloakroom.api.payment.WebhookOutcome;
+import com.elitecloakroom.api.support.IssueCategory;
+import com.elitecloakroom.api.support.IssueStatus;
 import com.elitecloakroom.api.user.UserRole;
 import com.elitecloakroom.api.user.UserStatus;
 import java.util.Arrays;
@@ -49,7 +55,15 @@ class SchemaTest {
                     "visits",
                     "visit_slot_counters",
                     "payments",
-                    "payment_webhook_events");
+                    "payment_webhook_events",
+                    "booking_status_events",
+                    "visit_handover_codes",
+                    "booking_charges",
+                    "booking_charge_lines",
+                    "support_issues",
+                    "receipt_counters",
+                    "receipts",
+                    "receipt_lines");
 
     @Autowired private JdbcClient jdbc;
 
@@ -71,7 +85,7 @@ class SchemaTest {
                                                 + " and version is not null order by installed_rank")
                                 .query(String.class)
                                 .list())
-                .containsExactly("1", "2", "3");
+                .containsExactly("1", "2", "3", "4");
     }
 
     @Test
@@ -121,7 +135,28 @@ class SchemaTest {
                         "payments.provider_order_id",
                         "payments.status",
                         "payment_webhook_events.provider_event_id",
-                        "payment_webhook_events.payload_sha256");
+                        "payment_webhook_events.payload_sha256",
+                        "payments.charge_id",
+                        "booking_status_events.from_status",
+                        "booking_status_events.actor",
+                        "booking_status_events.note",
+                        "visit_handover_codes.code_hash",
+                        "visit_handover_codes.code_ciphertext",
+                        "visit_handover_codes.failed_attempts",
+                        "booking_charges.status",
+                        "booking_charges.amount_paise",
+                        "booking_charges.return_date",
+                        "users.email_receipts",
+                        "users.sms_reminders",
+                        "users.offers_and_referrals",
+                        "users.preferences_updated_at",
+                        "support_issues.reference",
+                        "support_issues.user_id",
+                        "support_issues.booking_id",
+                        "receipt_counters.last_number",
+                        "receipts.number",
+                        "receipts.payer_name",
+                        "receipts.financial_year");
         for (String column : columns) {
             String[] parts = column.split("\\.");
             String comment =
@@ -170,7 +205,16 @@ class SchemaTest {
                 Arguments.of("payments_status_check", PaymentStatus.values()),
                 Arguments.of("payments_method_check", PaymentMethod.values()),
                 Arguments.of("payment_webhook_events_provider_check", PaymentProvider.values()),
-                Arguments.of("payment_webhook_events_outcome_check", WebhookOutcome.values()));
+                Arguments.of("payment_webhook_events_outcome_check", WebhookOutcome.values()),
+                Arguments.of("booking_status_events_from_status_check", BookingStatus.values()),
+                Arguments.of("booking_status_events_to_status_check", BookingStatus.values()),
+                Arguments.of("booking_status_events_actor_check", StatusActor.values()),
+                Arguments.of("booking_charges_kind_check", ChargeKind.values()),
+                Arguments.of("booking_charges_status_check", ChargeStatus.values()),
+                Arguments.of("booking_charge_lines_kind_check", ChargeLineKind.values()),
+                Arguments.of("support_issues_category_check", IssueCategory.values()),
+                Arguments.of("support_issues_status_check", IssueStatus.values()),
+                Arguments.of("receipts_payment_method_check", PaymentMethod.values()));
     }
 
     /** A value in Java that the database refuses, or the other way round, is found here. */
@@ -187,6 +231,27 @@ class SchemaTest {
         assertThat(inDatabase)
                 .containsExactlyInAnyOrderElementsOf(
                         Arrays.stream(values).map(Enum::name).toList());
+    }
+
+    /** The database's table of status changes is the one of {@link BookingStatus}. */
+    @Test
+    void hasTheSameStatusChangesAsTheCode() {
+        String definition =
+                jdbc.sql("select pg_get_constraintdef(oid) from pg_constraint where conname = ?")
+                        .param("booking_status_events_transition_check")
+                        .query(String.class)
+                        .single();
+        List<String> inDatabase =
+                Pattern.compile("'([A-Z_]+>[A-Z_]+)'")
+                        .matcher(definition)
+                        .results()
+                        .map(result -> result.group(1))
+                        .toList();
+        List<String> inCode =
+                Arrays.stream(BookingStatus.values())
+                        .flatMap(from -> from.next().stream().map(to -> from + ">" + to))
+                        .toList();
+        assertThat(inDatabase).containsExactlyInAnyOrderElementsOf(inCode);
     }
 
     /**
