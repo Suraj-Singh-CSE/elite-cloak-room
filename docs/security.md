@@ -110,6 +110,14 @@ account parts (2.3 to 2.5) call them. Tests against a real Redis cover everythin
 - **Sending is limited:** one code per phone and purpose every 30 seconds, 5 per phone per hour and
   10 per day (all purposes together), 20 requests per client address per hour. The answer gives the
   seconds to wait, for a timer. The numbers are in `app.otp` in `application.yaml`.
+- **Checking is limited per address:** 30 checks per client address per hour, for all phones and
+  purposes together, so one address cannot guess the codes of many phones. The limit is checked
+  before anything about the code is read: a refused check (`LIMITED`, answer 429) counts no try and
+  says nothing about whether a code exists.
+- **The audit row comes first:** `OTP_SENT` is written before the code is stored and sent. If the
+  audit log fails, the request fails and no code exists or is sent, so a client that tries again
+  cannot cause messages the log does not show. If sending fails afterwards, the code is deleted and
+  the answer is 503; the row stays as a record of the attempt.
 - **No account is revealed:** the service does not know about accounts. The sign-up, login and
   password addresses must answer the same whether the phone has an account or not.
 - **Nothing secret in the log or the audit log:** `OTP_SENT` and `OTP_FAILED` have the purpose, the

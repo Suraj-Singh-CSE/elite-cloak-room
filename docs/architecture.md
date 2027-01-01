@@ -100,5 +100,5 @@ the codes that were sent and starts the limits again.
 
 `<slot>` is an HMAC of the purpose and the phone, and `<subject>` an HMAC of the phone or the
 address: no key holds a phone number or an IP address. The buckets so far are `otp-ip-hour`,
-`otp-phone-hour` and `otp-phone-day`.
+`otp-phone-hour`, `otp-phone-day` and `otp-verify-ip-hour`.
 

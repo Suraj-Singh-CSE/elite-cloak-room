@@ -52,10 +52,11 @@ The backend reads real environment variables. It does not open the `.env` file.
 Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
 `SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS.
 
-The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20 per
-address) are in `app.otp` in `application.yaml`. They belong to the security design, so they are
-not in `packages/config`. `app.otp.sender` is `disabled` (every code is refused with 503) until an
-SMS provider is added; the `dev` profile uses `log`, which needs `app.otp.allow-log-sender=true`.
+The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20
+requests and 30 checks per address) are in `app.otp` in `application.yaml`. They belong to the
+security design, so they are not in `packages/config`. `app.otp.sender` is `disabled` (every code is
+refused with 503) until an SMS provider is added; the `dev` profile uses `log`, which needs
+`app.otp.allow-log-sender=true`.
 
 ## Business settings
 
@@ -128,8 +129,12 @@ hold: [Data](../docs/architecture.md#data).
   E.164 (`+919876543210`). It throws `InvalidPhoneNumberException` (400) without repeating the
   text, and prints as `+91********10`.
 - **OTP codes:** `otpService.request(phone, purpose, ip)` and `otpService.verify(phone, purpose,
-  code, ip)`. Give the same answer whether or not the phone has an account, and limit the
-  addresses that call `verify` per IP as well.
+  code, ip)`. Give the same answer whether or not the phone has an account. `verify` already limits
+  checks per address (`app.otp.verify-per-ip-per-hour`, 30): answer `LIMITED` with 429 and
+  `Retry-After` set to `retryAfter()`. Do not show `WRONG_CODE` and `NEW_CODE_NEEDED` in a way that
+  tells someone who does not own the phone whether a code is waiting for it: either use one message
+  for both ("The code is wrong or has expired"), or show the tries left only in a flow where the
+  person has just requested the code in the same session.
 - **Redis down** throws `RedisUnavailableException`, which becomes 503. Do not catch it to let the
   request through.
 - **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
