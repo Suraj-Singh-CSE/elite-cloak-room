@@ -41,7 +41,8 @@ const paidStatuses: ReadonlySet<BookingView["status"]> = new Set([
 /**
  * What the address /book/<id>/<step> shows for this booking: a draft shows the step if it may be
  * opened (built, and every step before it can continue), otherwise it goes to the nearest one; a
- * booking that waits for payment goes to step 5 once it is built; a paid one shows the confirmation
+ * booking that waits for payment shows step 5, or an earlier step that may be opened (unless a
+ * payment is on its way); a paid one shows the confirmation
  * once it is built; a cancelled or expired one says so. Until 3.6 and 3.7, the others show a
  * read-only summary.
  */
@@ -58,6 +59,12 @@ export function screenFor(
   if (booking.status === "AWAITING_PAYMENT") {
     const pay = definitionOf(registry, lastStep);
     if (!pay.built && !showUnbuilt) return { kind: "awaiting-payment" };
+    // Its earlier steps open by address too (C5's Edit): a change there moves the booking back to
+    // DRAFT on the server, which releases its price and places. Not while a payment is on its way.
+    const paying = booking.payment?.status === "AUTHORIZED" || booking.payment?.status === "CAPTURED";
+    if (step !== lastStep && !paying && canOpenStep(registry, booking, step, showUnbuilt)) {
+      return { kind: "step", step };
+    }
     return step === lastStep ? { kind: "step", step } : { kind: "redirect", step: lastStep };
   }
   if (paidStatuses.has(booking.status)) return { kind: "confirmed" };
@@ -196,8 +203,8 @@ export function StepScreen({ step }: { step: DraftStep }) {
     return <ReadOnlyView screen={screen} />;
   }
 
-  const { Component, Aside } = definitionOf(registry, screen.step);
-  return (
+  const { Component, Aside, Provider } = definitionOf(registry, screen.step);
+  const body = (
     <FlowBody
       aside={
         Aside ? (
@@ -211,4 +218,5 @@ export function StepScreen({ step }: { step: DraftStep }) {
       <Component step={screen.step} />
     </FlowBody>
   );
+  return Provider ? <Provider step={screen.step}>{body}</Provider> : body;
 }

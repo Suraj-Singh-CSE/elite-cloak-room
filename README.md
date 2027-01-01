@@ -219,7 +219,11 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   month calendars of the availability API with their day states and the time slots, the storage
   period, "Decide later" with extra weeks or a return date with its extra weeks, the drop-off
   address; see [steps 3 and 4](web/README.md#step-3-and-step-4)
-- [ ] 3.7 Step 5 + confirmation
+- [x] 3.7 Step 5 + confirmation: review with Edit, the server's price lines with a countdown, the
+  terms, Razorpay's checkout (loaded on step 5 only, allowed in the CSP), "Confirming your payment…"
+  until the API reads the booking as CONFIRMED (only the signed webhook confirms), the failed,
+  cancelled and unavailable states, and C6 at `/book/<id>/confirmed`; see
+  [step 5](web/README.md#step-5--review--pay)
 - [ ] 3.8 Security check and finish
 
 ## What's next

@@ -1,4 +1,5 @@
 import { formatRupees, settings } from "@elite-cloak-room/config";
+import { bookingPayText } from "./booking-pay";
 import { comingSoon } from "./pricing";
 
 /*
@@ -30,6 +31,8 @@ export const bookingText = {
   completed: "completed",
   current: "current step",
   comingSoon,
+  /** Step 5, the payment states and the confirmation (part 3.7): content/booking-pay.ts. */
+  pay: bookingPayText,
 
   // C1 · Step 1
   planTitle: "Choose your plan",

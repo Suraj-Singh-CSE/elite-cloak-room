@@ -398,9 +398,12 @@ test("step 2: a version conflict loads the booking again and says so", async () 
   expect(await screen.findByText(/changed in another tab/, {}, { timeout: 2000 })).toBeInTheDocument();
   expect(api.callsTo(GET).length).toBeGreaterThanOrEqual(2);
   // The latest version is shown, and the next change uses its version.
-  const cooler = screen.getByRole("group", { name: "Cooler" });
-  expect(within(cooler).getByRole("status")).toHaveTextContent("2");
-  expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
+  // The banner can come a moment before the step shows the reloaded choices.
+  await waitFor(() => {
+    const cooler = screen.getByRole("group", { name: "Cooler" });
+    expect(within(cooler).getByRole("status")).toHaveTextContent("2");
+    expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
+  });
   await user.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByText(/changed in another tab/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
@@ -444,31 +447,36 @@ test("step 2: an add-on the API refuses is undone and explained", async () => {
 
 // ---- Steps that are not built, and bookings past the draft ----
 
-test("a step that is not built leads back to the nearest built one", async () => {
-  bookingApi(draft({ draftStep: 5, pickup: priced().pickup }));
+test("a step whose earlier steps are not done leads back to the nearest one that can open", async () => {
+  bookingApi(draft({ draftStep: 5 }));
   renderStep("5");
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/4`));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/3`));
   expect(screen.queryByText(/placeholder/)).not.toBeInTheDocument();
 });
 
-test("a booking waiting for payment is read-only and shows the API's price, not an estimate", async () => {
-  bookingApi(priced());
+test("a booking waiting for payment opens an earlier step by address, without a change", async () => {
+  const api = bookingApi(priced());
   renderStep("2");
-  expect(await screen.findByRole("heading", { name: "This booking is waiting for payment" })).toBeInTheDocument();
-  expect(screen.getByText("Booking ID: ECR-7K3M9QXD")).toBeInTheDocument();
-  const summary = screen.getByRole("region", { name: "Your booking" });
-  expect(within(summary).getByText("Total")).toBeInTheDocument();
-  expect(within(summary).queryByText("Estimated total")).not.toBeInTheDocument();
-  expect(within(summary).getByText("₹857")).toBeInTheDocument();
-  expect(within(summary).getByText("Pick-up & drop-off · Free")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Your items & add-ons" })).toBeInTheDocument();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(api.callsTo(PATCH)).toHaveLength(0);
+});
+
+test("a booking with a payment on its way opens step 5 from any step", async () => {
+  bookingApi(
+    priced({
+      payment: { status: "CAPTURED", method: "UPI", amountPaise: 85700, refundedPaise: 0, capturedAt: null },
+    }),
+  );
+  renderStep("2");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/5`));
   expect(screen.queryByRole("button", { name: /Add one/ })).not.toBeInTheDocument();
 });
 
-test("a confirmed booking says so; a cancelled one offers a new booking", async () => {
+test("a confirmed booking goes to its confirmation; a cancelled one offers a new booking", async () => {
   const api = bookingApi(priced({ status: "CONFIRMED" }));
   const { unmount } = renderStep("5");
-  expect(await screen.findByRole("heading", { name: "This booking is confirmed" })).toBeInTheDocument();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/confirmed`));
   unmount();
   api.stored = draft({ status: "CANCELLED" });
   renderStep("1");

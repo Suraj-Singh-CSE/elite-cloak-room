@@ -189,8 +189,7 @@ test("step 4: leaving with Pick a date now but no date stays and says what is mi
   const api = visitApi(step4());
   renderStep("4");
   await pickDateNow(user);
-  // Step 5 is not built in this part, so its Continue is held; "Back" saves the step first too.
-  expect(screen.getByRole("button", { name: "Continue to review" })).toBeDisabled();
+  // "Back" saves the step first, like Continue.
   await user.click(screen.getByRole("button", { name: "← Back to pick-up" }));
   expect(
     await screen.findByText("Choose a drop-off date and time slot, or choose “Decide later”."),
