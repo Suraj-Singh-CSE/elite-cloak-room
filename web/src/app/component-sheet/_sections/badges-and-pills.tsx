@@ -28,6 +28,11 @@ export function BadgesAndPills() {
 
       <GroupTitle>Badge sizes and dot</GroupTitle>
       <div className={rowClasses}>
+        <Example caption={'tone="coral-soft" size="xs"'}>
+          <Badge tone="coral-soft" size="xs">
+            LIVE
+          </Badge>
+        </Example>
         <Example caption={'tone="coral" size="plan"'}>
           <Badge tone="coral" size="plan">
             Most popular

@@ -1,0 +1,18 @@
+import { expect, test } from "vitest";
+import nextConfig from "../next.config";
+
+test("every address gets the other security headers", async () => {
+  const rules = await nextConfig.headers!();
+  expect(rules).toEqual([
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+      ],
+    },
+  ]);
+  expect(nextConfig.poweredByHeader).toBe(false);
+});

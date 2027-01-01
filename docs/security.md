@@ -53,6 +53,32 @@ open it again.
 - Slow uploads must be limited at the proxy: the 10 seconds start again with
   every byte that arrives.
 
+## The website today
+
+Built in part 1.9. `web/src/proxy.ts` sends a Content Security Policy with every page, with a new
+random nonce each time. Next.js puts the nonce on its own scripts, so a script that someone manages
+to put into a page does not run. In production the policy is:
+
+```text
+default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…';
+style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self';
+object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
+upgrade-insecure-requests
+```
+
+- Nothing is loaded from another website. A new outside service, such as Razorpay's checkout, must
+  be added to the policy in `web/src/lib/content-security-policy.ts`, with a test.
+- `style-src-attr 'unsafe-inline'` is there because `next/image` writes a `style` attribute on every
+  image. A style attribute cannot run code.
+- `next dev` also allows `eval`, inline styles and its websocket; production never does.
+- Because the nonce is new for every response, every page is rendered when it is requested. The
+  pages are small and read no database, so this costs little. Do not cache the HTML at Cloudflare:
+  every visitor would get the same nonce.
+- `next.config.ts` adds `nosniff`, the referrer policy, `X-Frame-Options: DENY` and the permissions
+  policy to every address.
+- Tests check the policy and the headers. Every public page was also opened in Chrome, in a
+  production build, without a single violation.
+
 ## Man-in-the-middle
 
 - [ ] HTTPS everywhere, TLS 1.2 or newer, with HSTS
@@ -92,7 +118,9 @@ open it again.
 - [ ] Parameterised queries
 - [ ] Input validation and output escaping (the API has the error format for it,
   but no input yet)
-- [ ] Content Security Policy (done for the API, not for the website)
+- [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
+  [The website today](#the-website-today). The admin panel must use the same policy when it is
+  built)
 
 ## Admin account takeover
 

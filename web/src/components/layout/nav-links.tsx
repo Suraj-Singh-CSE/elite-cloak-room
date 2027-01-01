@@ -3,7 +3,7 @@
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { isCurrentPage, mainNavigation, menuPrefetch } from "@/lib/routes";
+import { isCurrentPage, mainNavigation, prefetchFor } from "@/lib/routes";
 
 /** The main menu in the navbar on large screens. */
 export function NavLinks({ className }: { className?: string }) {
@@ -17,7 +17,7 @@ export function NavLinks({ className }: { className?: string }) {
             <li key={href}>
               <NextLink
                 href={href}
-                prefetch={menuPrefetch}
+                prefetch={prefetchFor(href)}
                 aria-current={isCurrent ? "page" : undefined}
                 className={cn(
                   "block py-3 text-body-sm leading-tight whitespace-nowrap transition-colors hover:text-coral",

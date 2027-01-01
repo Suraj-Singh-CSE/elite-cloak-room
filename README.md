@@ -10,9 +10,11 @@ brought back when they return.
 The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
-> **Status:** Phase 0 (foundation). The website runs with a placeholder home
-> page. The backend runs with a health check and its security rules. PostgreSQL
-> and Redis run locally, but the backend does not use them yet.
+> **Status:** Phase 1 (public website) is finished. The website has all its
+> public pages, a sitemap and a strict Content Security Policy; login, booking
+> and the student dashboard come next. The backend runs with a health check and
+> its security rules. PostgreSQL and Redis run locally, but the backend does not
+> use them yet.
 
 ## Tech stack
 
@@ -144,6 +146,20 @@ The three scans also run every Monday. What to do when a check fails is in
 - [x] 0.8 Backend skeleton
 - [x] 0.9 Docker for local PostgreSQL and Redis
 - [x] 0.10 Pipeline (review point)
+
+## Phase 1 roadmap
+
+- [x] 1.0 Fix scan
+- [x] 1.1 Shared sections
+- [x] 1.2 Landing page
+- [x] 1.3 Pricing
+- [x] 1.4 How it works
+- [x] 1.5 About
+- [x] 1.6 Contact & support
+- [x] 1.7 Policies
+- [x] 1.8 404 page
+- [x] 1.9 Final pass: sitemap, robots.txt, link previews, preloading, Content Security Policy,
+  accessibility and Lighthouse checks
 
 ## Working rules
 

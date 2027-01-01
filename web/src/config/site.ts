@@ -1,5 +1,6 @@
 import { isConfirmed, settings } from "@elite-cloak-room/config";
 import { toContactDetail, type ContactDetail } from "@/lib/contact-links";
+import { parseSiteUrl } from "@/lib/site-url";
 
 /*
  * Contact details from packages/config/settings.json, in the form the navbar and footer need.
@@ -12,6 +13,13 @@ export type Contact = Record<"phone" | "whatsapp" | "email", ContactDetail>;
 export type SocialProfiles = typeof settings.contact.socialProfiles;
 
 export const businessName = settings.business.name;
+
+/**
+ * The website's public address, for canonical links and link previews. It differs between your
+ * computer, a test deployment and the live site, so it is an environment variable and not a business
+ * setting. Without SITE_URL it is http://localhost:3000. It is read when the site is built.
+ */
+export const siteUrl: URL = parseSiteUrl(process.env.SITE_URL);
 
 export const contact: Contact = {
   phone: toContactDetail(settings.contact.phone, isConfirmed("contact.phone")),

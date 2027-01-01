@@ -8,6 +8,7 @@ export const routes = {
   terms: "/terms",
   privacy: "/privacy",
   refundPolicy: "/refund-policy",
+  itemsWeCantStore: "/items-we-cant-store",
   login: "/login",
   book: "/book",
   dashboard: "/dashboard",
@@ -27,10 +28,38 @@ export const mainNavigation = [
 ] as const;
 
 /**
- * The `prefetch` value for links in the navbar and footer. Off, because most of these pages do not
- * exist yet and loading them early only causes 404 errors. Set it to "auto" once they are built.
+ * The pages that exist. The sitemap lists them, and links to them are preloaded. When a page is
+ * built, add its address here; until then, links to it are not preloaded, because that would only
+ * load a 404.
  */
-export const menuPrefetch: false | "auto" = false;
+export const builtRoutes: ReadonlySet<string> = new Set([
+  routes.home,
+  routes.howItWorks,
+  routes.pricing,
+  routes.about,
+  routes.support,
+  routes.terms,
+  routes.privacy,
+  routes.refundPolicy,
+  routes.itemsWeCantStore,
+]);
+
+/** The page address of a link on this site, without "?" and "#": "/pricing#faq" is "/pricing". */
+function pagePath(href: string | { pathname?: string | null }): string | undefined {
+  const text = typeof href === "string" ? href : (href.pathname ?? "");
+  // Only addresses on this site: not "https://…", "//…", "mailto:…" or "#faq".
+  if (!text.startsWith("/") || text.startsWith("//")) return undefined;
+  return text.split(/[?#]/, 1)[0];
+}
+
+/**
+ * The `prefetch` value for a link: "auto" (Next.js preloads the page when the link is visible) for
+ * pages in `builtRoutes`, false for everything else. Shared links and buttons use it by default.
+ */
+export function prefetchFor(href: string | { pathname?: string | null }): "auto" | false {
+  const path = pagePath(href);
+  return path !== undefined && builtRoutes.has(path) ? "auto" : false;
+}
 
 /** True on the page itself and on pages below it: /pricing also matches /pricing/group. */
 export function isCurrentPage(pathname: string, href: string): boolean {

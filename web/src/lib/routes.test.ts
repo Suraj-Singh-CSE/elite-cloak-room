@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isCurrentPage } from "./routes";
+import { builtRoutes, isCurrentPage, mainNavigation, prefetchFor, routes } from "./routes";
 
 test.each([
   ["/", "/", true],
@@ -9,4 +9,41 @@ test.each([
   ["/pricing-old", "/pricing", false],
 ])("on %s, the link to %s is current: %s", (pathname, href, expected) => {
   expect(isCurrentPage(pathname, href)).toBe(expected);
+});
+
+test.each([
+  ["/", "auto"],
+  ["/pricing", "auto"],
+  ["/pricing#faq", "auto"],
+  ["/how-it-works?from=home", "auto"],
+  ["/terms", "auto"],
+  ["/items-we-cant-store", "auto"],
+  ["/login", false],
+  ["/book", false],
+  ["/dashboard", false],
+  ["/dashboard/bookings", false],
+  ["/pricing/group", false],
+  ["/component-sheet", false],
+  ["https://example.com/pricing", false],
+  ["//example.com/pricing", false],
+  ["mailto:hello@example.com", false],
+  ["#faq", false],
+] as const)("a link to %s has prefetch %s", (href, expected) => {
+  expect(prefetchFor(href)).toBe(expected);
+});
+
+test("reads the page address of a link given as an object", () => {
+  expect(prefetchFor({ pathname: routes.support })).toBe("auto");
+  expect(prefetchFor({ pathname: routes.book })).toBe(false);
+  expect(prefetchFor({})).toBe(false);
+});
+
+test("every page in the main menu is built", () => {
+  for (const { href } of mainNavigation) expect(builtRoutes.has(href)).toBe(true);
+});
+
+test("no page of the account area or the booking flow counts as built yet", () => {
+  for (const href of [routes.login, routes.book, routes.dashboard, routes.bookings]) {
+    expect(builtRoutes.has(href)).toBe(false);
+  }
 });

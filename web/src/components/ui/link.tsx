@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import NextLink from "next/link";
 import { cn } from "@/lib/cn";
 import { linkTarget } from "@/lib/link-target";
+import { prefetchFor } from "@/lib/routes";
 
 type LinkVariant = "accent" | "muted" | "on-navy";
 
@@ -16,11 +17,15 @@ const variantClasses: Record<LinkVariant, string> = {
   "on-navy": "text-lavender",
 };
 
-/** Bold text link. It takes the font size of the text around it. */
+/**
+ * Bold text link. It takes the font size of the text around it. Without `prefetch`, it preloads
+ * only pages that are built; see `prefetchFor`.
+ */
 export function Link({ variant = "accent", className, ...props }: LinkProps) {
   return (
     <NextLink
       {...props}
+      prefetch={props.prefetch === undefined ? prefetchFor(props.href) : props.prefetch}
       {...linkTarget(props)}
       className={cn(
         "rounded-xs font-bold underline-offset-4 hover:underline",

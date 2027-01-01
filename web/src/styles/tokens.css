@@ -28,16 +28,21 @@
   --color-lavender: #aca7e9;
   --color-lavender-soft: #eeecfc; /* light brand sections, "Included" tags */
   --color-lavender-line: #dbd9f7;
+  --color-lavender-faint: #f4f3fd; /* dashed boxes for photos and maps still to come */
+  --color-plum: #230b34; /* numbers of the "How it works" steps */
 
   /* Backgrounds */
   --color-white: #ffffff; /* cards, inputs, text on dark */
   --color-page: #f8fafb;
   --color-subtle: #f6f7f9; /* disabled dates and slots */
+  --color-page-lavender: #eef1fa; /* "Our Presence" on About Us */
 
   /* Text on light backgrounds, darkest first */
   --color-ink: #141414; /* headings and main text */
   --color-ink-light: #4f4f4f; /* intro paragraphs */
-  --color-muted: #6b6b7a; /* secondary text and icons */
+  /* Secondary text and icons. One step darker than #6b6b7a in Figma, which is 4.49:1 on
+     lavender-soft, just under the 4.5:1 that WCAG AA asks for. */
+  --color-muted: #6a6a79;
   --color-faint: #8a8fa3; /* placeholders and price units */
   --color-disabled: #b2b5bf;
 
@@ -114,6 +119,8 @@
   --text-heading--line-height: calc(40 / 32);
   --text-heading-lg: 2.25rem; /* 36px */
   --text-heading-lg--line-height: calc(44 / 36);
+  --text-heading-xl: 2.75rem; /* 44px: short page titles, such as "Policies" */
+  --text-heading-xl--line-height: calc(53 / 44);
   --text-display-sm: 2.5rem; /* 40px */
   --text-display-sm--line-height: calc(48 / 40);
   --text-display: 3rem; /* 48px */
@@ -144,6 +151,7 @@
   --radius-xl: 1rem; /* 16px: small cards */
   --radius-2xl: 1.25rem; /* 20px: cards */
   --radius-3xl: 1.5rem; /* 24px: large panels and pop-ups */
+  --radius-4xl: 1.75rem; /* 28px: illustration panels on public pages */
 
   /* ---------- Shadows ----------
    * Tinted with navy, so they follow the brand colour.
