@@ -60,13 +60,32 @@ erDiagram
     users ||--o{ sessions : "has, deleted with the user"
     users |o--o{ audit_events : "concerns, kept when the user is deleted"
     sessions |o--o| sessions : "replaced_by"
+    users ||--o{ addresses : "saves, deleted with the user"
+    users ||--o{ bookings : "owns, blocks deleting the user"
+    bookings ||--o{ booking_items : "stores, deleted with the booking"
+    bookings ||--o{ booking_price_lines : "is priced by, deleted with the booking"
+    bookings ||--o{ visits : "has a pick-up and a return, deleted with the booking"
+    addresses |o--o{ visits : "copied into, link cleared if deleted"
+    bookings ||--o{ payments : "is paid by, blocks deleting the booking"
 ```
+
+Since part 3.0 (`V3`) the database also holds bookings. `visit_slot_counters` (reserved visits per
+kind, date and time slot) and `payment_webhook_events` (Razorpay webhooks already handled) stand
+alone, without foreign keys.
 
 | Table | One row per | Notes |
 | --- | --- | --- |
 | `users` | person who can log in | Phone in E.164, unique. Email optional, unique without regard to case. Password hash optional, for accounts that log in with an OTP only. `role` is `STUDENT`, `STAFF` or `ADMIN`; `status` is `ACTIVE`, `LOCKED` or `DISABLED`. Since part 2.3 (`V2`): `terms_accepted_at` (the agreement to the terms at sign-up) and `whatsapp_updates` (booking updates on WhatsApp, off by default) |
 | `sessions` | refresh token | Only the SHA-256 hash of the token. Rotation keeps the `family_id` and sets `replaced_by`, so a reused token can end the whole family |
-| `audit_events` | thing that happened to an account | Never changed after it is written. `detail` is a small JSON object and never holds passwords, OTP codes or tokens |
+| `audit_events` | thing that happened to an account | Never changed after it is written. `detail` is a small JSON object and never holds passwords, OTP codes or tokens. Since part 3.0 also booking, payment and address events (`BOOKING_*`, `PAYMENT_*`, `WEBHOOK_REJECTED`, `ADDRESS_*`) |
+| `addresses` | address a student saved (D15) | `kind` `HOSTEL` (hostel or block, room) or `HOME`/`OTHER` (house, street, city, state, 6-digit PIN code); the landmark is optional. `location_id` is an id of `locations` in settings.json. At most one default per user (partial unique index). Archived (`archived_at`), never deleted by the API |
+| `bookings` | booking | `reference` is the public Booking ID, `ECR-` and 8 random Crockford base32 characters. `status` follows `BookingStatus`. `plan` is `BASIC`; `GROUP` and `CUSTOM` are allowed for Phase 3b. Price snapshot: `subtotal_paise − discount_paise = total_paise` (checked), `settings_version` (SHA-256 of the settings used) and `quote_expires_at`. `version` for optimistic locking. The user cannot be deleted while it has bookings |
+| `booking_items` | item of a booking | `item_id` from settings.json, `quantity` 1–20, `source` `PLAN_INCLUDED` (price 0) or `ADD_ON` with the unit price of that moment |
+| `booking_price_lines` | line of the price breakdown (C5, D16) | `kind`, `label`, `quantity`, `unit_paise`, `amount_paise = unit_paise × quantity`; only discounts are negative, and they always are |
+| `visits` | pick-up or return | At most one of each per booking; no return while the student chose "Decide later". `visit_date` in Asia/Kolkata, `slot_id` from settings.json, and a copy of the address text, so the history never changes |
+| `visit_slot_counters` | kind, date and time slot | `reserved` ≥ 0, changed only in single statements: `... WHERE reserved < :capacity` reserves, `... WHERE reserved > 0` releases. The capacity is `visits.slotCapacity` |
+| `payments` | Razorpay order | Unique `provider_order_id` (`order_...`) and `provider_payment_id` (`pay_...`), amount, status, the kind of method for the invoice, refunded amount. Never card numbers, UPI ids or raw Razorpay answers. A booking with a payment cannot be deleted |
+| `payment_webhook_events` | verified Razorpay webhook | Unique per event id, so a repeated webhook is handled once. Only the SHA-256 of the body, never the body |
 
 - **Flyway owns the tables.** The migrations are in
   [`backend/src/main/resources/db/migration`](../backend/src/main/resources/db/migration) and
@@ -86,7 +105,17 @@ erDiagram
   connection only inside a service method.
 - **The Java code is split by feature:** `user` (accounts), `auth` (sessions, refresh and
   logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
-  with `AuditLog` to write it), `signup` (sign-up), `account` (changing and resetting a password).
+  with `AuditLog` to write it), `signup` (sign-up), `account` (changing and resetting a password),
+  and since part 3.0 `address` (saved addresses), `booking` (bookings, items, price lines, visits,
+  slot counters, `BookingStatus`, `BookingReferences`) and `payment` (payments and webhook events).
+- **Reads for a student take the owner.** The booking, address and payment repositories have no
+  `findById`: a student's read is `findByIdAndUserId`, `findByReferenceAndUserId` or
+  `...ForOwner(bookingId, userId)`, so a booking of someone else looks like one that does not
+  exist. Reads without an owner are named `...ForSystem...` and are for the server itself, such as
+  the Razorpay webhook.
+- **Money and snapshots.** A booking keeps the price worked out when it was priced, line by line,
+  and each visit keeps a copy of its address. A later change of settings.json or of a saved address
+  never changes a booking.
 
 ### Redis
 

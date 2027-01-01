@@ -3,8 +3,19 @@ package com.elitecloakroom.api.database;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.elitecloakroom.api.address.AddressKind;
 import com.elitecloakroom.api.audit.AuditEventType;
 import com.elitecloakroom.api.auth.RevokeReason;
+import com.elitecloakroom.api.booking.BookingItemSource;
+import com.elitecloakroom.api.booking.BookingPlan;
+import com.elitecloakroom.api.booking.BookingStatus;
+import com.elitecloakroom.api.booking.PriceLineKind;
+import com.elitecloakroom.api.booking.VisitKind;
+import com.elitecloakroom.api.booking.VisitStatus;
+import com.elitecloakroom.api.payment.PaymentMethod;
+import com.elitecloakroom.api.payment.PaymentProvider;
+import com.elitecloakroom.api.payment.PaymentStatus;
+import com.elitecloakroom.api.payment.WebhookOutcome;
 import com.elitecloakroom.api.user.UserRole;
 import com.elitecloakroom.api.user.UserStatus;
 import java.util.Arrays;
@@ -26,7 +37,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @SpringBootTest
 class SchemaTest {
 
-    private static final List<String> TABLES = List.of("users", "sessions", "audit_events");
+    private static final List<String> TABLES =
+            List.of(
+                    "users",
+                    "sessions",
+                    "audit_events",
+                    "addresses",
+                    "bookings",
+                    "booking_items",
+                    "booking_price_lines",
+                    "visits",
+                    "visit_slot_counters",
+                    "payments",
+                    "payment_webhook_events");
 
     @Autowired private JdbcClient jdbc;
 
@@ -43,10 +66,12 @@ class SchemaTest {
                         .list();
         assertThat(failed).isEmpty();
         assertThat(
-                        jdbc.sql("select version from flyway_schema_history where version = '1'")
+                        jdbc.sql(
+                                        "select version from flyway_schema_history where success"
+                                                + " and version is not null order by installed_rank")
                                 .query(String.class)
                                 .list())
-                .containsExactly("1");
+                .containsExactly("1", "2", "3");
     }
 
     @Test
@@ -75,12 +100,77 @@ class SchemaTest {
         assertThat(columns).isEmpty();
     }
 
+    /** Every important column of the booking tables says what it holds. */
+    @Test
+    void describesTheImportantColumns() {
+        List<String> columns =
+                List.of(
+                        "addresses.user_id",
+                        "addresses.is_default",
+                        "addresses.archived_at",
+                        "bookings.reference",
+                        "bookings.user_id",
+                        "bookings.status",
+                        "bookings.total_paise",
+                        "bookings.settings_version",
+                        "booking_items.unit_price_paise",
+                        "booking_price_lines.amount_paise",
+                        "visits.visit_date",
+                        "visits.address_kind",
+                        "visit_slot_counters.reserved",
+                        "payments.provider_order_id",
+                        "payments.status",
+                        "payment_webhook_events.provider_event_id",
+                        "payment_webhook_events.payload_sha256");
+        for (String column : columns) {
+            String[] parts = column.split("\\.");
+            String comment =
+                    jdbc.sql(
+                                    "select col_description(?::regclass, (select attnum from"
+                                            + " pg_attribute where attrelid = ?::regclass and"
+                                            + " attname = ?))")
+                            .params(parts[0], parts[0], parts[1])
+                            .query(String.class)
+                            .optional()
+                            .orElse(null);
+            assertThat(comment).as("comment on " + column).isNotBlank();
+        }
+    }
+
+    /** Money is whole paise in bigint everywhere, never a number with decimals. */
+    @Test
+    void storesMoneyAsWholePaise() {
+        List<String> columns =
+                jdbc.sql(
+                                "select table_name || '.' || column_name from"
+                                        + " information_schema.columns where table_schema ="
+                                        + " current_schema() and column_name like '%\\_paise'"
+                                        + " and data_type <> 'bigint'")
+                        .query(String.class)
+                        .list();
+        assertThat(columns).isEmpty();
+    }
+
     static Stream<Arguments> lists() {
         return Stream.of(
                 Arguments.of("users_role_check", UserRole.values()),
                 Arguments.of("users_status_check", UserStatus.values()),
                 Arguments.of("sessions_revoke_reason_check", RevokeReason.values()),
-                Arguments.of("audit_events_type_check", AuditEventType.values()));
+                Arguments.of("audit_events_type_check", AuditEventType.values()),
+                Arguments.of("addresses_kind_check", AddressKind.values()),
+                Arguments.of("visits_address_kind_check", AddressKind.values()),
+                Arguments.of("bookings_plan_check", BookingPlan.values()),
+                Arguments.of("bookings_status_check", BookingStatus.values()),
+                Arguments.of("booking_items_source_check", BookingItemSource.values()),
+                Arguments.of("booking_price_lines_kind_check", PriceLineKind.values()),
+                Arguments.of("visits_kind_check", VisitKind.values()),
+                Arguments.of("visits_status_check", VisitStatus.values()),
+                Arguments.of("visit_slot_counters_kind_check", VisitKind.values()),
+                Arguments.of("payments_provider_check", PaymentProvider.values()),
+                Arguments.of("payments_status_check", PaymentStatus.values()),
+                Arguments.of("payments_method_check", PaymentMethod.values()),
+                Arguments.of("payment_webhook_events_provider_check", PaymentProvider.values()),
+                Arguments.of("payment_webhook_events_outcome_check", WebhookOutcome.values()));
     }
 
     /** A value in Java that the database refuses, or the other way round, is found here. */

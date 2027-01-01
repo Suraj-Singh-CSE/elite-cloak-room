@@ -289,7 +289,8 @@
         "freeFromDaysAhead",
         "shortNoticePaise",
         "sameDayPaise",
-        "freeRescheduleHours"
+        "freeRescheduleHours",
+        "slotCapacity"
       ],
       "properties": {
         "timeSlots": {
@@ -327,6 +328,12 @@
           "description": "A slot can be changed free of charge until this many hours before it starts.",
           "type": "integer",
           "minimum": 0
+        },
+        "slotCapacity": {
+          "description": "How many pick-ups, and separately how many returns, the team can do in one time slot on one day. A slot is full when this many are booked.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
         }
       }
     },

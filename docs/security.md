@@ -119,6 +119,44 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
   edited after it ran.
 - **The tests** delete rows only in a database whose name ends with `_test`.
 
+### Bookings and payments in the database (part 3.0)
+
+Only the tables and their Java classes exist; no address lets anyone use them yet. Tests against a
+real PostgreSQL cover everything below.
+
+- **Reads for a student take the owner.** `BookingRepository`, `AddressRepository`,
+  `PaymentRepository` and the repositories of items, price lines and visits have no `findById` or
+  `findAll`. A student's read always includes the user ID (`findByIdAndUserId`,
+  `findByReferenceAndUserId`, `...ForOwner(bookingId, userId)`), so another student's booking is
+  never found and looks like one that does not exist. Reads without an owner are named
+  `...ForSystem...` and must never get an ID from a student's request. The addresses of part 3.3
+  still have to use them; until then "Every request checks ownership" stays open.
+- **Booking IDs cannot be guessed.** Internal IDs are random UUIDs; the public Booking ID is
+  `ECR-` and 8 characters from `SecureRandom` (40 bits), not a counting number, so it reveals
+  neither other bookings nor how many exist.
+- **No card data.** `payments` holds Razorpay ids, amounts, the status and the kind of method
+  (`UPI`, `CARD`, ...) only. There is no column for a card number, a UPI id, a name or a raw
+  Razorpay answer, and `failure_reason` refuses any run of 9 or more digits, so a card or phone
+  number cannot be stored there by mistake.
+- **Webhooks are handled once.** `payment_webhook_events` has a unique event id per provider, and
+  `PaymentWebhookEventRepository.recordIfNew` stores an event in one statement and says whether it
+  is new. Only the SHA-256 of the body is kept. A webhook with a wrong signature is not stored there
+  but as the audit event `WEBHOOK_REJECTED`. The signature check itself comes with part 3.4.
+- **The database checks the money.** Amounts are whole paise; a booking's total must be its
+  subtotal minus its discount, nothing is negative, only discount lines take money off, and a line
+  is always its unit price times its quantity. A booking that was paid has `confirmed_at`, and the
+  status list is the Java enum. `BookingStatus` refuses every change not in its table; CONFIRMED is
+  reachable only from AWAITING_PAYMENT. Working out the totals is part 3.1.
+- **Financial records stay.** A user with bookings and a booking with a payment cannot be deleted
+  (`ON DELETE RESTRICT`). Addresses used by bookings are archived, and visits keep a copy of the
+  address text.
+- **Slot capacity cannot be oversold.** `visit_slot_counters` is changed only by single statements
+  (`... WHERE reserved < :capacity`), tested with 12 students trying for 3 places at once.
+- **Texts are checked:** address fields, labels, notes and reasons must be trimmed, short and free
+  of control characters; ids of settings must have the format of an id.
+- **The audit log** accepts booking, payment and address events since `V3`; its rows still cannot be
+  changed.
+
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
 
@@ -635,19 +673,27 @@ Accepted for now, each with the reason in its section above:
 
 ## Viewing other people's bookings
 
-- [ ] Every request checks ownership
+- [ ] Every request checks ownership (since part 3.0 every read of a booking, address, item, price
+  line, visit or payment for a student takes the owner's user ID, see
+  [Bookings and payments in the database](#bookings-and-payments-in-the-database-part-30); open
+  until the booking addresses of part 3.3 use them)
 - [ ] Random internal IDs instead of counting numbers (users and sessions since part 2.0;
-  bookings do not exist yet)
+  bookings, addresses, visits and payments since part 3.0, with a random public Booking ID; open
+  until the booking addresses exist and show only these)
 
 ## Price or payment tampering
 
-- [ ] Totals calculated only on the server
-- [ ] Bookings confirmed only by Razorpay's signed webhook
+- [ ] Totals calculated only on the server (since part 3.0 the database stores the server's price
+  as a snapshot and checks that it adds up; the pricing is part 3.1)
+- [ ] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
+  CONFIRMED only after AWAITING_PAYMENT, and `payment_webhook_events` makes webhooks idempotent;
+  the signature check is part 3.4)
 
 ## SQL injection and XSS
 
 - [ ] Parameterised queries (every query of Phase 2 is: Spring Data, `JdbcClient` with named
-  parameters, and Lua scripts in Redis with keys and arguments; open for the booking queries)
+  parameters, and Lua scripts in Redis with keys and arguments; the booking repositories of part
+  3.0 are too, including their native statements; open for the booking addresses)
 - [ ] Input validation and output escaping (the API has the error format for it; every address of
   Phase 2 checks its fields and never repeats a value, and extra fields are ignored; React escapes
   the pages. Open for the booking addresses)
@@ -676,4 +722,5 @@ Accepted for now, each with the reason in its section above:
 - [ ] Restore tested
 - [ ] Audit log of every change (`audit_events` and `AuditLog` exist since part 2.0, for
   accounts and sessions only; since part 2.1 sessions write logins, logouts, reused tokens and
-  ended sessions)
+  ended sessions; since part 3.0 the log accepts booking, payment and address events, which the
+  booking addresses must write)

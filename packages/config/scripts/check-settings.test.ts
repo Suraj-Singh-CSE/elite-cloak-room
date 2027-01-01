@@ -58,6 +58,16 @@ const shapeMistakes: [string, (settings: Settings) => void, string][] = [
     "discounts.earlyBird.percent: must be 100 or less, but it is 101.",
   ],
   [
+    "a time slot without room for a visit",
+    ({ visits }) => set(visits, "slotCapacity", 0),
+    "visits.slotCapacity: must be 1 or more, but it is 0.",
+  ],
+  [
+    "a missing time slot capacity",
+    ({ visits }) => set(visits, "slotCapacity", undefined),
+    'visits: "slotCapacity" is missing. Add it back.',
+  ],
+  [
     "an unknown word",
     ({ items }) => set(items[0]!, "size", "huge"),
     'must be one of "standard", "bulky", but it is "huge".',

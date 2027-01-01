@@ -192,11 +192,29 @@ The three scans also run every Monday. What to do when a check fails is in
   guessing, account enumeration, stolen tokens, CSRF, token tampering, secrets, extra fields), one
   leak fixed, the attacks kept as tests
 
+## Phase 3 roadmap
+
+Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
+
+- [x] 3.0 Booking database: addresses, bookings with a random public Booking ID and a price
+  snapshot, items, price lines, visits with a copy of the address, time-slot counters, payments and
+  the webhook log; every student read takes the owner; `visits.slotCapacity` in the settings
+- [ ] 3.1 Pricing engine
+- [ ] 3.2 Dates and slots
+- [ ] 3.3 Booking API
+- [ ] 3.4 Payments (Razorpay test mode)
+- [ ] 3.5 Booking flow shell + steps 1–2
+- [ ] 3.6 Steps 3–4
+- [ ] 3.7 Step 5 + confirmation
+- [ ] 3.8 Security check and finish
+
 ## What's next
 
-- **Phase 3: booking and payments.** The booking flow on the website (screens C1–C9), the backend
-  behind it with totals worked out on the server and every booking checked against its owner, and
-  Razorpay in test mode, with a booking confirmed only by its signed webhook.
+- **Phase 3: booking and payments** (see the roadmap above). The booking flow on the website
+  (screens C1–C9), the backend behind it with totals worked out on the server and every booking
+  checked against its owner, and Razorpay in test mode, with a booking confirmed only by its signed
+  webhook.
+- **Phase 3b: Group and Custom plans.**
 - **Phase 4: the student dashboard** (D1–D16).
 
 The open items of the [security checklist](docs/security.md) that wait for them are noted there.

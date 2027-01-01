@@ -19,6 +19,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -119,6 +120,52 @@ class AuditLogTest {
         assertThatThrownBy(
                         () ->
                                 jdbc.sql("update audit_events set user_id = gen_random_uuid()")
+                                        .update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("audit_events rows cannot be changed");
+    }
+
+    /** The types added in part 3.0 (V3) are accepted, and their rows cannot be changed either. */
+    @ParameterizedTest
+    @EnumSource(
+            value = AuditEventType.class,
+            names = {
+                "BOOKING_CREATED",
+                "BOOKING_UPDATED",
+                "BOOKING_QUOTED",
+                "BOOKING_CONFIRMED",
+                "BOOKING_STATUS_CHANGED",
+                "BOOKING_CANCELLED",
+                "BOOKING_EXPIRED",
+                "PAYMENT_ORDER_CREATED",
+                "PAYMENT_CAPTURED",
+                "PAYMENT_FAILED",
+                "PAYMENT_REFUNDED",
+                "WEBHOOK_REJECTED",
+                "ADDRESS_CREATED",
+                "ADDRESS_UPDATED",
+                "ADDRESS_ARCHIVED"
+            })
+    void acceptsBookingPaymentAndAddressEventsAndKeepsThemUnchanged(AuditEventType type) {
+        AuditEvent event =
+                auditLog.record(
+                        type,
+                        user.getId(),
+                        null,
+                        null,
+                        Map.of("bookingId", UUID.randomUUID(), "status", "CONFIRMED"));
+        assertThat(event.getType()).isEqualTo(type);
+        assertThatThrownBy(
+                        () ->
+                                jdbc.sql("update audit_events set detail = '{}' where id = ?")
+                                        .param(event.getId())
+                                        .update())
+                .isInstanceOf(DataAccessException.class)
+                .hasMessageContaining("audit_events rows cannot be changed");
+        assertThatThrownBy(
+                        () ->
+                                jdbc.sql("update audit_events set type = 'SIGN_UP' where id = ?")
+                                        .param(event.getId())
                                         .update())
                 .isInstanceOf(DataAccessException.class)
                 .hasMessageContaining("audit_events rows cannot be changed");
