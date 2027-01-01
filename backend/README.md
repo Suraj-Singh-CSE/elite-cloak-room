@@ -242,9 +242,10 @@ hold: [Data](../docs/architecture.md#data).
   drops the price's expiry, so it must be priced again.
 - **Make Booking IDs with `BookingReferences.newReference()`**, and check input with
   `BookingReferences.isValid` before a lookup.
-- **Store the price worked out by the server** with `Booking.recordQuote` and replace the
-  `BookingPriceLine`s and `BookingItem`s as a whole (`deleteByBookingId`, then `saveAll`), in the
-  same transaction.
+- **Price a booking only with `QuoteService.quote`** (see [Pricing](#pricing-part-31)). It stores
+  the price with `Booking.recordQuote` and replaces the `BookingPriceLine`s and `BookingItem`s as a
+  whole (`deleteByBookingId`, then `saveAll`), in the same transaction. Never take an amount from a
+  request.
 - **Visits copy the address** (`Visit.atSavedAddress`); never join a booking to the saved address
   for its history.
 - **Time slots:** reserve with `VisitSlotCounterRepository.reserve(kind, date, slot, capacity, now)`
@@ -254,6 +255,72 @@ hold: [Data](../docs/architecture.md#data).
   handled already. Never store the body of a webhook, a card number or a UPI id.
 - The ids of items, time slots and locations come from settings.json. The database checks only
   their format; check that they exist before saving.
+
+## Pricing (part 3.1)
+
+`PricingEngine` (package `pricing`) is the only code that works out an amount. The browser sends
+choices (plan, add-ons and quantities, packing, extra weeks, pick-up date, location), never a
+price. The engine is pure: no database and no clock; the caller passes `today`, the date in
+`business.timeZone`. Every amount is a whole number of paise in a `long`, added and multiplied with
+`Math.addExact`/`multiplyExact`, so an impossible amount throws instead of wrapping around.
+
+`QuoteService.quote(userId, booking, addOns, pickupDate)` is what part 3.3 calls. In one
+transaction it locks the booking (owner-scoped), prices it, replaces its `booking_price_lines` and
+`booking_items`, stores the subtotal, discount, total, `settings_version` and `quote_expires_at`,
+and writes the audit event `BOOKING_QUOTED` (booking ID and total only). Plan, location, extra
+weeks and packing come from the booking. A `DRAFT` is priced as it is; an `AWAITING_PAYMENT`
+booking goes back to `DRAFT` (the only way `Booking` allows a new price), and the caller moves it
+to `AWAITING_PAYMENT` again, with a new Razorpay order for the new total. Any other status throws
+`BookingTransitionException`; a refused choice throws `PricingException` with a `PricingFailure`,
+and nothing is changed.
+
+### The rules
+
+With today's settings (packing, same day, early bird and referral switched off), a Basic booking
+with nothing extra costs ₹559 (`55900`).
+
+| Line (kind) | When | Amount | Label, as in C5 and D16 | Example today |
+| --- | --- | --- | --- | --- |
+| `PLAN` | always; only Basic in Phase 3 (Group and Custom: `PLAN_NOT_AVAILABLE`) | `plans.basic.pricePaise` | `Basic Plan · 60 days` | ₹559 |
+| `ADD_ON`, one per item | an item with `canBeAddOn`, quantity 1–20 (else `NOT_AN_ADD_ON`, `UNKNOWN_ITEM`, `QUANTITY_OUT_OF_RANGE`) | quantity × `itemPrices.standardPaise` or `bulkyPaise`, by the item's size | `Cycle × 1` | cycle ₹299, medium box ₹149 |
+| `PACKING` | chosen, and `features.packing` on (else `PACKING_NOT_AVAILABLE`) | `packing.pricePaise` | `Packing service` | off |
+| `VISITS` | pick-up at least `visits.freeFromDaysAhead` days ahead | 0 | `Pick-up & drop-off · Free` | 2+ days ahead |
+| `SAME_DAY_FEE` | pick-up today and `features.sameDay` on | `visits.sameDayPaise` | `Same-day pick-up` | off: today is refused |
+| `SHORT_NOTICE_FEE` | pick-up 1 to `freeFromDaysAhead − 1` days ahead and `visits.shortNoticePaise` set | `shortNoticePaise` | `Short-notice pick-up` | `null`: tomorrow is refused |
+| `EXTRA_WEEKS` | 1 to `storage.maxExtraWeeks` weeks (else `EXTRA_WEEKS_OUT_OF_RANGE`) | weeks × `storage.extraWeekPaise` | `Extra storage · 2 weeks` | 2 weeks ₹298 |
+| `DISCOUNT_EARLY_BIRD` | `features.earlyBird` on and pick-up on or after today + `discounts.earlyBird.fromDaysAhead` | − `percent` % of plan + add-ons + packing + extra weeks, rounded half up | `Early-bird discount · 10%` | off (Basic + cycle 14 days ahead: −₹85.80) |
+| `DISCOUNT_REFERRAL` | a referral and `features.referral` on (else `REFERRAL_NOT_AVAILABLE`) | − `discounts.referral.friendDiscountPaise`, at most what is left after the early bird | `Referral discount` | off; Phase 3 has no referral input |
+
+- A pick-up date before today is never allowed (`PICKUP_DATE_IN_PAST`). A date before the free
+  ones without a fee that allows it is `PICKUP_DATE_TOO_SOON`. The short-notice fee never stands
+  in for a same-day pick-up: today needs `features.sameDay`.
+- The location must exist (`UNKNOWN_LOCATION`) and be live (`LOCATION_NOT_LIVE`).
+- Lines come in the order of the table; add-ons in the order of `items` in settings.json. Lines of
+  0 are left out, except `VISITS`. A fee replaces the `VISITS` line.
+- The subtotal is the sum of the lines that are not discounts, the discount the sum of the
+  discount lines (never above the subtotal), and the total the subtotal minus the discount.
+- `storage_days` of the booking is `storage.includedDays`; extra weeks are counted apart.
+- Taxes are included in the prices (`tax.includedInPrices`): there is no GST line. TODO once the
+  client confirms GST: show the tax part on the invoice (D16 says "Included [to confirm]").
+
+**Rounding.** Only the early-bird percentage can give a fraction of a paisa. It is rounded to whole
+paise half up, `(base × percent + 50) / 100`, so exactly half a paisa goes to the student:
+₹858.05 at 10 % gives a discount of ₹85.81. All other amounts are whole paise already.
+
+**Settings version.** `settings_version` is SHA-256, in lower-case hex, of the exact bytes of
+settings.json in the jar, worked out once at start-up (`SettingsVersion`). The raw bytes, not a
+re-written JSON, so `sha256sum packages/config/settings.json` at the commit of that time gives the
+same value. Any change of the file gives a new version.
+
+**Quote validity.** A price may be paid for `app.booking.quote-valid-for` (30 minutes by default,
+from 1 minute to 1 day); then the booking is priced again.
+
+**Shared test vectors.** [`packages/config/pricing-cases.json`](../packages/config/pricing-cases.json)
+has the cases of the table with their expected lines and totals, including switches turned on by
+an `override`. `PricingCasesTest` runs them against the engine, and `pricing-cases.test.ts` against
+the estimate of the pricing page. A case the page cannot show (it has no date, location or referral)
+has a `websiteSkip` with the reason; every other case must give the same amounts on both sides.
+The amounts follow settings.json: when a price changes, update the cases with it.
 
 ## Redis, rate limits and OTP codes
 

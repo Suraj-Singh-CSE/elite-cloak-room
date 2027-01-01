@@ -199,7 +199,9 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
 - [x] 3.0 Booking database: addresses, bookings with a random public Booking ID and a price
   snapshot, items, price lines, visits with a copy of the address, time-slot counters, payments and
   the webhook log; every student read takes the owner; `visits.slotCapacity` in the settings
-- [ ] 3.1 Pricing engine
+- [x] 3.1 Pricing engine: every amount worked out on the server from the student's choices and
+  settings.json, stored in one transaction with the settings version and a 30-minute expiry;
+  shared test vectors keep the pricing page's estimate in line
 - [ ] 3.2 Dates and slots
 - [ ] 3.3 Booking API
 - [ ] 3.4 Payments (Razorpay test mode)
