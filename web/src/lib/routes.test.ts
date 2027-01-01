@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { builtRoutes, isCurrentPage, mainNavigation, prefetchFor, routes } from "./routes";
+import {
+  builtRoutes,
+  isCurrentPage,
+  mainNavigation,
+  prefetchFor,
+  routes,
+  sitemapRoutes,
+} from "./routes";
 
 test.each([
   ["/", "/", true],
@@ -42,8 +49,12 @@ test("every page in the main menu is built", () => {
   for (const { href } of mainNavigation) expect(builtRoutes.has(href)).toBe(true);
 });
 
-test("no page of the account area or the booking flow counts as built yet", () => {
-  for (const href of [routes.login, routes.book, routes.dashboard, routes.bookings]) {
+test("the login, booking and dashboard pages do not count as built yet", () => {
+  for (const href of [routes.login, routes.forgotPassword, routes.book, routes.dashboard]) {
     expect(builtRoutes.has(href)).toBe(false);
   }
+});
+
+test("every page in the sitemap is built", () => {
+  for (const href of sitemapRoutes) expect(builtRoutes.has(href)).toBe(true);
 });

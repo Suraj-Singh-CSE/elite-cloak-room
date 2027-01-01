@@ -45,3 +45,11 @@ test("every page shows the link preview image", () => {
   expect(metadata.twitter).toEqual({ card: "summary_large_image" });
   expect(ogImage).toMatchObject({ url: "/opengraph-image", width: 1200, height: 630 });
 });
+
+test("public pages may be indexed; noindex keeps a page out of search results", () => {
+  expect(pageMetadata({ description: "x", path: routes.pricing }).robots).toBeUndefined();
+  expect(pageMetadata({ description: "x", path: routes.signUp, noindex: true }).robots).toEqual({
+    index: false,
+    follow: true,
+  });
+});
