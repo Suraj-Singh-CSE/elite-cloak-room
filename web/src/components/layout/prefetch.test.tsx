@@ -15,7 +15,10 @@ vi.mock("next/link", () => ({
     <a {...props} href={String(href)} data-prefetch={String(prefetch)} />
   ),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}));
 
 beforeEach(() => {
   HTMLDialogElement.prototype.close = vi.fn();
@@ -53,15 +56,16 @@ test("Link and ButtonLink preload built pages only, unless told otherwise", () =
   const prefetchOf = (name: string) => screen.getByRole("link", { name }).dataset.prefetch;
   expect(prefetchOf("Pricing")).toBe("auto");
   expect(prefetchOf("Support")).toBe("auto");
-  expect(prefetchOf("Login")).toBe("false");
-  expect(prefetchOf("Book")).toBe("false");
+  expect(prefetchOf("Login")).toBe("auto");
+  // A visitor's "Book" leads to /login?next=/book, and the login is built.
+  expect(prefetchOf("Book")).toBe("auto");
   expect(prefetchOf("Pricing, not preloaded")).toBe("false");
 });
 
 test("the navbar for a visitor preloads built pages only", () => {
   render(<Navbar socialLinks={null} />);
   expectPrefetchOnlyForBuiltPages();
-  expect(screen.getByRole("link", { name: "Login / Sign up" }).dataset.prefetch).toBe("false");
+  expect(screen.getByRole("link", { name: "Login / Sign up" }).dataset.prefetch).toBe("auto");
 });
 
 test("the navbar for a student never preloads the account pages", () => {
@@ -82,9 +86,10 @@ test("the mobile menu preloads built pages only", () => {
     />,
   );
   expectPrefetchOnlyForBuiltPages();
-  expect(screen.getByRole("link", { name: "Book Now", hidden: true }).dataset.prefetch).toBe(
-    "false",
-  );
+  // Outside an AuthProvider this is a visitor: "Book Now" leads to the login, which is built.
+  const bookNow = screen.getByRole("link", { name: "Book Now", hidden: true });
+  expect(bookNow).toHaveAttribute("href", "/login?next=/book");
+  expect(bookNow.dataset.prefetch).toBe("auto");
 });
 
 test("the footer preloads built pages only", () => {
@@ -96,5 +101,5 @@ test("the 404 page preloads built pages only", () => {
   render(<NotFound />);
   expectPrefetchOnlyForBuiltPages();
   expect(screen.getByRole("link", { name: "My bookings" }).dataset.prefetch).toBe("false");
-  expect(screen.getByRole("link", { name: "Book a pick-up" }).dataset.prefetch).toBe("false");
+  expect(screen.getByRole("link", { name: "Book a pick-up" }).dataset.prefetch).toBe("auto");
 });

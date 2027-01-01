@@ -3,8 +3,11 @@ import { expect, test } from "vitest";
 import { localSiteUrl } from "@/lib/site-url";
 import { builtRoutes, sitemapRoutes } from "@/lib/routes";
 import * as about from "./about/page";
+import * as accountPassword from "./account/password/page";
+import * as forgotPassword from "./forgot-password/page";
 import * as howItWorks from "./how-it-works/page";
 import * as itemsWeCantStore from "./items-we-cant-store/page";
+import * as login from "./login/page";
 import * as home from "./page";
 import * as pricing from "./pricing/page";
 import * as privacy from "./privacy/page";
@@ -26,6 +29,9 @@ const pages: Record<string, Metadata> = {
   "/items-we-cant-store": itemsWeCantStore.metadata,
   "/sign-up": signUp.metadata,
   "/welcome": welcome.metadata,
+  "/login": login.metadata,
+  "/forgot-password": forgotPassword.metadata,
+  "/account/password": accountPassword.metadata,
 };
 
 test("this test covers every built page", () => {
