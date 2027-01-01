@@ -2,8 +2,10 @@
 
 Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
-every later part builds on, one error format, API documentation, and the database
-tables for accounts, sessions and the audit log.
+every later part builds on, one error format, API documentation, the database
+tables for accounts, sessions and the audit log, and the security core of login:
+password hashing, access tokens, rotating refresh tokens in a cookie, refresh and
+logout.
 
 ## Run it
 
@@ -41,9 +43,23 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | `SPRING_DATASOURCE_URL` | none (`dev`: compose, from `POSTGRES_PORT` and `POSTGRES_DB`) | JDBC address of PostgreSQL. On a server with `?sslmode=require` or stronger |
 | `SPRING_DATASOURCE_USERNAME` | none (`dev`: `POSTGRES_USER`) | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | none (`dev`: `POSTGRES_PASSWORD`) | Database password |
+| `JWT_SECRET` | none (`dev`: a random key at every start) | Key that signs access tokens: base64 of at least 32 random bytes, from `openssl rand -base64 32`. The API does not start without it outside `dev`. Different on every server, never in a file of the repository |
+| `JWT_SECRET_PREVIOUS` | none | The key before the last change, still accepted. See below |
+| `ACCESS_TOKEN_LIFETIME` | `15m` | How long an access token is valid: 1 to 15 minutes |
+| `REFRESH_TOKEN_LIFETIME` | `30d` | How long a login lasts: 1 hour to 90 days. Refreshing does not make it longer |
 
 The backend reads real environment variables. It does not open the `.env` file.
-Without a database address it does not start.
+Without a database address it does not start; outside `dev`, not without `JWT_SECRET`
+either.
+
+### Change the signing key
+
+1. Set `JWT_SECRET_PREVIOUS` to the old key and `JWT_SECRET` to a new one, and restart.
+   Tokens signed with the old key keep working; new ones use the new key.
+2. After 15 minutes, every old token has run out: remove `JWT_SECRET_PREVIOUS` and restart.
+
+If a key may have leaked, skip the waiting: set only the new key. Everyone then needs a new
+access token, which the website gets by itself with the refresh cookie.
 
 It does not use Redis yet.
 
@@ -67,7 +83,16 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 ## Rules for new code
 
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
-  login, an unknown address therefore answers 401, not 404.
+  login, an unknown address therefore answers 401, not 404. Every address under
+  `/api` needs an access token in `Authorization: Bearer`, except the health check,
+  refresh and logout. Get the caller with `@AuthenticationPrincipal
+  AuthenticatedUser user` (user ID, session ID, role).
+- **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
+  Never log or return a password, a token or a hash.
+- **Sessions** only through `SessionService`: `create` after a login, `rotate`,
+  `logout`, `revoke`, `revokeAllForUser`. The refresh token goes only into the cookie
+  (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
+  get the Origin check of `SecurityConfiguration`.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -78,13 +103,13 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | Package | Contents |
 | --- | --- |
 | `health` | Health address |
-| `security` | Who may call what, CORS |
+| `security` | Who may call what, CORS, the Origin check, access tokens (`AccessTokens`, `JwtKeys`), passwords (`PasswordHasher`, `PasswordPolicy`) |
 | `web` | Error format, request ID, body limit, security headers |
 | `docs` | API documentation |
 | `settings` | Business settings |
 | `database` | Refuses a remote database address without TLS |
 | `user` | Accounts: `UserAccount` and its repository |
-| `auth` | Login sessions (refresh tokens): `LoginSession` and its repository |
+| `auth` | Login sessions (refresh tokens): `LoginSession`, `SessionService`, the cookie, refresh and logout (`AuthController`) |
 | `audit` | The audit log: `AuditLog` writes events |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
@@ -117,7 +142,16 @@ hold: [Data](../docs/architecture.md#data).
   that the code and the tables match.
 - **The tests get their database from `TestDatabase`,** through a Spring test customizer
   in `src/test/resources/META-INF/spring.factories`. It comes before every other setting,
-  so a `SPRING_DATASOURCE_URL` of your own computer is never used by a test.
+  so a `SPRING_DATASOURCE_URL` of your own computer is never used by a test. Another
+  customizer gives every test a random `JWT_SECRET`, so the tests start the API as a
+  server does, and no key is written in the repository.
+- **Access tokens with Spring Security's resource server and Nimbus**
+  (`spring-boot-starter-security-oauth2-resource-server`), not a JWT parser of our own.
+  We sign the tokens ourselves; no other login server is involved. HS256: see
+  [decisions](../docs/decisions.md).
+- **Bouncy Castle** (`bcprov-jdk18on`) only because Spring Security's
+  `Argon2PasswordEncoder` needs it. Spring Boot does not manage its version, so
+  `pom.xml` does.
 
 See [`docs/security.md`](../docs/security.md) for the security rules, and for what
 must happen when login and the server are set up.

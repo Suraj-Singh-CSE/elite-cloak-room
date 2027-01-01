@@ -29,6 +29,10 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | The database address comes from `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` | Spring Boot reads these names by itself, and the password stays out of the address, which can appear in the log |
 | 2027-01-01 | Random UUIDs made in the API, not counting numbers | IDs cannot be guessed, and an object has its ID before it is stored |
 | 2027-01-01 | Database tests use Testcontainers, or a database named in `TEST_DATABASE_URL` | The tests run against real PostgreSQL in the pipeline, and also on a computer without Docker |
+| 2027-01-01 | Access tokens are signed with HS256 (one shared key), not RS256 or EdDSA | The API both signs and checks its tokens; no other service checks them. One secret is simpler to keep and to change (`JWT_SECRET_PREVIOUS` and `kid`), and asymmetric keys would add a key pair and a JWKS address for nothing. Change to an asymmetric key when another service must check tokens without being able to make them |
+| 2027-01-01 | CSRF: the refresh cookie is checked by `Origin` and `SameSite=Strict`, not by Spring's CSRF tokens | Only two addresses read the cookie, and browsers always send `Origin` with a `POST`. Tokens would need another cookie and a header on every call of the website |
+| 2027-01-01 | Rotating a refresh token keeps the end of the login (30 days) | A stolen token cannot be kept alive forever by refreshing it; students log in again once a month |
+| 2027-01-01 | A rotated refresh token that comes back within 5 seconds is refused without ending the login | Two tabs refreshing at once would otherwise log the user out. A thief gains nothing in those seconds: the token is refused either way |
 
 ## Open
 

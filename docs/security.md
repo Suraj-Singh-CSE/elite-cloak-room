@@ -9,8 +9,9 @@ far.
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
 and `X-Forwarded-*`, which were tried by hand:
 
-- Every address except the health check answers 401 without a login. There is no
-  login yet, and no default user.
+- Every address except the health check, refresh and logout answers 401 without a
+  valid access token (since part 2.1, see [Login today](#login-today)). There is no
+  default user.
 - Errors never contain exception messages, class names or parts of the request.
   They have a random request ID, which is also in the log. An ID sent by the
   client is ignored.
@@ -25,20 +26,30 @@ and `X-Forwarded-*`, which were tried by hand:
 
 ### CSRF
 
-Spring's CSRF protection is off. It protects logins that the browser sends by
-itself, and there are none: the access token will be in the `Authorization`
-header, which another website cannot make a browser send.
+Spring's CSRF tokens are off. They protect logins that the browser sends by
+itself. The access token is in the `Authorization` header, which another website
+cannot make a browser send. The refresh token is in a cookie, which the browser
+does send by itself, so since part 2.1 (issue #3) the two addresses that read it
+are protected in four ways:
 
-The refresh token will be in a cookie. The part that builds login must therefore:
+1. The cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, with
+   `Path=/api/v1/auth`: it goes only to refresh and logout (and, later, to the
+   login addresses), never to the rest of the API. See `RefreshCookie`.
+2. `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout` are refused with 403
+   unless the request has exactly one `Origin` header that is exactly one of
+   `WEB_ORIGIN`. A request without `Origin` is refused too. See
+   `OriginCheckFilter`.
+3. CORS allows credentials only for these two addresses, only for `POST`, and only
+   for the exact addresses in `WEB_ORIGIN`. Every other address still allows no
+   credentials.
+4. `AuthEndpointsTest` proves that requests from other websites, from the API's own
+   address, with two `Origin` headers or without one are refused, and that they
+   neither rotate nor end the session.
 
-1. Set the cookie with `HttpOnly`, `Secure`, `SameSite=Strict` and a `Path` that
-   covers only the refresh and logout addresses.
-2. Refuse refresh and logout requests whose `Origin` is missing or not in
-   `WEB_ORIGIN`, or switch CSRF tokens on for these addresses.
-3. Allow credentials in the CORS rules, still for exact addresses only.
-4. Test that a request from another website is refused.
+A refused refresh never deletes the cookie: if another tab has just rotated the
+token, that would delete its new one.
 
-The code scan reports the switched-off protection as `java/spring-disabled-csrf-protection`.
+The code scan reports the switched-off tokens as `java/spring-disabled-csrf-protection`.
 [Pipeline](pipeline.md#the-csrf-alert) says how to dismiss that alert, and when to
 open it again.
 
@@ -62,7 +73,7 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
   32 bytes long. A copy of the database cannot be used to log in.
 - **Passwords:** `users.password_hash` accepts only a value that starts like an Argon2id or
   BCrypt hash, with or without the `{id}` of Spring Security. A password that was not hashed
-  cannot be stored by mistake. The hashing itself comes in part 2.1.
+  cannot be stored by mistake. `PasswordHasher` makes such hashes since part 2.1.
 - **OTP codes are not in PostgreSQL.** They will be in Redis, with an expiry (part 2.2).
 - **Random IDs:** users and sessions have random UUIDs, so IDs cannot be guessed or counted.
 - **Errors leave data out.** PostgreSQL puts the values of a refused row into its error; the
@@ -84,6 +95,53 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
 
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
+
+## Login today
+
+Built in part 2.1: everything that login needs except the login and sign-up addresses
+themselves (parts 2.3 and 2.4), OTP codes and rate limits (part 2.2). Tests cover all of it.
+
+- **Passwords** are hashed with Argon2id (`PasswordHasher`): 19 MiB of memory, 2 iterations,
+  1 thread, a 16-byte salt, the minimum that OWASP recommends. More would not fit a small
+  server with several logins at once; at most 4 hashes run at the same time, the rest wait up
+  to 10 seconds and then get 503. Stronger parameters can come later: `needsRehash` tells which
+  stored hashes to replace at the next login. Passwords are normalized to Unicode NFKC first.
+  Comparing a password with no account takes as long as with one.
+- **Password rules** (`PasswordPolicy`, design D17): 8 to 128 characters, at least one number
+  and one symbol, not the phone number of the account (with or without +91, spaces or dashes),
+  and, when it is changed, not the current password. 128 limits the cost of a hash.
+- **Access tokens** are JWTs signed with HS256, valid for 15 minutes (`ACCESS_TOKEN_LIFETIME`
+  may shorten it, never lengthen it). Claims: `iss`, `aud`, `sub` (user), `sid` (session),
+  `role`, `jti`, `iat`, `nbf`, `exp`; header `typ: at+jwt` and `kid`. Spring Security's
+  resource server and Nimbus check them: only HS256 with our key (`alg: none` and other
+  algorithms are refused), our issuer and audience, every claim present, the times right
+  within 30 seconds. Why HS256: [decisions](decisions.md).
+- **The signing key** comes only from `JWT_SECRET`: base64 of at least 32 random bytes. The API
+  does not start without it, and the error never shows the key. Only the `dev` profile makes a
+  random key when it is missing. `JWT_SECRET_PREVIOUS` keeps the old key valid after a change,
+  until its tokens run out. See [backend/README.md](../backend/README.md#change-the-signing-key).
+- **Refresh tokens** are 256 random bits; only their SHA-256 hash is stored. Each refresh
+  replaces the token (rotation) and keeps the end of the login: a login lasts 30 days
+  (`REFRESH_TOKEN_LIFETIME`), however often it is refreshed. A token that was already replaced
+  and comes back ends the whole login on every device that holds it (reuse detection) and writes
+  `REFRESH_TOKEN_REUSED` to the audit log. The row is locked while it is replaced, so of two
+  requests with the same token exactly one wins; the other arrives within 5 seconds of the
+  rotation and is refused without ending the login, so two tabs that refresh at once do not log
+  the user out. Unknown, expired and ended tokens get the same 401.
+- **Accounts:** a refresh is refused while the account is not `ACTIVE` or `locked_until` is in
+  the future. `LOCKED` and `DISABLED` also end the login; a lock that runs out by itself does not.
+- **The cookie** and CSRF: see [CSRF](#csrf). The refresh token is never in a response body, an
+  error or the log; tests capture the log to check it.
+- **Logout** ends the login of the cookie and deletes the cookie. It answers 204 every time.
+- **The audit log** gets `LOGIN_SUCCEEDED`, `LOGOUT`, `REFRESH_TOKEN_REUSED` and
+  `SESSION_REVOKED`, with session IDs and reasons only.
+
+Known limits:
+
+- An access token stays valid until it runs out, at most 15 minutes after logout or a password
+  change. Checking the session on every request would cost a database query each time.
+- Phone apps cannot use the cookie. They will need their own way to send the refresh token
+  (from the Keychain or Keystore), with its own protection, when they are built.
 
 ## The website today
 
@@ -128,15 +186,15 @@ upgrade-insecure-requests
 - [ ] Cool-down after 5 attempts (`users` has `failed_login_count` and `locked_until` since
   part 2.0; nothing uses them yet)
 - [ ] OTP expires in 5 minutes
-- [ ] Passwords hashed with Argon2 or BCrypt (since part 2.0 the database refuses any other
-  value; nothing hashes passwords yet)
+- [x] Passwords hashed with Argon2 or BCrypt (Argon2id since part 2.1, see
+  [Login today](#login-today); the database refuses any other value)
 
 ## Stolen sessions
 
-- [ ] Access tokens last 15 minutes
-- [ ] Refresh tokens rotate on use (the `sessions` table is ready for it since part 2.0: token
-  hash, family and `replaced_by`)
-- [ ] Secure cookies on web; Keychain or Keystore on phones
+- [x] Access tokens last 15 minutes (since part 2.1)
+- [x] Refresh tokens rotate on use, and a reused token ends the whole login (since part 2.1)
+- [x] Secure cookies on web (since part 2.1: `HttpOnly`, `Secure`, `SameSite=Strict`, one path)
+- [ ] Keychain or Keystore on phones
 
 ## Viewing other people's bookings
 
@@ -178,4 +236,5 @@ upgrade-insecure-requests
 - [ ] Encrypted daily backups
 - [ ] Restore tested
 - [ ] Audit log of every change (`audit_events` and `AuditLog` exist since part 2.0, for
-  accounts and sessions only; nothing writes to it yet)
+  accounts and sessions only; since part 2.1 sessions write logins, logouts, reused tokens and
+  ended sessions)

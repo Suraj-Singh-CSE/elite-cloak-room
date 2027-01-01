@@ -84,6 +84,7 @@ erDiagram
   the time.
 - **Spring Data JPA with Hibernate**, without open session in view: a request holds a database
   connection only inside a service method.
-- **The Java code is split by feature:** `user` (accounts), `auth` (sessions), `audit` (the
-  audit log, with `AuditLog` to write it).
+- **The Java code is split by feature:** `user` (accounts), `auth` (sessions, refresh and
+  logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
+  with `AuditLog` to write it).
 
