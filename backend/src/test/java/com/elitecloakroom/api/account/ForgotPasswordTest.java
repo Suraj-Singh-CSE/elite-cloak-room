@@ -250,6 +250,26 @@ class ForgotPasswordTest {
         assertThat(http.send(verify(PHONE, "123456")).statusCode()).isEqualTo(400);
     }
 
+    /**
+     * The limits of the OTP service are shared with login and sign-up. A request or a check without
+     * an account must count in them as one with an account does, or the next login from the same
+     * address (or for the same number) would tell the two apart.
+     */
+    @Test
+    void withoutAnAccountTheSharedLimitsOfTheOtpServiceCountTheSame() throws Exception {
+        assertThat(limitsCountedBy(request(PHONE)))
+                .isEqualTo(limitsCountedBy(request(UNKNOWN_PHONE)));
+        assertThat(limitsCountedBy(request(PHONE)))
+                .contains("otp-ip-hour", "otp-phone-hour", "otp-phone-day", "otp:cooldown");
+        // An email address leads to the phone of its account, which has limits of its own; the
+        // limit per address counts for both.
+        assertThat(limitsCountedBy(request(EMAIL))).contains("otp-ip-hour");
+        assertThat(limitsCountedBy(request("nobody@example.com"))).contains("otp-ip-hour");
+        assertThat(limitsCountedBy(verify(EMAIL, "000000"))).contains("otp-verify-ip-hour");
+        assertThat(limitsCountedBy(verify("nobody@example.com", "000000")))
+                .contains("otp-verify-ip-hour");
+    }
+
     // --- The whole flow ----------------------------------------------------------------------
 
     @Test
@@ -525,6 +545,22 @@ class ForgotPasswordTest {
         secrets.add(tokens.refreshToken());
         secrets.add(tokens.accessToken().value());
         return tokens;
+    }
+
+    /** The limits (and the OTP cooldown) that one request counts in, from a clean Redis. */
+    private Set<String> limitsCountedBy(HttpRequest.Builder call) throws Exception {
+        TestRedis.deleteTestKeys(redis);
+        http.send(call);
+        Set<String> counted = new java.util.TreeSet<>();
+        for (String key : redis.keys(TestRedis.PREFIX + "*")) {
+            String[] parts = key.substring(TestRedis.PREFIX.length()).split(":");
+            if (parts[0].equals("rl")) {
+                counted.add(parts[1]);
+            } else if (parts[0].equals("otp") && parts[1].equals("cooldown")) {
+                counted.add("otp:cooldown");
+            }
+        }
+        return counted;
     }
 
     private HttpRequest.Builder request(String identifier) {
