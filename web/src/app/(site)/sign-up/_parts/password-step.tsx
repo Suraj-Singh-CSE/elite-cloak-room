@@ -4,7 +4,6 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Link } from "@/components/ui/link";
 import { PasswordInput } from "@/components/ui/password-input";
 import { signUpText } from "@/content/sign-up";
@@ -33,8 +32,6 @@ export type PasswordStepProps = {
   blocked: boolean;
   notice: Notice | null;
   next?: string;
-  /** The `referral` switch of the settings file. */
-  referralEnabled: boolean;
   focusOnShow: boolean;
 };
 
@@ -52,15 +49,12 @@ export function PasswordStep({
   blocked,
   notice,
   next,
-  referralEnabled,
   focusOnShow,
 }: PasswordStepProps) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [whatsappUpdates, setWhatsappUpdates] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [referralOpen, setReferralOpen] = useState(false);
-  const [referralCode, setReferralCode] = useState("");
   const [localErrors, setLocalErrors] = useState<PasswordErrors>({});
   const [editedSinceApiError, setEditedSinceApiError] = useState<PasswordErrors>({});
   const form = useRef<HTMLFormElement>(null);
@@ -158,32 +152,10 @@ export function PasswordStep({
       />
 
       {/*
-       * Hidden while the `referral` switch is off. The API has no referral field yet: the code
-       * belongs to pricing and checkout (Phase 4), which will read and check it.
-       * TODO(Phase 4): send the code once the API accepts it.
+       * No referral code field in Phase 2, whatever the `referral` switch says: the sign-up API has
+       * no field for it, so a code typed here would be lost. TODO(Phase 4): show the field (text in
+       * signUpText.password.referral) when the sign-up API accepts a referral code.
        */}
-      {referralEnabled &&
-        (referralOpen ? (
-          <Input
-            label={text.referralCode}
-            optional
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={32}
-            value={referralCode}
-            onChange={(event) => setReferralCode(event.target.value)}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setReferralOpen(true)}
-            aria-expanded={false}
-            className="w-fit cursor-pointer rounded-xs text-body-sm leading-tight font-bold text-coral underline-offset-4 hover:underline"
-          >
-            + {text.referral}
-          </button>
-        ))}
 
       <Checkbox
         // One line as in Figma: the label is 20px wider than the form, and there is room beside it.

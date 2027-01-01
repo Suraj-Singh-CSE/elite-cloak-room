@@ -32,10 +32,10 @@ function api(overrides: Record<string, Handler> = {}) {
   });
 }
 
-function renderFlow(props: { next?: string; referralEnabled?: boolean } = {}) {
+function renderFlow(props: { next?: string } = {}) {
   return render(
     <AuthProvider>
-      <SignUpFlow referralEnabled={false} {...props} />
+      <SignUpFlow {...props} />
     </AuthProvider>,
   );
 }
@@ -480,11 +480,11 @@ test("a logged-in student without next goes to the home page", async () => {
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
 });
 
-test("the referral code shows only when the referral switch is on", async () => {
+test("no referral code field in Phase 2: the API has nowhere to put it", async () => {
   const user = userEvent.setup();
   api();
-  renderFlow({ referralEnabled: true });
+  renderFlow();
   await toPassword(user);
-  await user.click(screen.getByRole("button", { name: "+ Have a referral code?" }));
-  expect(screen.getByLabelText("Referral code (optional)")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /referral code/i })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/referral code/i)).not.toBeInTheDocument();
 });
