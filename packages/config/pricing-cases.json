@@ -1,0 +1,1039 @@
+{
+  "$comment": [
+    "Test vectors of the price, shared by the server (PricingEngine, JUnit: PricingCasesTest) and the website's estimate (estimate.ts, vitest: pricing-cases.test.ts).",
+    "Each case starts from settings.json, deep-merges its override (an array replaces the whole array), prices input on the day today and expects expected or expectedError.",
+    "Amounts are whole paise and follow the current prices of settings.json: when a price there changes, update the cases with it.",
+    "websiteSkip: why the website's estimate cannot show this case. A case without it must give the same total on the pricing page."
+  ],
+  "today": "2027-05-10",
+  "cases": [
+    {
+      "name": "basic with nothing extra",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 55900,
+        "discountPaise": 0,
+        "totalPaise": 55900,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "the design's booking (C5, D16): Basic and a cycle",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "cycle",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 85800,
+        "discountPaise": 0,
+        "totalPaise": 85800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "several add-ons, standard and bulky, in the order of settings.json",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 2,
+          "medium-box": 2,
+          "cooler": 1,
+          "trolley-bag": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Medium box × 2",
+            "quantity": 2,
+            "unitPaise": 14900,
+            "amountPaise": 29800
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Trolley / bag × 1",
+            "quantity": 1,
+            "unitPaise": 14900,
+            "amountPaise": 14900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cooler × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 2",
+            "quantity": 2,
+            "unitPaise": 29900,
+            "amountPaise": 59800
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "medium-box",
+            "quantity": 2,
+            "unitPricePaise": 14900
+          },
+          {
+            "itemId": "trolley-bag",
+            "quantity": 1,
+            "unitPricePaise": 14900
+          },
+          {
+            "itemId": "cooler",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          },
+          {
+            "itemId": "cycle",
+            "quantity": 2,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 190300,
+        "discountPaise": 0,
+        "totalPaise": 190300,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "one extra week",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 1,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "EXTRA_WEEKS",
+            "label": "Extra storage · 1 week",
+            "quantity": 1,
+            "unitPaise": 14900,
+            "amountPaise": 14900
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 70800,
+        "discountPaise": 0,
+        "totalPaise": 70800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "two extra weeks",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 2,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "EXTRA_WEEKS",
+            "label": "Extra storage · 2 weeks",
+            "quantity": 2,
+            "unitPaise": 14900,
+            "amountPaise": 29800
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 85700,
+        "discountPaise": 0,
+        "totalPaise": 85700,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "the most extra weeks",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 16,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "EXTRA_WEEKS",
+            "label": "Extra storage · 16 weeks",
+            "quantity": 16,
+            "unitPaise": 14900,
+            "amountPaise": 238400
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 294300,
+        "discountPaise": 0,
+        "totalPaise": 294300,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "too many extra weeks",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 17,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "EXTRA_WEEKS_OUT_OF_RANGE",
+      "websiteSkip": "The calculator's stepper stops at the highest number, so it cannot ask for more."
+    },
+    {
+      "name": "packing while it is switched on",
+      "override": {
+        "features": {
+          "packing": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": true,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "PACKING",
+            "label": "Packing service",
+            "quantity": 1,
+            "unitPaise": 19900,
+            "amountPaise": 19900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 75800,
+        "discountPaise": 0,
+        "totalPaise": 75800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "packing while it is switched off",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": true,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "PACKING_NOT_AVAILABLE",
+      "websiteSkip": "The calculator disables the switch while packing is off; the server refuses it."
+    },
+    {
+      "name": "same-day pick-up while it is switched on",
+      "override": {
+        "features": {
+          "sameDay": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-10",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "SAME_DAY_FEE",
+            "label": "Same-day pick-up",
+            "quantity": 1,
+            "unitPaise": 9900,
+            "amountPaise": 9900
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 65800,
+        "discountPaise": 0,
+        "totalPaise": 65800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "same-day pick-up while it is switched off",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-10",
+        "referral": false
+      },
+      "expectedError": "PICKUP_DATE_TOO_SOON",
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "tomorrow without a short-notice price",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-11",
+        "referral": false
+      },
+      "expectedError": "PICKUP_DATE_TOO_SOON",
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "tomorrow with a short-notice price",
+      "override": {
+        "visits": {
+          "shortNoticePaise": 4900
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-11",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "SHORT_NOTICE_FEE",
+            "label": "Short-notice pick-up",
+            "quantity": 1,
+            "unitPaise": 4900,
+            "amountPaise": 4900
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 60800,
+        "discountPaise": 0,
+        "totalPaise": 60800,
+        "storageDays": 60
+      },
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "the first free day",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-12",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 55900,
+        "discountPaise": 0,
+        "totalPaise": 55900,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "a date in the past",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-09",
+        "referral": false
+      },
+      "expectedError": "PICKUP_DATE_IN_PAST",
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "early bird, exactly 14 days ahead",
+      "override": {
+        "features": {
+          "earlyBird": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-24",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "DISCOUNT_EARLY_BIRD",
+            "label": "Early-bird discount · 10%",
+            "quantity": 1,
+            "unitPaise": -8580,
+            "amountPaise": -8580
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "cycle",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 85800,
+        "discountPaise": 8580,
+        "totalPaise": 77220,
+        "storageDays": 60
+      },
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price. The pricing page announces the discount in its banner only."
+    },
+    {
+      "name": "early bird, 13 days ahead is not enough",
+      "override": {
+        "features": {
+          "earlyBird": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-23",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "cycle",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 85800,
+        "discountPaise": 0,
+        "totalPaise": 85800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "early bird switched off",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-24",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "cycle",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 85800,
+        "discountPaise": 0,
+        "totalPaise": 85800,
+        "storageDays": 60
+      }
+    },
+    {
+      "name": "early bird rounds half a paisa up, for the student",
+      "override": {
+        "features": {
+          "earlyBird": true
+        },
+        "itemPrices": {
+          "bulkyPaise": 29905
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cooler": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-06-30",
+        "referral": false
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cooler × 1",
+            "quantity": 1,
+            "unitPaise": 29905,
+            "amountPaise": 29905
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "DISCOUNT_EARLY_BIRD",
+            "label": "Early-bird discount · 10%",
+            "quantity": 1,
+            "unitPaise": -8581,
+            "amountPaise": -8581
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "cooler",
+            "quantity": 1,
+            "unitPricePaise": 29905
+          }
+        ],
+        "subtotalPaise": 85805,
+        "discountPaise": 8581,
+        "totalPaise": 77224,
+        "storageDays": 60
+      },
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "referral while it is switched on",
+      "override": {
+        "features": {
+          "referral": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": true
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "DISCOUNT_REFERRAL",
+            "label": "Referral discount",
+            "quantity": 1,
+            "unitPaise": -10000,
+            "amountPaise": -10000
+          }
+        ],
+        "addOnItems": [],
+        "subtotalPaise": 55900,
+        "discountPaise": 10000,
+        "totalPaise": 45900,
+        "storageDays": 60
+      },
+      "websiteSkip": "The pricing page has no referral code."
+    },
+    {
+      "name": "referral while it is switched off",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": true
+      },
+      "expectedError": "REFERRAL_NOT_AVAILABLE",
+      "websiteSkip": "The pricing page has no referral code."
+    },
+    {
+      "name": "everything on: add-ons, packing, extra weeks, early bird and referral",
+      "override": {
+        "features": {
+          "packing": true,
+          "earlyBird": true,
+          "referral": true
+        }
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "medium-box": 1,
+          "cycle": 1
+        },
+        "packing": true,
+        "extraWeeks": 3,
+        "pickupDate": "2027-06-01",
+        "referral": true
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "PLAN",
+            "label": "Basic Plan · 60 days",
+            "quantity": 1,
+            "unitPaise": 55900,
+            "amountPaise": 55900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Medium box × 1",
+            "quantity": 1,
+            "unitPaise": 14900,
+            "amountPaise": 14900
+          },
+          {
+            "kind": "ADD_ON",
+            "label": "Cycle × 1",
+            "quantity": 1,
+            "unitPaise": 29900,
+            "amountPaise": 29900
+          },
+          {
+            "kind": "PACKING",
+            "label": "Packing service",
+            "quantity": 1,
+            "unitPaise": 19900,
+            "amountPaise": 19900
+          },
+          {
+            "kind": "VISITS",
+            "label": "Pick-up & drop-off · Free",
+            "quantity": 1,
+            "unitPaise": 0,
+            "amountPaise": 0
+          },
+          {
+            "kind": "EXTRA_WEEKS",
+            "label": "Extra storage · 3 weeks",
+            "quantity": 3,
+            "unitPaise": 14900,
+            "amountPaise": 44700
+          },
+          {
+            "kind": "DISCOUNT_EARLY_BIRD",
+            "label": "Early-bird discount · 10%",
+            "quantity": 1,
+            "unitPaise": -16530,
+            "amountPaise": -16530
+          },
+          {
+            "kind": "DISCOUNT_REFERRAL",
+            "label": "Referral discount",
+            "quantity": 1,
+            "unitPaise": -10000,
+            "amountPaise": -10000
+          }
+        ],
+        "addOnItems": [
+          {
+            "itemId": "medium-box",
+            "quantity": 1,
+            "unitPricePaise": 14900
+          },
+          {
+            "itemId": "cycle",
+            "quantity": 1,
+            "unitPricePaise": 29900
+          }
+        ],
+        "subtotalPaise": 165300,
+        "discountPaise": 26530,
+        "totalPaise": 138770,
+        "storageDays": 60
+      },
+      "websiteSkip": "The pricing page has no date, so it cannot show this; the booking flow (C3, C5) shows the server's price."
+    },
+    {
+      "name": "an item that cannot be added to Basic",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "mattress": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "NOT_AN_ADD_ON"
+    },
+    {
+      "name": "an item that does not exist",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "piano": 1
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "UNKNOWN_ITEM",
+      "websiteSkip": "The calculator lists only the items of settings.json."
+    },
+    {
+      "name": "more than 20 of one add-on",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {
+          "cycle": 21
+        },
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "QUANTITY_OUT_OF_RANGE",
+      "websiteSkip": "A limit of the booking, not shown on the pricing page."
+    },
+    {
+      "name": "the Group plan in Phase 3",
+      "input": {
+        "plan": "GROUP",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "PLAN_NOT_AVAILABLE",
+      "websiteSkip": "The calculator has no Group plan."
+    },
+    {
+      "name": "a location that does not exist",
+      "input": {
+        "plan": "BASIC",
+        "locationId": "chandigarh",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "UNKNOWN_LOCATION",
+      "websiteSkip": "The calculator has no location."
+    },
+    {
+      "name": "a location that is not live yet",
+      "override": {
+        "locations": [
+          {
+            "id": "lpu",
+            "name": "LPU Campus",
+            "city": "Phagwara",
+            "state": "Punjab",
+            "status": "coming-soon"
+          }
+        ]
+      },
+      "input": {
+        "plan": "BASIC",
+        "locationId": "lpu",
+        "addOns": {},
+        "packing": false,
+        "extraWeeks": 0,
+        "pickupDate": "2027-05-15",
+        "referral": false
+      },
+      "expectedError": "LOCATION_NOT_LIVE",
+      "websiteSkip": "The calculator has no location."
+    }
+  ]
+}

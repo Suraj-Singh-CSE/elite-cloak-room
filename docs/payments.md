@@ -12,7 +12,7 @@ sequenceDiagram
     participant S as Student's browser
     participant A as API
     participant R as Razorpay
-    S->>A: price the booking (part 3.1/3.3): AWAITING_PAYMENT, total_paise, price valid 15 min
+    S->>A: price the booking (part 3.1/3.3): AWAITING_PAYMENT, total_paise, price valid 30 min
     S->>A: POST /api/v1/bookings/{id}/payments
     A->>R: POST /v1/orders (amount = total_paise of the booking)
     R-->>A: order_...

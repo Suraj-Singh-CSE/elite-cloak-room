@@ -254,9 +254,10 @@ hold: [Data](../docs/architecture.md#data).
   drops the price's expiry, so it must be priced again.
 - **Make Booking IDs with `BookingReferences.newReference()`**, and check input with
   `BookingReferences.isValid` before a lookup.
-- **Store the price worked out by the server** with `Booking.recordQuote` and replace the
-  `BookingPriceLine`s and `BookingItem`s as a whole (`deleteByBookingId`, then `saveAll`), in the
-  same transaction.
+- **Price a booking only with `QuoteService.quote`** (see [Pricing](#pricing-part-31)). It stores
+  the price with `Booking.recordQuote` and replaces the `BookingPriceLine`s and `BookingItem`s as a
+  whole (`deleteByBookingId`, then `saveAll`), in the same transaction. Never take an amount from a
+  request.
 - **Visits copy the address** (`Visit.atSavedAddress`); never join a booking to the saved address
   for its history.
 - **Time slots:** since part 3.2, only through `SlotReservations` (see
@@ -268,58 +269,71 @@ hold: [Data](../docs/architecture.md#data).
 - The ids of items, time slots and locations come from settings.json. The database checks only
   their format; check that they exist before saving.
 
-## Payments
+## Pricing (part 3.1)
 
-Part 3.4: Razorpay's Standard Checkout, **in test mode only** (a live key stops the start unless
-`app.payments.allow-live-keys=true`). Setting up the Dashboard and running with test keys:
-[docs/payments.md](../docs/payments.md). Why: [security](../docs/security.md#payments-today).
+`PricingEngine` (package `pricing`) is the only code that works out an amount. The browser sends
+choices (plan, add-ons and quantities, packing, extra weeks, pick-up date, location), never a
+price. The engine is pure: no database and no clock; the caller passes `today`, the date in
+`business.timeZone`. Every amount is a whole number of paise in a `long`, added and multiplied with
+`Math.addExact`/`multiplyExact`, so an impossible amount throws instead of wrapping around.
 
-```text
-price (3.1/3.3) ──► POST …/payments ──► Razorpay order ──► checkout in the browser
-   AWAITING_PAYMENT     (server total)                            │
-                                                                  ▼
-                        POST …/payments/verify  ◄── payment id + signature (for the screen only)
-                        answers "processing"; never confirms
-                                                                  │
-Razorpay ──► POST /api/v1/payments/razorpay/webhook (signed) ──► CONFIRMED, or a full refund
-```
+`QuoteService.quote(userId, booking, addOns, pickupDate)` is what part 3.3 calls. In one
+transaction it locks the booking (owner-scoped), prices it, replaces its `booking_price_lines` and
+`booking_items`, stores the subtotal, discount, total, `settings_version` and `quote_expires_at`,
+and writes the audit event `BOOKING_QUOTED` (booking ID and total only). Plan, location, extra
+weeks and packing come from the booking. A `DRAFT` is priced as it is; an `AWAITING_PAYMENT`
+booking goes back to `DRAFT` (the only way `Booking` allows a new price), and the caller moves it
+to `AWAITING_PAYMENT` again, with a new Razorpay order for the new total. Any other status throws
+`BookingTransitionException`; a refused choice throws `PricingException` with a `PricingFailure`,
+and nothing is changed.
 
-| Address | Body | Answers |
-| --- | --- | --- |
-| `POST /api/v1/bookings/{bookingId}/payments` (access token) | none | 200 `{keyId, orderId, amountPaise, currency: "INR", bookingReference, prefill: {name}}`. The amount is the booking's `total_paise`, never from the request. A second call gives back the open order of the same amount (no second order). 404 for a booking of someone else (the same as a missing one); 409 `booking-not-payable`, `quote-expired`, `payment-in-progress`; 429 `too-many-attempts` (20 per user per 15 minutes); 503 `payments-unavailable`, `payment-provider-unavailable` |
-| `POST /api/v1/bookings/{bookingId}/payments/verify` (access token) | `{razorpay_order_id, razorpay_payment_id, razorpay_signature}` from the checkout | 200 `{status: "processing" \| "confirmed"}`. Checks that the order is one of this booking and the signature (HMAC-SHA256 of `order_id\|payment_id` with the key secret, constant time); records the payment id. Never confirms. 400 `payment-not-verified` (audited as `WEBHOOK_REJECTED` with `source: checkout`); 404; 429 (30 per user per 15 minutes); 503 |
-| `POST /api/v1/payments/razorpay/webhook` (no token, for Razorpay) | Razorpay's event, raw | 200 (empty) when handled, ignored or repeated. 400 for a missing, repeated or wrong `X-Razorpay-Signature` or a missing `X-Razorpay-Event-Id`, audited as `WEBHOOK_REJECTED`, nothing stored. 429 above 600 per minute per address. 500 when the server failed (Razorpay sends it again). 503 without `RAZORPAY_WEBHOOK_SECRET` |
+### The rules
 
-The webhook, in one transaction: check the signature of the raw bytes before reading JSON →
-`recordIfNew(eventId, type, sha256(body))` (0: repeated, answer 200) → lock the payment by its order
-id → lock the booking → act:
+With today's settings (packing, same day, early bird and referral switched off), a Basic booking
+with nothing extra costs ₹559 (`55900`).
 
-| Event | What happens |
-| --- | --- |
-| `payment.authorized` | Payment `AUTHORIZED`. Nothing is confirmed; capture is automatic in the Dashboard |
-| `payment.captured`, `order.paid` | Amount = the order's amount, currency INR → payment `CAPTURED` (the kind of method only) and audit `PAYMENT_CAPTURED`. Booking `AWAITING_PAYMENT` with the same total → `CONFIRMED` and audit `BOOKING_CONFIRMED`. Otherwise a full refund (below). The same payment again → nothing |
-| `payment.failed` | Payment `FAILED` with Razorpay's short reason (letters only, no numbers) and audit `PAYMENT_FAILED`. The order can still be paid |
-| `refund.processed` | Payment `PARTIALLY_REFUNDED` or `REFUNDED` with the amount refunded so far, audit `PAYMENT_REFUNDED` |
-| anything else | `IGNORED` |
+| Line (kind) | When | Amount | Label, as in C5 and D16 | Example today |
+| --- | --- | --- | --- | --- |
+| `PLAN` | always; only Basic in Phase 3 (Group and Custom: `PLAN_NOT_AVAILABLE`) | `plans.basic.pricePaise` | `Basic Plan · 60 days` | ₹559 |
+| `ADD_ON`, one per item | an item with `canBeAddOn`, quantity 1–20 (else `NOT_AN_ADD_ON`, `UNKNOWN_ITEM`, `QUANTITY_OUT_OF_RANGE`) | quantity × `itemPrices.standardPaise` or `bulkyPaise`, by the item's size | `Cycle × 1` | cycle ₹299, medium box ₹149 |
+| `PACKING` | chosen, and `features.packing` on (else `PACKING_NOT_AVAILABLE`) | `packing.pricePaise` | `Packing service` | off |
+| `VISITS` | pick-up at least `visits.freeFromDaysAhead` days ahead | 0 | `Pick-up & drop-off · Free` | 2+ days ahead |
+| `SAME_DAY_FEE` | pick-up today and `features.sameDay` on | `visits.sameDayPaise` | `Same-day pick-up` | off: today is refused |
+| `SHORT_NOTICE_FEE` | pick-up 1 to `freeFromDaysAhead − 1` days ahead and `visits.shortNoticePaise` set | `shortNoticePaise` | `Short-notice pick-up` | `null`: tomorrow is refused |
+| `EXTRA_WEEKS` | 1 to `storage.maxExtraWeeks` weeks (else `EXTRA_WEEKS_OUT_OF_RANGE`) | weeks × `storage.extraWeekPaise` | `Extra storage · 2 weeks` | 2 weeks ₹298 |
+| `DISCOUNT_EARLY_BIRD` | `features.earlyBird` on and pick-up on or after today + `discounts.earlyBird.fromDaysAhead` | − `percent` % of plan + add-ons + packing + extra weeks, rounded half up | `Early-bird discount · 10%` | off (Basic + cycle 14 days ahead: −₹85.80) |
+| `DISCOUNT_REFERRAL` | a referral and `features.referral` on (else `REFERRAL_NOT_AVAILABLE`) | − `discounts.referral.friendDiscountPaise`, at most what is left after the early bird | `Referral discount` | off; Phase 3 has no referral input |
 
-A captured payment is **refunded in full instead of confirming** (audit `PAYMENT_REFUNDED`, stage
-`requested`) when: its amount or currency is not the order's (`amount-mismatch`; the payment row is
-left as it was); the booking was priced again (`total-changed`); the booking expired, was cancelled
-or went back to a draft (`booking-not-payable`); or the booking is paid already, by another order
-or another payment of the same order (`duplicate-payment`). The refund is asked for inside the
-transaction with `X-Refund-Idempotency: ecr-refund-<payment id>-<amount>`: if Razorpay fails, the
-whole webhook is rolled back and answered 500, and Razorpay's retry asks again with the same key.
+- A pick-up date before today is never allowed (`PICKUP_DATE_IN_PAST`). A date before the free
+  ones without a fee that allows it is `PICKUP_DATE_TOO_SOON`. The short-notice fee never stands
+  in for a same-day pick-up: today needs `features.sameDay`.
+- The location must exist (`UNKNOWN_LOCATION`) and be live (`LOCATION_NOT_LIVE`).
+- Lines come in the order of the table; add-ons in the order of `items` in settings.json. Lines of
+  0 are left out, except `VISITS`. A fee replaces the `VISITS` line.
+- The subtotal is the sum of the lines that are not discounts, the discount the sum of the
+  discount lines (never above the subtotal), and the total the subtotal minus the discount.
+- `storage_days` of the booking is `storage.includedDays`; extra weeks are counted apart.
+- Taxes are included in the prices (`tax.includedInPrices`): there is no GST line. TODO once the
+  client confirms GST: show the tax part on the invoice (D16 says "Included [to confirm]").
 
-- **Never confirm a booking anywhere else.** Only `RazorpayWebhookService` calls
-  `moveTo(CONFIRMED)`.
-- **Slots:** a booking holds its places from pricing on (part 3.2, `SlotReservations`), so the
-  webhook reserves nothing when it confirms, and a late payment for an expired or cancelled booking
-  (whose places were released) is refunded. `RazorpayWebhookService.captured` has `TODO(3.3)`
-  notes: the expiry job must move a booking to `EXPIRED` under its row lock
-  (`findForSystemByIdForUpdate`) before releasing its places, so it cannot cross a confirmation.
-- **Tests** never call Razorpay: `FakeRazorpay` (the JDK's HTTP server) stands in for the API, and
-  the keys are made at run time.
-- **`RazorpayClient.fetchPayment`** reads a payment for a reconciliation job; nothing calls it yet.
+**Rounding.** Only the early-bird percentage can give a fraction of a paisa. It is rounded to whole
+paise half up, `(base × percent + 50) / 100`, so exactly half a paisa goes to the student:
+₹858.05 at 10 % gives a discount of ₹85.81. All other amounts are whole paise already.
+
+**Settings version.** `settings_version` is SHA-256, in lower-case hex, of the exact bytes of
+settings.json in the jar, worked out once at start-up (`SettingsVersion`). The raw bytes, not a
+re-written JSON, so `sha256sum packages/config/settings.json` at the commit of that time gives the
+same value. Any change of the file gives a new version.
+
+**Quote validity.** A price may be paid for `app.booking.quote-valid-for` (30 minutes by default,
+from 1 minute to 1 day); then the booking is priced again.
+
+**Shared test vectors.** [`packages/config/pricing-cases.json`](../packages/config/pricing-cases.json)
+has the cases of the table with their expected lines and totals, including switches turned on by
+an `override`. `PricingCasesTest` runs them against the engine, and `pricing-cases.test.ts` against
+the estimate of the pricing page. A case the page cannot show (it has no date, location or referral)
+has a `websiteSkip` with the reason; every other case must give the same amounts on both sides.
+The amounts follow settings.json: when a price changes, update the cases with it.
 
 ## Dates and slots (part 3.2)
 
@@ -414,6 +428,59 @@ Needs `Authorization: Bearer` (any logged-in user). 120 calls per user per minut
 The rules of `app.booking` are in `application.yaml`, not in packages/config, because the client
 has not been asked about them yet and a change there needs the website too. The horizon, closed
 dates and lead time should move to settings.json once the client decides them.
+
+## Payments
+
+Part 3.4: Razorpay's Standard Checkout, **in test mode only** (a live key stops the start unless
+`app.payments.allow-live-keys=true`). Setting up the Dashboard and running with test keys:
+[docs/payments.md](../docs/payments.md). Why: [security](../docs/security.md#payments-today).
+
+```text
+price (3.1/3.3) ──► POST …/payments ──► Razorpay order ──► checkout in the browser
+   AWAITING_PAYMENT     (server total)                            │
+                                                                  ▼
+                        POST …/payments/verify  ◄── payment id + signature (for the screen only)
+                        answers "processing"; never confirms
+                                                                  │
+Razorpay ──► POST /api/v1/payments/razorpay/webhook (signed) ──► CONFIRMED, or a full refund
+```
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/bookings/{bookingId}/payments` (access token) | none | 200 `{keyId, orderId, amountPaise, currency: "INR", bookingReference, prefill: {name}}`. The amount is the booking's `total_paise`, never from the request. A second call gives back the open order of the same amount (no second order). 404 for a booking of someone else (the same as a missing one); 409 `booking-not-payable`, `quote-expired`, `payment-in-progress`; 429 `too-many-attempts` (20 per user per 15 minutes); 503 `payments-unavailable`, `payment-provider-unavailable` |
+| `POST /api/v1/bookings/{bookingId}/payments/verify` (access token) | `{razorpay_order_id, razorpay_payment_id, razorpay_signature}` from the checkout | 200 `{status: "processing" \| "confirmed"}`. Checks that the order is one of this booking and the signature (HMAC-SHA256 of `order_id\|payment_id` with the key secret, constant time); records the payment id. Never confirms. 400 `payment-not-verified` (audited as `WEBHOOK_REJECTED` with `source: checkout`); 404; 429 (30 per user per 15 minutes); 503 |
+| `POST /api/v1/payments/razorpay/webhook` (no token, for Razorpay) | Razorpay's event, raw | 200 (empty) when handled, ignored or repeated. 400 for a missing, repeated or wrong `X-Razorpay-Signature` or a missing `X-Razorpay-Event-Id`, audited as `WEBHOOK_REJECTED`, nothing stored. 429 above 600 per minute per address. 500 when the server failed (Razorpay sends it again). 503 without `RAZORPAY_WEBHOOK_SECRET` |
+
+The webhook, in one transaction: check the signature of the raw bytes before reading JSON →
+`recordIfNew(eventId, type, sha256(body))` (0: repeated, answer 200) → lock the payment by its order
+id → lock the booking → act:
+
+| Event | What happens |
+| --- | --- |
+| `payment.authorized` | Payment `AUTHORIZED`. Nothing is confirmed; capture is automatic in the Dashboard |
+| `payment.captured`, `order.paid` | Amount = the order's amount, currency INR → payment `CAPTURED` (the kind of method only) and audit `PAYMENT_CAPTURED`. Booking `AWAITING_PAYMENT` with the same total → `CONFIRMED` and audit `BOOKING_CONFIRMED`. Otherwise a full refund (below). The same payment again → nothing |
+| `payment.failed` | Payment `FAILED` with Razorpay's short reason (letters only, no numbers) and audit `PAYMENT_FAILED`. The order can still be paid |
+| `refund.processed` | Payment `PARTIALLY_REFUNDED` or `REFUNDED` with the amount refunded so far, audit `PAYMENT_REFUNDED` |
+| anything else | `IGNORED` |
+
+A captured payment is **refunded in full instead of confirming** (audit `PAYMENT_REFUNDED`, stage
+`requested`) when: its amount or currency is not the order's (`amount-mismatch`; the payment row is
+left as it was); the booking was priced again (`total-changed`); the booking expired, was cancelled
+or went back to a draft (`booking-not-payable`); or the booking is paid already, by another order
+or another payment of the same order (`duplicate-payment`). The refund is asked for inside the
+transaction with `X-Refund-Idempotency: ecr-refund-<payment id>-<amount>`: if Razorpay fails, the
+whole webhook is rolled back and answered 500, and Razorpay's retry asks again with the same key.
+
+- **Never confirm a booking anywhere else.** Only `RazorpayWebhookService` calls
+  `moveTo(CONFIRMED)`.
+- **Slots:** a booking holds its places from pricing on (part 3.2, `SlotReservations`), so the
+  webhook reserves nothing when it confirms, and a late payment for an expired or cancelled booking
+  (whose places were released) is refunded. `RazorpayWebhookService.captured` has `TODO(3.3)`
+  notes: the expiry job must move a booking to `EXPIRED` under its row lock
+  (`findForSystemByIdForUpdate`) before releasing its places, so it cannot cross a confirmation.
+- **Tests** never call Razorpay: `FakeRazorpay` (the JDK's HTTP server) stands in for the API, and
+  the keys are made at run time.
+- **`RazorpayClient.fetchPayment`** reads a payment for a reconciliation job; nothing calls it yet.
 
 ## Redis, rate limits and OTP codes
 

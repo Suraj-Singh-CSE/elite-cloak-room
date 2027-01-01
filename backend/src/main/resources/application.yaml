@@ -201,6 +201,9 @@ app:
     few-left-threshold: 3
     # Calendar reads per user in any minute.
     availability-per-user-per-minute: 120
+    # Pricing (part 3.1), see BookingQuoteProperties: how long a price worked out by the server may
+    # be paid; then the booking is priced again.
+    quote-valid-for: 30m
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:
