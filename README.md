@@ -141,6 +141,7 @@ every change:
 | Code scan | Unsafe code in the website, the backend and the pipeline |
 | Library scan | Known vulnerabilities in npm and Java libraries |
 | Secret scan | Passwords and keys in any commit |
+| Staging files, Image (api), Image (web) | The staging scripts, compose file and Caddyfile, and both container images (not required) |
 
 The three scans also run every Monday. What to do when a check fails is in
 [`docs/pipeline.md`](docs/pipeline.md).
@@ -232,6 +233,13 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   kept as tests, a full pass in Chrome; see
   [Booking and payment attack scenarios](docs/security.md#booking-and-payment-attack-scenarios)
 
+## Staging
+
+A staging server with a public HTTPS address and Razorpay in test mode: an Oracle Cloud Always Free
+VM with Caddy, the website, the API and Redis in Docker, and Neon for PostgreSQL. It is deployed by
+hand with the **Deploy staging** workflow; the first setup, step by step, is in
+[docs/deploy-staging.md](docs/deploy-staging.md).
+
 ## What's next
 
 - **Phase 3b: Group and Custom plans,** once the client confirms their rules (what happens when a
@@ -260,6 +268,7 @@ The open items of the [security checklist](docs/security.md) that wait for them 
 - [Security checklist](docs/security.md)
 - [Payments with Razorpay (test mode)](docs/payments.md)
 - [Pipeline](docs/pipeline.md)
+- [Deploying the staging server](docs/deploy-staging.md)
 - [PostgreSQL and Redis on your own computer](docs/local-services.md)
 - [Decision log](docs/decisions.md)
 - [Reporting a vulnerability](SECURITY.md)
