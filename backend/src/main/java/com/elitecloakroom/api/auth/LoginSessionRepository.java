@@ -1,10 +1,12 @@
 package com.elitecloakroom.api.auth;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +16,15 @@ public interface LoginSessionRepository extends JpaRepository<LoginSession, UUID
 
     /** Takes the SHA-256 hash of the refresh token that the client sent. */
     Optional<LoginSession> findByTokenHash(byte[] tokenHash);
+
+    /**
+     * The same, but locks the row until the transaction ends ({@code select ... for update}). A
+     * second request with the same token waits, then sees what the first one changed. Use it only
+     * inside a transaction.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from LoginSession s where s.tokenHash = :tokenHash")
+    Optional<LoginSession> findByTokenHashForUpdate(@Param("tokenHash") byte[] tokenHash);
 
     @Query(
             "select s from LoginSession s where s.userId = :userId and s.revokedAt is null"
