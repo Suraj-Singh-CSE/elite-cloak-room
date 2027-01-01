@@ -64,7 +64,7 @@ erDiagram
 
 | Table | One row per | Notes |
 | --- | --- | --- |
-| `users` | person who can log in | Phone in E.164, unique. Email optional, unique without regard to case. Password hash optional, for accounts that log in with an OTP only. `role` is `STUDENT`, `STAFF` or `ADMIN`; `status` is `ACTIVE`, `LOCKED` or `DISABLED` |
+| `users` | person who can log in | Phone in E.164, unique. Email optional, unique without regard to case. Password hash optional, for accounts that log in with an OTP only. `role` is `STUDENT`, `STAFF` or `ADMIN`; `status` is `ACTIVE`, `LOCKED` or `DISABLED`. Since part 2.3 (`V2`): `terms_accepted_at` (the agreement to the terms at sign-up) and `whatsapp_updates` (booking updates on WhatsApp, off by default) |
 | `sessions` | refresh token | Only the SHA-256 hash of the token. Rotation keeps the `family_id` and sets `replaced_by`, so a reused token can end the whole family |
 | `audit_events` | thing that happened to an account | Never changed after it is written. `detail` is a small JSON object and never holds passwords, OTP codes or tokens |
 
@@ -86,7 +86,7 @@ erDiagram
   connection only inside a service method.
 - **The Java code is split by feature:** `user` (accounts), `auth` (sessions, refresh and
   logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
-  with `AuditLog` to write it), `account` (changing and resetting a password).
+  with `AuditLog` to write it), `signup` (sign-up), `account` (changing and resetting a password).
 
 ### Redis
 
@@ -98,9 +98,36 @@ the codes that were sent and starts the limits again.
 | `ecr:otp:code:<slot>` | hash | `mac`: HMAC of the code; `tries`: tries so far | 5 minutes after sending |
 | `ecr:otp:cooldown:<slot>` | text | `1` while a new code must wait | 30 seconds |
 | `ecr:rl:<bucket>:<window ms>:<subject>` | sorted set | one random ID per allowed call, scored by its time | after the window |
-| `ecr:ticket:<SHA-256 of purpose and ticket>` | text | the phone and the end of a reset ticket, encrypted with a key derived from the ticket (part 2.5, temporary until 2.3's shared tickets) | 10 minutes |
+| `ecr:ticket:<SHA-256 of the ticket>` | text | HMAC of the purpose and the phone, then the phone encrypted with a key derived from the ticket: a phone verified for sign-up (part 2.3) or a new password (part 2.5, 10 minutes), used once | 15 minutes after the code was checked |
 
 `<slot>` is an HMAC of the purpose and the phone, and `<subject>` an HMAC of the phone or the
 address: no key holds a phone number or an IP address. The buckets so far are `otp-ip-hour`,
-`otp-phone-hour`, `otp-phone-day` and `otp-verify-ip-hour`.
+`otp-phone-hour`, `otp-phone-day`, `otp-verify-ip-hour`, and for sign-up `sign-up-code-ip-hour`,
+`sign-up-code-phone-hour` and `sign-up-complete-ip-hour`.
+
+### Sign-up
+
+Part 2.3. Three steps, four addresses under `/api/v1/auth/sign-up` (`signup` package):
+
+```mermaid
+sequenceDiagram
+    participant W as Website
+    participant A as API
+    participant R as Redis
+    participant P as PostgreSQL
+    W->>A: start (name, phone, email)
+    A->>P: does the phone have an account?
+    A->>R: limits, cooldown, code hash (only for a new number)
+    A-->>W: 202, the same either way
+    W->>A: verify (phone, code)
+    A->>R: check the code, store the hash of a ticket
+    A-->>W: ticket
+    W->>A: complete (ticket, details, password)
+    A->>R: use the ticket up
+    A->>P: user, audit rows, session
+    A-->>W: access token and refresh cookie
+```
+
+Nothing about the person is stored before the phone is verified: the details of step 1 come again
+with step 3. See [Sign-up today](security.md#sign-up-today).
 

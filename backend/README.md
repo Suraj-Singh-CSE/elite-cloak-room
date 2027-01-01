@@ -4,8 +4,8 @@ Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
 tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
-the security core of login: password hashing, access tokens, rotating refresh tokens in
-a cookie, refresh and logout, and changing and resetting a password.
+the security core of login (password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout), sign-up, and changing and resetting a password.
 
 ## Run it
 
@@ -96,15 +96,25 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh, logout and "Forgot password". A public `POST` under `/api/v1/auth` must get the
-  Origin check of `SecurityConfiguration` too. Get the caller with `@AuthenticationPrincipal
+  refresh, logout, sign-up and "Forgot password". A public `POST` under `/api/v1/auth` must get
+  the Origin check of `SecurityConfiguration` too. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
 - **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
   Never log or return a password, a token or a hash.
 - **Sessions** only through `SessionService`: `create` after a login, `rotate`,
   `logout`, `revoke`, `revokeAllForUser`. The refresh token goes only into the cookie
-  (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
-  get the Origin check of `SecurityConfiguration`.
+  (`RefreshCookie`); an address that reads or sets the cookie must be under `/api/v1/auth`
+  and get the Origin check of `SecurityConfiguration`.
+- **A step after an OTP code** (finishing a sign-up, a new password) takes a ticket from
+  `VerifiedPhoneTickets`: `issue` after `VERIFIED`, `consume` right before the change. When the
+  client sends only the ticket, read the phone with `peekPhone` and use it up with `consumePhone`.
+- **An answer that must not reveal which way it went** (an account exists or not): wrap the work
+  in `MinimumAnswerTime.atLeast(floor, work)`, which also covers exceptions.
+- **An invalid phone number** (`InvalidPhoneNumberException`) becomes `400` with a fixed text in
+  `ApiExceptionHandler`, wherever it is thrown; catch it yourself only to name the field.
+- **Errors with a text of their own** (a sign-up screen needs more than "The request is not
+  valid."): start from `Problems.create` and set a fixed detail written in the code, as
+  `SignUpController` does. Never put input or an exception message in it.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. An answer that the website must tell apart (such as a wrong current
   password) may add a fixed `code` and detail with `ProblemWriter.write(..., detail, properties)`:
@@ -128,7 +138,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |
 | `secret` | `Pepper`: HMAC-SHA256 with the server secret |
 | `ratelimit` | `RateLimiter`: sliding-window limits in Redis |
-| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider |
+| `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider; `VerifiedPhoneTickets`: single-use proof that a phone was verified |
+| `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
@@ -169,6 +180,44 @@ hold: [Data](../docs/architecture.md#data).
 - **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
   test.
 
+## Sign-up
+
+Part 2.3, design D-B1. Four addresses, all `POST` with a JSON body, no access token, and only from
+the website (`Origin` must be one of `WEB_ORIGIN`, otherwise 403). What they guarantee:
+[Sign-up today](../docs/security.md#sign-up-today).
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `/api/v1/auth/sign-up/start` | `fullName`, `phone`, `email` (optional) | `202` `{"codeSentTo": "+91********10", "resendAfter": 30, "validFor": 300}`, the same whether or not the number has an account |
+| `/api/v1/auth/sign-up/resend` | `phone` | the same as `start` |
+| `/api/v1/auth/sign-up/verify` | `phone`, `code` | `200` `{"ticket": "…", "validFor": 900}` |
+| `/api/v1/auth/sign-up/complete` | `ticket`, `phone`, `fullName`, `email` (optional), `password`, `acceptedTerms` (must be `true`), `whatsappUpdates` (optional, default `false`) | `201` `{"accessToken": "…", "expiresIn": 900}` and the refresh cookie, like `/api/v1/auth/refresh` |
+
+Errors are RFC 9457 JSON with a fixed `detail`, a `reason` for the screen and the request ID:
+
+| Status | `reason` | When |
+| --- | --- | --- |
+| 400 | `invalid` | A field is not valid. `errors` lists `{field, message}`; the value is never repeated |
+| 400 | `code-not-accepted` | `verify`: the code is wrong, badly formed, expired, used up, or none was sent. One answer for all |
+| 400 | `verification-expired` | `complete`: the ticket is missing, unknown, expired, used, or for another phone |
+| 409 | `phone-not-available` | `complete`: the number has an account (only a verified owner gets this far) |
+| 409 | `email-not-available` | `complete`: the email address belongs to another account. The ticket still works |
+| 429 | `too-many-attempts` | A limit or the resend cooldown. `Retry-After` and `retryAfter` give the seconds |
+
+The limits are in `app.sign-up` in `application.yaml`: 10 code requests per client address and 5 per
+phone in any hour (start and resend together), and 20 attempts to finish per address in any hour.
+The limits of `app.otp` apply as well: the 30-second cooldown, 5 codes per phone per hour and 10 per
+day, and 30 code checks per address per hour. The ticket lives 15 minutes
+(`app.verified-phone-tickets.valid-for`). Every answer of `start` and `resend` takes at least
+400 ms (`app.sign-up.minimum-answer-time`), so its time does not tell whether a code was sent.
+
+For the screens (part 2.7): never show the design's step-1 state "An account with this mobile number
+already exists" (D-B5, 4), because the API never reveals it; step 2 should offer "Already have an
+account? Log in" instead.
+
+Not built here: the referral code of step 3 belongs to pricing and checkout (Phase 4); "Passwords
+don't match" is checked by the screen; "Continue with Google" is not part of Phase 2.
+
 ## Passwords: change and reset
 
 Built in part 2.5. Numbers in `app.account` of `application.yaml`; asking for a reset code uses
@@ -188,11 +237,13 @@ those of `app.otp`. Why: [security](../docs/security.md#changing-and-resetting-a
 - **Limits:** change 5 per user per 15 minutes. Request: 1 per number or email per 30 seconds,
   5 per hour, 10 per day, 20 per client address per hour. Verify: 10 per number or email and 30
   per client address per hour. Reset: 20 per client address per hour. Asking and checking take at
-  least 400 ms.
+  least 400 ms (`MinimumAnswerTime`, `app.account.minimum-answer-time`).
 - **The forgot addresses** need the `Origin` of the website, like refresh and logout, and ignore
   an `Authorization` header.
-- **Reset tickets** are kept by `PhoneTickets` / `RedisPhoneTickets` for now. TODO: replace them
-  with the shared `VerifiedPhoneTickets` of part 2.3 once it is merged.
+- **Reset tickets** come from the shared `VerifiedPhoneTickets`, with a life of 10 minutes
+  (`app.account.ticket-valid-for`). The reset sends only the ticket: the phone is read with
+  `peekPhone` before the rules are checked, and `consumePhone` uses the ticket up right before the
+  new hash is stored.
 - **`SecurityAlerts`** is told after every change and reset. `NoSecurityAlerts` sends nothing;
   Phase 5 replaces it with the WhatsApp and email alert.
 

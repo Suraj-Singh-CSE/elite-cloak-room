@@ -14,7 +14,11 @@ import java.time.Duration;
 public record OtpRequestResult(Status status, Duration retryAfter, Duration validFor) {
 
     public enum Status {
-        /** A new code was sent. An earlier code for the same phone and purpose no longer works. */
+        /**
+         * A new code was sent. An earlier code for the same phone and purpose no longer works. From
+         * {@link OtpService#requestWithoutSending}: a code would have been sent, and the cooldown
+         * has started; nothing was sent and earlier codes are untouched.
+         */
         SENT,
         /** A code was sent less than the cooldown ago. Nothing was sent. */
         COOLDOWN,
