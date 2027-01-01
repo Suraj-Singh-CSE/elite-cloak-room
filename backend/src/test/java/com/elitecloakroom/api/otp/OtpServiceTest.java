@@ -507,6 +507,40 @@ class OtpServiceTest {
     }
 
     @Test
+    void requestWithoutSendingTakesTheSameLimitsAndSendsNothing() {
+        OtpRequestResult pretended = otp.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP);
+
+        assertThat(pretended).isEqualTo(otp.request(OTHER_PHONE, OtpPurpose.LOGIN, IP));
+        sender.codes.clear();
+        assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).hasSize(1);
+        assertThat(
+                        jdbc.sql("select count(*) from audit_events where type = 'OTP_SENT'")
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(1);
+
+        // The cooldown is the same one as for a real code.
+        assertThat(otp.request(PHONE, OtpPurpose.LOGIN, IP).status()).isEqualTo(Status.COOLDOWN);
+        assertThat(otp.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP).status())
+                .isEqualTo(Status.COOLDOWN);
+        assertThat(sender.codes).isEmpty();
+    }
+
+    @Test
+    void requestWithoutSendingFailsLikeRequestWithoutAProvider() {
+        OtpService disabled =
+                new OtpService(
+                        redisCommands,
+                        rateLimiter,
+                        pepper,
+                        new DisabledOtpSender(),
+                        auditLog,
+                        properties);
+        assertThatThrownBy(() -> disabled.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP))
+                .isInstanceOf(OtpDeliveryException.class);
+    }
+
+    @Test
     void failsClosedWhenRedisIsDown() {
         try (TestRedis.Unreachable down = TestRedis.unreachable()) {
             OtpService broken =

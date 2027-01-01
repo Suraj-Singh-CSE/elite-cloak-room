@@ -143,6 +143,61 @@ public class OtpService {
      * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
      */
     public OtpRequestResult request(PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {
+        OtpRequestResult refused = takeLimits(phone, purpose, clientIp);
+        if (refused != null) {
+            return refused;
+        }
+
+        // First the audit log: if it fails, the request fails before any code exists or is sent,
+        // so a client that tries again does not cause more messages than the log shows. The
+        // cooldown stays, so a broken database is not hammered. A row may stay for a code whose
+        // delivery fails below: it records the attempt.
+        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, Map.of("purpose", purpose));
+
+        String code = newCode();
+        String codeKey = redis.key("otp", "code", slot(phone, purpose));
+        String mac = codeMac(phone, purpose, code);
+        Duration validFor = properties.validFor();
+        redis.script(STORE, List.of(codeKey), mac, Long.toString(validFor.toMillis()));
+        try {
+            sender.send(phone, purpose, code, validFor);
+        } catch (RuntimeException failed) {
+            redis.script(USE, List.of(codeKey), mac);
+            throw failed instanceof OtpDeliveryException delivery
+                    ? delivery
+                    : new OtpDeliveryException(failed);
+        }
+        return sentResult();
+    }
+
+    /**
+     * Takes every limit and the cooldown exactly as {@link #request} does, and answers the same,
+     * but makes and sends no code and writes nothing to the audit log. For a phone that must not
+     * get a code, such as one without an account on the login page: the answer, the cooldown and
+     * the limits are then the same as for a phone that gets one, so they do not reveal whether it
+     * has an account. The limits count for the phone and the address as if a code had been sent.
+     * While no SMS provider is set up it fails with 503, like {@link #request}.
+     *
+     * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
+     */
+    public OtpRequestResult requestWithoutSending(
+            PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {
+        OtpRequestResult refused = takeLimits(phone, purpose, clientIp);
+        if (refused != null) {
+            return refused;
+        }
+        if (sender instanceof DisabledOtpSender) {
+            // request() answers 503 for every phone while no provider is set up; so does this.
+            throw new OtpDeliveryException(
+                    "No OTP sender is set up (app.otp.sender is disabled). Configure an SMS"
+                            + " provider.");
+        }
+        return sentResult();
+    }
+
+    /** The limits and the cooldown of a request: {@code null} if a code may be sent now. */
+    private OtpRequestResult takeLimits(
+            PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {
         Objects.requireNonNull(phone, "phone");
         Objects.requireNonNull(purpose, "purpose");
         Objects.requireNonNull(clientIp, "clientIp");
@@ -191,27 +246,12 @@ public class OtpService {
             redis.call(() -> redis.template().delete(cooldownKey));
             return notSent(OtpRequestResult.Status.LIMITED, perPhone.retryAfter());
         }
+        return null;
+    }
 
-        // First the audit log: if it fails, the request fails before any code exists or is sent,
-        // so a client that tries again does not cause more messages than the log shows. The
-        // cooldown stays, so a broken database is not hammered. A row may stay for a code whose
-        // delivery fails below: it records the attempt.
-        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, Map.of("purpose", purpose));
-
-        String code = newCode();
-        String codeKey = redis.key("otp", "code", slot);
-        String mac = codeMac(phone, purpose, code);
-        Duration validFor = properties.validFor();
-        redis.script(STORE, List.of(codeKey), mac, Long.toString(validFor.toMillis()));
-        try {
-            sender.send(phone, purpose, code, validFor);
-        } catch (RuntimeException failed) {
-            redis.script(USE, List.of(codeKey), mac);
-            throw failed instanceof OtpDeliveryException delivery
-                    ? delivery
-                    : new OtpDeliveryException(failed);
-        }
-        return new OtpRequestResult(OtpRequestResult.Status.SENT, cooldown, validFor);
+    private OtpRequestResult sentResult() {
+        return new OtpRequestResult(
+                OtpRequestResult.Status.SENT, properties.resendCooldown(), properties.validFor());
     }
 
     /**
