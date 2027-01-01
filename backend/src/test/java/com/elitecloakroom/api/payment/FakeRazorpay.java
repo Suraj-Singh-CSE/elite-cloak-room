@@ -19,14 +19,15 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * A local stand-in for the Razorpay API, with the JDK's own HTTP server: the tests never call
  * api.razorpay.com. It answers orders, refunds and payment reads like Razorpay, remembers every
- * request, and can be told to fail or to be slow.
+ * request, and can be told to fail or to be slow. Public for {@code BookingAttackScenariosTest}.
  */
-final class FakeRazorpay implements AutoCloseable {
+public final class FakeRazorpay implements AutoCloseable {
 
     /** One request as the fake received it. */
-    record Received(String method, String path, Map<String, List<String>> headers, String body) {
+    public record Received(
+            String method, String path, Map<String, List<String>> headers, String body) {
 
-        String header(String name) {
+        public String header(String name) {
             for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
                 if (entry.getKey().equalsIgnoreCase(name)) {
                     return entry.getValue().getFirst();
@@ -46,7 +47,7 @@ final class FakeRazorpay implements AutoCloseable {
     private final AtomicReference<String> orderAnswer = new AtomicReference<>();
     private final AtomicReference<String> paymentAnswer = new AtomicReference<>();
 
-    FakeRazorpay() {
+    public FakeRazorpay() {
         try {
             server =
                     HttpServer.create(
@@ -58,15 +59,15 @@ final class FakeRazorpay implements AutoCloseable {
         server.start();
     }
 
-    String baseUrl() {
+    public String baseUrl() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
-    List<Received> received() {
+    public List<Received> received() {
         return List.copyOf(received);
     }
 
-    List<Received> received(String method, String pathStart) {
+    public List<Received> received(String method, String pathStart) {
         return received.stream()
                 .filter(request -> request.method().equals(method))
                 .filter(request -> request.path().startsWith(pathStart))
@@ -74,11 +75,11 @@ final class FakeRazorpay implements AutoCloseable {
     }
 
     /** Every call answers this status (with a body that must never be logged), until reset. */
-    void failWith(int status) {
+    public void failWith(int status) {
         failStatus.set(status);
     }
 
-    void delay(Duration delay) {
+    public void delay(Duration delay) {
         delayMillis.set(delay.toMillis());
     }
 
@@ -91,7 +92,7 @@ final class FakeRazorpay implements AutoCloseable {
         paymentAnswer.set(body);
     }
 
-    void reset() {
+    public void reset() {
         received.clear();
         failStatus.set(0);
         delayMillis.set(0);
