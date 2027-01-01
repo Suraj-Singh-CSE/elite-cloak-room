@@ -10,8 +10,15 @@ export type FieldProps = {
   /** Help text. Replaced by the error or success message when there is one. */
   hint?: string;
   error?: string;
-  success?: string;
+  /** Text, or text with a mark such as "✓" hidden from screen readers. */
+  success?: ReactNode;
 };
+
+/**
+ * default: the account screens (13px grey labels). dashboard: the student dashboard and its pop-ups,
+ * such as D17 (14px bold dark labels).
+ */
+export type FieldVariant = "default" | "dashboard";
 
 type MessageProps = Pick<FieldProps, "hint" | "error" | "success">;
 
@@ -38,7 +45,7 @@ export function fieldBoxClasses({ error, success }: MessageProps) {
       ? "outline-offset-2 outline-navy has-[:is(input,textarea):focus-visible]:outline-2"
       : "border-line inset-ring-transparent has-[:is(input,textarea):focus]:border-navy has-[:is(input,textarea):focus]:inset-ring-navy",
     error && "border-error inset-ring-error",
-    !error && success && "border-success inset-ring-success",
+    !error && Boolean(success) && "border-success inset-ring-success",
   );
 }
 
@@ -60,7 +67,7 @@ export function FieldMessage({ id, hint, error, success }: MessageProps & { id: 
           className={cn(
             "mt-2 flex gap-1.5 text-label",
             error && "font-medium text-error",
-            !error && success && "font-medium text-success",
+            !error && Boolean(success) && "font-medium text-success",
             !error && !success && "text-muted",
           )}
         >
@@ -83,13 +90,27 @@ export function Field({
   id,
   label,
   optional,
+  variant = "default",
   className,
   children,
   ...message
-}: FieldProps & { id: string; className?: string; children: ReactNode }) {
+}: FieldProps & {
+  id: string;
+  variant?: FieldVariant;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-2 block w-fit text-label font-medium text-muted">
+      <label
+        htmlFor={id}
+        className={cn(
+          "mb-2 block w-fit",
+          variant === "dashboard"
+            ? "text-body-sm leading-tight font-bold text-ink"
+            : "text-label font-medium text-muted",
+        )}
+      >
         {label}
         {optional && " (optional)"}
       </label>

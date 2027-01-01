@@ -28,3 +28,10 @@ test("the tests run the production policy", () => {
   expect(policy).not.toContain("unsafe-eval");
   expect(policy).toContain("upgrade-insecure-requests");
 });
+
+test("the policy lets pages call the API of NEXT_PUBLIC_API_URL (default: localhost:8080)", () => {
+  const policy = proxy(new NextRequest("http://localhost:3000/")).headers.get(
+    "content-security-policy",
+  );
+  expect(policy).toContain("connect-src 'self' http://localhost:8080;");
+});

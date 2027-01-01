@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.web;
 
+import com.elitecloakroom.api.user.InvalidPhoneNumberException;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -30,6 +31,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    static final String INVALID_PHONE = "Enter a valid 10-digit Indian mobile number.";
+
     /** One value that did not pass validation. */
     record FieldProblem(String field, String message) {}
 
@@ -37,6 +40,24 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
     void passOn(RuntimeException exception) {
         throw exception;
+    }
+
+    /**
+     * A phone number that is not an Indian mobile number, from {@code PhoneNumber.parse} anywhere.
+     * 400 with a fixed text and {@code reason: invalid-phone}: the number that was sent is never
+     * repeated.
+     */
+    @ExceptionHandler
+    ResponseEntity<Object> handleInvalidPhone(
+            InvalidPhoneNumberException exception, WebRequest request) {
+        ProblemDetail problem =
+                Problems.create(HttpStatus.BAD_REQUEST, ((ServletWebRequest) request).getRequest());
+        problem.setDetail(INVALID_PHONE);
+        problem.setProperty("reason", ErrorReason.INVALID_PHONE.key());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        return super.handleExceptionInternal(
+                exception, problem, headers, HttpStatus.BAD_REQUEST, request);
     }
 
     @ExceptionHandler

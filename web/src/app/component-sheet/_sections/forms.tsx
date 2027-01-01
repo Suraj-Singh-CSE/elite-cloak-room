@@ -72,6 +72,15 @@ export function Inputs() {
             error="Incorrect password. Try again or reset it."
           />
         </Example>
+        <Example caption={'variant="dashboard" success (D17)'}>
+          <PasswordInput
+            variant="dashboard"
+            label="Confirm new password"
+            autoComplete="new-password"
+            defaultValue="sample-only"
+            success="Passwords match"
+          />
+        </Example>
       </div>
 
       <GroupTitle>Textarea</GroupTitle>

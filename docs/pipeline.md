@@ -35,7 +35,9 @@ GitHub stops it after 60 days without activity; switch it on again under
 Open the check in the pull request; the red step has the reason.
 
 - **Website or Backend:** run the same command on your computer (see below). For
-  the Java format, `./mvnw spotless:apply` repairs it.
+  the Java format, `./mvnw spotless:apply` repairs it. The backend tests start PostgreSQL
+  in Docker with Testcontainers; without Docker, see
+  [database tests](local-services.md#database-tests).
 - **Local services:** the step "Show what went wrong" has the logs. The most
   common reason is a new image version in `compose.yaml`.
 - **Code scan:** the findings are under **Security → Code scanning**. Fix the
@@ -81,15 +83,23 @@ the date the check fails again.
 ### The CSRF alert
 
 The scan of the backend reports "Disabled Spring CSRF protection"
-(`java/spring-disabled-csrf-protection`). The protection is off on purpose, for the
-reasons in the [security checklist](security.md#csrf).
+(`java/spring-disabled-csrf-protection`). Spring's CSRF tokens are off on purpose:
+since part 2.1 the one cookie that logs in, the refresh cookie, is protected in
+another way, described in the [security checklist](security.md#csrf).
 
 1. Check that the alert points to `SecurityConfiguration.java`, and that it is the
    only one of this kind.
-2. Choose **Dismiss alert → Won't fix**, with the comment "No cookie logs a user
-   in. See CSRF in docs/security.md".
-3. **Open it again when the part that builds login starts**, and close it only when
-   the four points in the checklist are done.
+2. Choose **Dismiss alert → Won't fix**, with the comment "CSRF tokens are not
+   needed: the access token is sent in the Authorization header, and every address
+   under /api/v1/auth, the only path the refresh cookie is sent to or set from,
+   refuses any Origin that is not in WEB_ORIGIN. The cookie is SameSite=Strict.
+   AttackScenariosTest checks it. See CSRF in docs/security.md".
+3. Open it again if another cookie ever logs a user in, or if an address that reads
+   or sets the refresh cookie is added outside `/api/v1/auth`, where the Origin check
+   does not reach.
+
+Until part 2.1 the alert was dismissed with the comment "No cookie logs a user in";
+that reason no longer holds, so it is dismissed again with the one above.
 
 The rule itself stays on, so it still reports any other place that switches the
 protection off.

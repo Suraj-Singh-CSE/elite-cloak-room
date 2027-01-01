@@ -3,7 +3,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { routes } from "@/lib/routes";
 import NotFound, { metadata } from "./not-found";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/missing-page" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/missing-page",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}));
 
 beforeEach(() => {
   // jsdom does not have the methods of <dialog>, which the mobile menu uses.
@@ -29,7 +32,11 @@ test("the 404 page links to the home page, booking and popular pages", () => {
   const main = within(screen.getByRole("main"));
 
   expect(main.getByRole("link", { name: "Go to homepage" })).toHaveAttribute("href", routes.home);
-  expect(main.getByRole("link", { name: "Book a pick-up" })).toHaveAttribute("href", routes.book);
+  // Visitors log in first, then continue to the booking.
+  expect(main.getByRole("link", { name: "Book a pick-up" })).toHaveAttribute(
+    "href",
+    `${routes.login}?next=${routes.book}`,
+  );
 
   const popular = within(main.getByRole("navigation", { name: "Popular:" }));
   expect(

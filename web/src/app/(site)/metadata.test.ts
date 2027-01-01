@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import { expect, test } from "vitest";
 import { localSiteUrl } from "@/lib/site-url";
-import { builtRoutes } from "@/lib/routes";
+import { builtRoutes, sitemapRoutes } from "@/lib/routes";
 import * as about from "./about/page";
+import * as accountPassword from "./account/password/page";
+import * as forgotPassword from "./forgot-password/page";
 import * as howItWorks from "./how-it-works/page";
 import * as itemsWeCantStore from "./items-we-cant-store/page";
+import * as login from "./login/page";
 import * as home from "./page";
 import * as pricing from "./pricing/page";
 import * as privacy from "./privacy/page";
 import * as refundPolicy from "./refund-policy/page";
+import * as signUp from "./sign-up/page";
 import * as support from "./support/page";
 import * as terms from "./terms/page";
+import * as welcome from "./welcome/page";
 
 const pages: Record<string, Metadata> = {
   "/": home.metadata,
@@ -22,10 +27,20 @@ const pages: Record<string, Metadata> = {
   "/privacy": privacy.metadata,
   "/refund-policy": refundPolicy.metadata,
   "/items-we-cant-store": itemsWeCantStore.metadata,
+  "/sign-up": signUp.metadata,
+  "/welcome": welcome.metadata,
+  "/login": login.metadata,
+  "/forgot-password": forgotPassword.metadata,
+  "/account/password": accountPassword.metadata,
 };
 
 test("this test covers every built page", () => {
   expect(Object.keys(pages).sort()).toEqual([...builtRoutes].sort());
+});
+
+test.each(Object.entries(pages))("%s may be indexed only if it is in the sitemap", (path, metadata) => {
+  if (sitemapRoutes.has(path)) expect(metadata.robots).toBeUndefined();
+  else expect(metadata.robots).toMatchObject({ index: false });
 });
 
 test.each(Object.entries(pages))("%s has a title and its own canonical address", (path, metadata) => {

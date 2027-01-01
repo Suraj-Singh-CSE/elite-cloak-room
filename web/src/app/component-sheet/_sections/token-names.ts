@@ -20,7 +20,7 @@ export const colourGroups = [
       "plum",
     ],
   },
-  { title: "Backgrounds", names: ["white", "page", "subtle", "page-lavender"] },
+  { title: "Backgrounds", names: ["white", "page", "subtle", "page-lavender", "panel", "overlay"] },
   {
     title: "Text on light backgrounds",
     names: ["ink", "ink-light", "muted", "faint", "disabled"],
@@ -40,6 +40,7 @@ export const colourGroups = [
       "error",
       "error-soft",
       "error-strong",
+      "success-on-dark",
     ],
   },
   {
@@ -111,4 +112,4 @@ export const radiusClasses = [
   "rounded-4xl",
 ];
 
-export const shadowNames = ["control", "card", "menu", "raised", "feature", "modal"];
+export const shadowNames = ["control", "card", "menu", "raised", "feature", "popup", "modal"];

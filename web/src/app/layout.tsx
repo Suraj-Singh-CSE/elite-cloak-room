@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
+import { AuthProvider } from "@/components/auth/auth-provider";
 import { businessName, siteUrl } from "@/config/site";
 import { lato } from "@/fonts";
 import "./globals.css";
@@ -35,7 +36,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           Skip to main content
         </a>
         {/* Each layout below this one must have a <main id="main-content" tabIndex={-1}>. */}
-        {children}
+        {/* Renders the pages at once; only the parts that ask for the login state wait for it. */}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

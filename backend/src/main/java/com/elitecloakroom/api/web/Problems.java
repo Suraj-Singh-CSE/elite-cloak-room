@@ -7,13 +7,15 @@ import org.springframework.http.ProblemDetail;
 
 /**
  * Builds the body of every error answer (RFC 9457). The text depends only on the status, so an
- * answer cannot reveal an exception message, a class name or part of the request.
+ * answer cannot reveal an exception message, a class name or part of the request. A controller may
+ * replace the detail with a fixed text of its own, written in the code, never one that contains
+ * input or an exception message.
  */
-final class Problems {
+public final class Problems {
 
     private Problems() {}
 
-    static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
+    public static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
         String requestId = RequestIdFilter.requestId(request);
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail(status));
         problem.setTitle(status.getReasonPhrase());
@@ -33,6 +35,8 @@ final class Problems {
             case NOT_ACCEPTABLE -> "The answer is not available in the requested format.";
             case CONTENT_TOO_LARGE -> "The request is too large.";
             case UNSUPPORTED_MEDIA_TYPE -> "This content type is not supported.";
+            case TOO_MANY_REQUESTS -> "Too many attempts. Wait a little and try again.";
+            case SERVICE_UNAVAILABLE -> "This is not available right now. Try again in a minute.";
             default ->
                     status.is5xxServerError()
                             ? "Something went wrong. Contact support and give the request ID."

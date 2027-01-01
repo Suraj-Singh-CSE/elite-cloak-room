@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { apiOrigin } from "@/lib/api/config";
 import { contentSecurityPolicy, createNonce } from "@/lib/content-security-policy";
 
 /**
@@ -11,6 +12,7 @@ export function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy({
     nonce: createNonce(),
     isDevelopment: process.env.NODE_ENV === "development",
+    apiOrigin,
   });
 
   const requestHeaders = new Headers(request.headers);

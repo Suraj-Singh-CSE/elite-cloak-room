@@ -21,7 +21,17 @@ test("the sitemap lists every public page, with full addresses", () => {
 
 test("the sitemap leaves out the component sheet and pages that are not built", () => {
   const urls = sitemap().map(({ url }) => new URL(url).pathname);
-  for (const path of ["/component-sheet", "/login", "/book", "/dashboard", "/404"]) {
+  for (const path of [
+    "/component-sheet",
+    "/sign-up",
+    "/welcome",
+    "/login",
+    "/forgot-password",
+    "/account/password",
+    "/book",
+    "/dashboard",
+    "/404",
+  ]) {
     expect(urls).not.toContain(path);
   }
 });
