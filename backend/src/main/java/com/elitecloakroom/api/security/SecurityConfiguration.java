@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.security;
 
+import com.elitecloakroom.api.account.ForgotPasswordController;
 import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.health.HealthController;
 import com.elitecloakroom.api.signup.SignUpController;
@@ -40,8 +41,8 @@ import org.springframework.web.filter.CorsFilter;
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
  * access token in {@code Authorization: Bearer}, except the health check, the addresses that use
- * the refresh cookie instead and the sign-up addresses. Method security is on so that a rule such
- * as {@code @PreAuthorize} is never ignored without notice.
+ * the refresh cookie instead, the sign-up addresses and "Forgot password". Method security is on so
+ * that a rule such as {@code @PreAuthorize} is never ignored without notice.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -56,6 +57,19 @@ class SecurityConfiguration {
                     PathPatternRequestMatcher.pathPattern(AuthController.REFRESH),
                     PathPatternRequestMatcher.pathPattern(AuthController.LOGOUT),
                     PathPatternRequestMatcher.pathPattern(SignUpController.ALL));
+
+    /**
+     * Public addresses of the website without an access token: "Forgot password". Like the cookie
+     * addresses, they get the Origin check (part 2.4 widens it to every POST under {@code
+     * /api/v1/auth/**}) and ignore an {@code Authorization} header.
+     */
+    private static final RequestMatcher PUBLIC_AUTH_REQUESTS =
+            PathPatternRequestMatcher.withDefaults()
+                    .matcher(HttpMethod.POST, ForgotPasswordController.BASE + "/**");
+
+    /** Every address that gets the Origin check. */
+    private static final RequestMatcher ORIGIN_CHECKED_REQUESTS =
+            new OrRequestMatcher(COOKIE_REQUESTS, PUBLIC_AUTH_REQUESTS);
 
     private final ApiProperties properties;
     private final ProblemWriter problemWriter;
@@ -106,11 +120,14 @@ class SecurityConfiguration {
                                                 SignUpController.VERIFY,
                                                 SignUpController.COMPLETE)
                                         .permitAll()
+                                        // Forgot password (part 2.5).
+                                        .requestMatchers(PUBLIC_AUTH_REQUESTS)
+                                        .permitAll()
                                         .anyRequest()
                                         .authenticated())
                 .addFilterAfter(
                         new OriginCheckFilter(
-                                COOKIE_REQUESTS, properties.webOrigins(), problemWriter),
+                                ORIGIN_CHECKED_REQUESTS, properties.webOrigins(), problemWriter),
                         CorsFilter.class)
                 .oauth2ResourceServer(
                         resourceServer ->
@@ -129,12 +146,12 @@ class SecurityConfiguration {
 
     /**
      * Only the {@code Authorization} header, never a query parameter or a form field. Refresh,
-     * logout and sign-up ignore it: an old access token that the website still sends must not stop
-     * them.
+     * logout, sign-up and "Forgot password" ignore it: an old access token that the website still
+     * sends must not stop them.
      */
     private static BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
-        return request -> COOKIE_REQUESTS.matches(request) ? null : header.resolve(request);
+        return request -> ORIGIN_CHECKED_REQUESTS.matches(request) ? null : header.resolve(request);
     }
 
     /** Requests that Spring Security refuses before the filter chains, such as odd addresses. */

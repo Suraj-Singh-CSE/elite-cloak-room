@@ -65,6 +65,25 @@ public interface LoginSessionRepository extends JpaRepository<LoginSession, UUID
             @Param("now") Instant now);
 
     /**
+     * Ends every open session of a user except those of one family: the login that asked for it,
+     * for example when the password is changed.
+     *
+     * @return how many sessions were ended
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(
+            "update LoginSession s set s.revokedAt = :now, s.revokeReason = :reason,"
+                    + " s.version = s.version + 1"
+                    + " where s.userId = :userId and s.familyId <> :keepFamilyId"
+                    + " and s.revokedAt is null")
+    int revokeAllForUserExceptFamily(
+            @Param("userId") UUID userId,
+            @Param("keepFamilyId") UUID keepFamilyId,
+            @Param("reason") RevokeReason reason,
+            @Param("now") Instant now);
+
+    /**
      * Deletes sessions that expired before {@code cutoff}.
      *
      * @return how many were deleted

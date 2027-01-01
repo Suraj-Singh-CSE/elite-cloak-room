@@ -198,6 +198,17 @@ public class UserAccount {
         touch(now);
     }
 
+    /**
+     * Forgets the wrong passwords typed so far and ends a cool-down ({@code locked_until}). After a
+     * new password, the old wrong tries no longer mean anything. It does not change {@code status}:
+     * a {@code LOCKED} or {@code DISABLED} account stays so.
+     */
+    public void clearLoginFailures(Instant now) {
+        this.failedLoginCount = 0;
+        this.lockedUntil = null;
+        touch(now);
+    }
+
     public void changeRole(UserRole role, Instant now) {
         this.role = Objects.requireNonNull(role, "role");
         touch(now);

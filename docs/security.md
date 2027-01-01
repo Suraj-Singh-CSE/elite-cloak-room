@@ -9,9 +9,10 @@ far.
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
 and `X-Forwarded-*`, which were tried by hand:
 
-- Every address except the health check, refresh, logout and the four sign-up addresses
-  answers 401 without a valid access token (since part 2.1, see [Login today](#login-today);
-  sign-up since part 2.3, see [Sign-up today](#sign-up-today)). There is no default user.
+- Every address except the health check, refresh, logout, the four sign-up addresses and the three
+  "Forgot password" addresses answers 401 without a valid access token (since part 2.1, see
+  [Login today](#login-today); sign-up since part 2.3, see [Sign-up today](#sign-up-today);
+  "Forgot password" since part 2.5). There is no default user.
 - Errors never contain exception messages, class names or parts of the request.
   They have a random request ID, which is also in the log. An ID sent by the
   client is ignored.
@@ -47,6 +48,11 @@ are protected in four ways. Since part 2.3 the four sign-up addresses
    address, with two `Origin` headers or without one are refused, and that they
    neither rotate nor end the session. `SignUpEndpointsTest` proves the same for sign-up:
    no code is sent and no account is made.
+
+The three "Forgot password" addresses (part 2.5) read no cookie, but they are public and send
+SMS, so they get the same `Origin` check (`ForgotPasswordTest`). Part 2.4 widens the check to
+every `POST` under `/api/v1/auth/`. Changing the password needs the access token in the
+`Authorization` header, which another website cannot send.
 
 A refused refresh never deletes the cookie: if another tab has just rotated the
 token, that would delete its new one.
@@ -228,7 +234,8 @@ over real HTTP, with PostgreSQL and Redis.
   email address into that person's account: they never get the code.
 - **The ticket.** A right code in step 2 gives a ticket: 256 random bits, valid for 15 minutes,
   used once, bound to the phone and to sign-up (`VerifiedPhoneTickets`). Redis keeps only its
-  SHA-256 (the key) and an HMAC of the phone (the value). Step 3 checks every field, the ticket
+  SHA-256 (the key) and an HMAC of the phone (the value), followed since part 2.5 by the phone
+  encrypted with a key derived from the ticket, which only the client has. Step 3 checks every field, the ticket
   and whether the email address is free first, and uses the ticket up (`GETDEL`) right before the
   account is made; so a typing mistake does not cost a new code, and of two requests with the same
   ticket exactly one succeeds. A ticket never works for another phone.
@@ -263,6 +270,72 @@ Known limits:
 - The design's state "An account with this mobile number already exists" on step 1 (D-B5, 4)
   would reveal accounts to anyone, so the API never answers it there. See
   [decisions](decisions.md).
+
+## Changing and resetting a password today
+
+Built in part 2.5. `ChangePasswordTest` and `ForgotPasswordTest` cover everything below, over real
+HTTP, against a real PostgreSQL and Redis.
+
+**Change (D17),** `POST /api/v1/account/password`, with the access token:
+
+- At most 5 attempts per user in 15 minutes, right or wrong, counted before anything is checked:
+  a stolen access token cannot be used to guess the current password.
+- The login of the access token must still be open: a token that outlived its logout (at most
+  15 minutes) may not change the password.
+- The current password is checked with `PasswordHasher`. An account without a password (OTP login
+  only) gets 409 and is sent to "Forgot password".
+- The rules of `PasswordPolicy`, including "not the current password" and "not the phone number".
+  A 422 lists each broken rule with its code and the D17 rule it belongs to.
+- In one transaction: the new hash and `password_changed_at`, the wrong tries and the cool-down
+  forgotten, every other login ended (`PASSWORD_CHANGED`), `PASSWORD_CHANGED` audited. The login
+  that asked stays, with its whole family, because its session may have been rotated since the
+  access token was issued. If the stored hash changed in between, nothing is stored (409).
+
+**Reset (B4),** three public addresses under `/api/v1/auth/password/forgot/`:
+
+- **Nobody learns whether a number or email has an account.** The limits are checked first, the
+  same for every identifier, with the numbers of the OTP service: one request per identifier per
+  30 seconds, 5 per hour, 10 per day, 20 per client address per hour. Only then is the account
+  looked up, and a code is sent only to an `ACTIVE` account. Every request gets the same 202 with
+  the same body (`codeSentTo` is the number that was typed, masked, or `null` for an email
+  address, so the number of an account is never shown). When the OTP service refuses (its limits
+  count other purposes too) or the SMS provider fails, that is logged and the answer is still
+  202: a 429 or 503 that only known numbers can get would reveal them. Asking and checking take
+  at least 400 ms (`app.account.minimum-answer-time`), so the extra work for a known number does
+  not show in the time.
+- **An email address** leads to the phone of its account; the code goes to the phone. An email
+  is never a way to receive a code.
+- **Checking:** 30 per client address and 10 per identifier per hour, before anything else, plus
+  the 30 checks per address of the OTP service. A wrong code, an expired code, no code and no
+  account get the same 400 (`CODE_INVALID`), without tries left. A number is always checked with
+  the OTP service, with or without an account, so its limit applies to both alike.
+- **The ticket:** a right code gives a ticket of the shared `VerifiedPhoneTickets` (see
+  [Sign-up today](#sign-up-today)), valid for 10 minutes, for one use and one purpose. The reset
+  sends only the ticket, so the value in Redis also holds the phone, encrypted (AES-256-GCM) with a
+  key derived from the ticket: a copy of Redis reveals neither the ticket nor the number. The
+  phone is read without using the ticket up, the rules are checked (a broken rule keeps the ticket,
+  so the user can try another password), and only then is it used up with `GETDEL`, one step: of
+  parallel resets with one ticket, exactly one succeeds. A ticket of another purpose is refused and
+  used up. 20 resets per client address per hour.
+- **The reset** stores the new hash, forgets the wrong tries and ends the cool-down
+  (`locked_until`: the way out of a lock), ends **every** login, and audits `PASSWORD_CHANGED`
+  with `method: reset`. It does not log in; the user logs in with the new password. An account
+  that is not `ACTIVE` cannot reset.
+- **Alerts:** both call `SecurityAlerts` after the change is stored. It sends nothing until
+  Phase 5 adds the WhatsApp and email alert that D17 promises.
+- **Nothing secret** in the log, the audit log or an error: no password, code, ticket, token or
+  hash, and no phone number. The tests capture the log to check it.
+
+Known limits:
+
+- Access tokens of the ended logins keep working until they run out (at most 15 minutes), as
+  after a logout.
+- An SMS provider that takes longer than 400 ms to answer would show in the time again. It must
+  then send in the background, or the minimum time must grow.
+- The OTP service limits codes per phone for all purposes together. A phone that just got login
+  codes may get no reset code for a while, and its owner sees the same 202 as everyone else.
+- A wrong current password on D17 is not in the audit log: the list of event types has no entry
+  for it, and adding one needs a migration. It is logged with the user ID.
 
 ## The website today
 
@@ -300,15 +373,17 @@ upgrade-insecure-requests
 
 - [ ] Cloudflare in front of every public address
 - [ ] Rate limits per IP and per user (the limiter is built in part 2.2, with OTP requests limited
-  per phone and per IP; sign-up has its limits since part 2.3; login and the account addresses get
-  theirs in parts 2.4 and 2.5)
+  per phone and per IP; sign-up has its limits since part 2.3; since part 2.5, changing the
+  password is limited per user and "Forgot password" per client address and per number or email;
+  login gets its limits in part 2.4)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
 
 - [ ] Cool-down after 5 attempts (OTP codes since part 2.2: a code is deleted after 5 wrong tries,
   and a new one needs the 30-second cooldown and the limits per phone. Passwords: `users` has
-  `failed_login_count` and `locked_until` since part 2.0; the lock comes in part 2.5)
+  `failed_login_count` and `locked_until` since part 2.0; the lock comes in part 2.4, and a reset
+  or change of the password ends it since part 2.5)
 - [x] OTP expires in 5 minutes (part 2.2, see
   [OTP codes and rate limits today](#otp-codes-and-rate-limits-today))
 - [x] Passwords hashed with Argon2 or BCrypt (Argon2id since part 2.1, see
