@@ -238,6 +238,12 @@ export function SignUpFlow({ next, referralEnabled }: SignUpFlowProps) {
       setCodeError(undefined);
       setNotice({ type: "info", message: signUpText.verify.resent });
     } catch (error) {
+      if (isApiError(error) && error.status === 429 && error.retryAfter !== undefined) {
+        // Only "Resend" has to wait: its countdown shows how long, and the code can still be typed.
+        setCodeSent({ ...codeSent, resendAt: secondsFromNow(error.retryAfter) });
+        setNotice({ type: "error", error });
+        return;
+      }
       setNotice(noticeFor(error, false));
     }
   }

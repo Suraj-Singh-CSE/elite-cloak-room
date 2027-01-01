@@ -287,6 +287,21 @@ test("Resend waits for the countdown from resendAfter, then sends a new code", a
   expect(screen.getByText("Resend in 0:30")).toBeInTheDocument();
 });
 
+test("a 429 of Resend moves its countdown but still lets the code be sent", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  api({ [RESEND]: () => problem(429, { reason: "too-many-attempts", retryAfter: 600 }) });
+  renderFlow();
+  await toVerify(user);
+  act(() => vi.advanceTimersByTime(30_000));
+
+  await user.click(screen.getByRole("button", { name: "Resend code" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("try again in 10 minutes.");
+  expect(screen.getByText("Resend in 10:00")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("6-digit code"), "482719");
+  expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled();
+});
+
 test("Change goes back to step 1 with what was typed, and the same number needs no new code", async () => {
   const user = userEvent.setup();
   const { callsTo } = api();
