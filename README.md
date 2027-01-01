@@ -206,7 +206,9 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   dates, notice rules, horizon, closed days, 2-hour lead time), places left as Available / Few left
   / Full from `GET /api/v1/availability`, and `SlotReservations` for the booking API
 - [ ] 3.3 Booking API
-- [ ] 3.4 Payments (Razorpay test mode)
+- [x] 3.4 Payments (Razorpay test mode): orders for the server's total, the checkout's answer
+  checked but never trusted, the signed webhook as the only confirmation, refunds for late or
+  wrong payments; see [payments](docs/payments.md)
 - [ ] 3.5 Booking flow shell + steps 1–2
 - [ ] 3.6 Steps 3–4
 - [ ] 3.7 Step 5 + confirmation
@@ -240,6 +242,7 @@ The open items of the [security checklist](docs/security.md) that wait for them 
 
 - [Architecture](docs/architecture.md)
 - [Security checklist](docs/security.md)
+- [Payments with Razorpay (test mode)](docs/payments.md)
 - [Pipeline](docs/pipeline.md)
 - [PostgreSQL and Redis on your own computer](docs/local-services.md)
 - [Decision log](docs/decisions.md)

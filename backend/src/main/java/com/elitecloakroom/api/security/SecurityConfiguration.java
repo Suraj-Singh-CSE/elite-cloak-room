@@ -6,6 +6,7 @@ import com.elitecloakroom.api.auth.RefreshCookie;
 import com.elitecloakroom.api.availability.AvailabilityController;
 import com.elitecloakroom.api.health.HealthController;
 import com.elitecloakroom.api.login.LoginController;
+import com.elitecloakroom.api.payment.RazorpayWebhookController;
 import com.elitecloakroom.api.signup.SignUpController;
 import com.elitecloakroom.api.web.ApiProperties;
 import com.elitecloakroom.api.web.ProblemWriter;
@@ -44,8 +45,12 @@ import org.springframework.web.filter.CorsFilter;
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
  * access token in {@code Authorization: Bearer}, except the health check, refresh and logout (which
- * use the refresh cookie instead), sign-up, login and "Forgot password". Method security is on so
- * that a rule such as {@code @PreAuthorize} is never ignored without notice.
+ * use the refresh cookie instead), sign-up, login, "Forgot password" and Razorpay's webhook (which
+ * is signed instead). Method security is on so that a rule such as {@code @PreAuthorize} is never
+ * ignored without notice.
+ *
+ * <p>The payment addresses of a booking ({@code /api/v1/bookings/{id}/payments} and {@code
+ * .../verify}) need the access token like every other address; nothing opens them here.
  *
  * <p>Every address under {@code /api/v1/auth} gets the refresh cookie from the browser or sets it,
  * so all of them are protected against CSRF: {@code OriginCheckFilter} and the CORS rule with
@@ -83,7 +88,10 @@ class SecurityConfiguration {
                     post(LoginController.OTP_VERIFY),
                     post(ForgotPasswordController.REQUEST),
                     post(ForgotPasswordController.VERIFY),
-                    post(ForgotPasswordController.RESET));
+                    post(ForgotPasswordController.RESET),
+                    // Called by Razorpay's servers and checked by its signature. Not under
+                    // /api/v1/auth, so no Origin check; CORS refuses it to every website below.
+                    post(RazorpayWebhookController.PATH));
 
     private final ApiProperties properties;
     private final ProblemWriter problemWriter;
@@ -213,7 +221,8 @@ class SecurityConfiguration {
      * Not a bean, because Spring Boot would then run it a second time outside the chain. Only the
      * exact addresses of {@code WEB_ORIGIN}. Credentials (the cookie) only under {@code
      * /api/v1/auth}, and only for {@code POST}. {@code Retry-After} is readable, for the timers of
-     * the login pages.
+     * the login pages. Razorpay's webhook allows no website at all: a server sends no {@code
+     * Origin}, and a browser that does is refused with 403.
      */
     private CorsFilter corsFilter() {
         CorsConfiguration cors = new CorsConfiguration();
@@ -235,6 +244,7 @@ class SecurityConfiguration {
         // The first pattern that matches wins.
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration(COOKIE_PATHS, withCookie);
+        source.registerCorsConfiguration(RazorpayWebhookController.PATH, new CorsConfiguration());
         source.registerCorsConfiguration("/**", cors);
         CorsFilter filter = new CorsFilter(source);
         filter.setCorsProcessor(new ProblemCorsProcessor(problemWriter));

@@ -16,8 +16,10 @@ import java.util.UUID;
  * may have several, one per try. Holds ids, amounts and the kind of method only: never a card
  * number, a UPI id, a name, a phone number or a raw answer of Razorpay.
  *
- * <p>Nothing here calls Razorpay or checks a signature; that is part 3.4. The database checks the
- * id formats, that a captured payment has a payment id and a capture time, and the refunded amount.
+ * <p>Nothing here calls Razorpay or checks a signature: {@link PaymentService} and {@link
+ * RazorpayWebhookService} do (part 3.4). The status changes only from the signed webhook; the
+ * checkout may only record the payment id. The database checks the id formats, that a captured
+ * payment has a payment id and a capture time, and the refunded amount.
  */
 @Entity
 @Table(name = "payments")
@@ -88,6 +90,23 @@ public class Payment {
         this.status = PaymentStatus.CREATED;
         this.createdAt = Objects.requireNonNull(now, "now");
         this.updatedAt = now;
+    }
+
+    /**
+     * From a checkout answer whose signature was verified: the payment id, before the webhook says
+     * what became of it. The status does not change, so this never confirms anything. Does nothing
+     * once a payment id is known or the status has moved on.
+     *
+     * @return whether the id was recorded
+     */
+    public boolean recordCheckoutPaymentId(String providerPaymentId, Instant now) {
+        Objects.requireNonNull(providerPaymentId, "providerPaymentId");
+        if (this.providerPaymentId != null || status != PaymentStatus.CREATED) {
+            return false;
+        }
+        this.providerPaymentId = providerPaymentId;
+        touch(now);
+        return true;
     }
 
     /** From a verified webhook: the payment was authorised but not captured yet. */

@@ -8,6 +8,7 @@ the security core of login (password hashing, access tokens, rotating refresh to
 a cookie, refresh and logout), sign-up, the login addresses (password and OTP login with a
 cool-down after wrong passwords, "log out on all devices" and "who am I"), and changing and
 resetting a password. Part 2.9 attacked all of it; the attacks are tests (`AttackScenariosTest`).
+Phase 3 adds the booking tables (part 3.0) and payments with Razorpay in test mode (part 3.4).
 
 ## Run it
 
@@ -55,6 +56,9 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | `JWT_SECRET_PREVIOUS` | none | The key before the last change, still accepted. See below |
 | `ACCESS_TOKEN_LIFETIME` | `15m` | How long an access token is valid: 1 to 15 minutes |
 | `REFRESH_TOKEN_LIFETIME` | `30d` | How long a login lasts: 1 hour to 90 days. Refreshing does not make it longer |
+| `RAZORPAY_KEY_ID` | none | Razorpay test key id (`rzp_test_...`). Required when `features.onlinePayment` is on; a live key stops the start. See [Payments](#payments) |
+| `RAZORPAY_KEY_SECRET` | none | Secret of that key. Required with online payment on |
+| `RAZORPAY_WEBHOOK_SECRET` | none | Secret of the Razorpay webhook, at least 16 characters. Required with online payment on; without it the webhook answers 503 |
 
 The backend reads real environment variables. It does not open the `.env` file.
 Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
@@ -96,6 +100,12 @@ when a reason is missing here.
 | `password-changed-meanwhile` | 409 | change password | The password changed while this change was checked. Try again |
 | `account-not-active` | 403 | change password | The account is locked or disabled |
 | `login-ended` | 401 | change password | The login of the access token has ended. Log in again |
+| `payments-unavailable` | 503 | payments: start, verify, webhook | Online payment is switched off (`features.onlinePayment`), or the Razorpay keys (the webhook: its secret) are not set |
+| `payment-provider-unavailable` | 503 | payments: start | Razorpay did not answer in time or refused the order. Nothing was stored; try again |
+| `booking-not-payable` | 409 | payments: start | The booking does not wait for payment (a draft, confirmed, cancelled or expired), or has no total |
+| `quote-expired` | 409 | payments: start | The price of the booking has expired; price it again |
+| `payment-in-progress` | 409 | payments: start | A payment of the booking is authorised or captured already; wait for the webhook |
+| `payment-not-verified` | 400 | payments: verify | The checkout's answer is for an order of another booking, or its signature is wrong. One answer for all |
 | `password-rules` | 422 | change password, forgot reset | The new password breaks rules. `problems` lists `{reason, rule, message}`: `reason` is `too-short`, `too-long`, `no-number`, `no-symbol`, `same-as-old` or `same-as-phone`; `rule` is the line of the D17 checklist, `LENGTH`, `NUMBER_AND_SYMBOL`, `NOT_OLD`, or `NOT_PHONE` (which the checklist does not show) |
 
 Errors without a `reason` (401 without a valid access token, 403 from the `Origin` check, 404,
@@ -151,7 +161,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh, logout, sign-up, the login addresses and "Forgot password". A new address that anyone
+  refresh, logout, sign-up, the login addresses, "Forgot password" and Razorpay's webhook (checked by
+  its signature; CORS refuses it to every website). A new address that anyone
   may call goes into `WITHOUT_ACCESS_TOKEN` there; every address under `/api/v1/auth` already gets
   the Origin check. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
@@ -211,8 +222,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
 | `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository` |
 | `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository |
+| `payment` | Razorpay payments (part 3.4): `RazorpayClient`, `PaymentService` (start, checkout check), `RazorpayWebhookService` (the only place that confirms a booking), the keys (`RazorpayCredentials`), and the tables `Payment`, `PaymentWebhookEvent` with their repositories |
 | `availability` | Dates and time slots (part 3.2): `VisitCalendar` (the rules), `SlotAvailability` (places left), `SlotReservations` (reserve, release, move for the booking API), `AvailabilityController` |
-| `payment` | Razorpay payments and the log of verified webhooks: `Payment`, `PaymentWebhookEvent` and their repositories. No call to Razorpay yet (part 3.4) |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -417,6 +428,59 @@ Needs `Authorization: Bearer` (any logged-in user). 120 calls per user per minut
 The rules of `app.booking` are in `application.yaml`, not in packages/config, because the client
 has not been asked about them yet and a change there needs the website too. The horizon, closed
 dates and lead time should move to settings.json once the client decides them.
+
+## Payments
+
+Part 3.4: Razorpay's Standard Checkout, **in test mode only** (a live key stops the start unless
+`app.payments.allow-live-keys=true`). Setting up the Dashboard and running with test keys:
+[docs/payments.md](../docs/payments.md). Why: [security](../docs/security.md#payments-today).
+
+```text
+price (3.1/3.3) ──► POST …/payments ──► Razorpay order ──► checkout in the browser
+   AWAITING_PAYMENT     (server total)                            │
+                                                                  ▼
+                        POST …/payments/verify  ◄── payment id + signature (for the screen only)
+                        answers "processing"; never confirms
+                                                                  │
+Razorpay ──► POST /api/v1/payments/razorpay/webhook (signed) ──► CONFIRMED, or a full refund
+```
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/bookings/{bookingId}/payments` (access token) | none | 200 `{keyId, orderId, amountPaise, currency: "INR", bookingReference, prefill: {name}}`. The amount is the booking's `total_paise`, never from the request. A second call gives back the open order of the same amount (no second order). 404 for a booking of someone else (the same as a missing one); 409 `booking-not-payable`, `quote-expired`, `payment-in-progress`; 429 `too-many-attempts` (20 per user per 15 minutes); 503 `payments-unavailable`, `payment-provider-unavailable` |
+| `POST /api/v1/bookings/{bookingId}/payments/verify` (access token) | `{razorpay_order_id, razorpay_payment_id, razorpay_signature}` from the checkout | 200 `{status: "processing" \| "confirmed"}`. Checks that the order is one of this booking and the signature (HMAC-SHA256 of `order_id\|payment_id` with the key secret, constant time); records the payment id. Never confirms. 400 `payment-not-verified` (audited as `WEBHOOK_REJECTED` with `source: checkout`); 404; 429 (30 per user per 15 minutes); 503 |
+| `POST /api/v1/payments/razorpay/webhook` (no token, for Razorpay) | Razorpay's event, raw | 200 (empty) when handled, ignored or repeated. 400 for a missing, repeated or wrong `X-Razorpay-Signature` or a missing `X-Razorpay-Event-Id`, audited as `WEBHOOK_REJECTED`, nothing stored. 429 above 600 per minute per address. 500 when the server failed (Razorpay sends it again). 503 without `RAZORPAY_WEBHOOK_SECRET` |
+
+The webhook, in one transaction: check the signature of the raw bytes before reading JSON →
+`recordIfNew(eventId, type, sha256(body))` (0: repeated, answer 200) → lock the payment by its order
+id → lock the booking → act:
+
+| Event | What happens |
+| --- | --- |
+| `payment.authorized` | Payment `AUTHORIZED`. Nothing is confirmed; capture is automatic in the Dashboard |
+| `payment.captured`, `order.paid` | Amount = the order's amount, currency INR → payment `CAPTURED` (the kind of method only) and audit `PAYMENT_CAPTURED`. Booking `AWAITING_PAYMENT` with the same total → `CONFIRMED` and audit `BOOKING_CONFIRMED`. Otherwise a full refund (below). The same payment again → nothing |
+| `payment.failed` | Payment `FAILED` with Razorpay's short reason (letters only, no numbers) and audit `PAYMENT_FAILED`. The order can still be paid |
+| `refund.processed` | Payment `PARTIALLY_REFUNDED` or `REFUNDED` with the amount refunded so far, audit `PAYMENT_REFUNDED` |
+| anything else | `IGNORED` |
+
+A captured payment is **refunded in full instead of confirming** (audit `PAYMENT_REFUNDED`, stage
+`requested`) when: its amount or currency is not the order's (`amount-mismatch`; the payment row is
+left as it was); the booking was priced again (`total-changed`); the booking expired, was cancelled
+or went back to a draft (`booking-not-payable`); or the booking is paid already, by another order
+or another payment of the same order (`duplicate-payment`). The refund is asked for inside the
+transaction with `X-Refund-Idempotency: ecr-refund-<payment id>-<amount>`: if Razorpay fails, the
+whole webhook is rolled back and answered 500, and Razorpay's retry asks again with the same key.
+
+- **Never confirm a booking anywhere else.** Only `RazorpayWebhookService` calls
+  `moveTo(CONFIRMED)`.
+- **Slots:** a booking holds its places from pricing on (part 3.2, `SlotReservations`), so the
+  webhook reserves nothing when it confirms, and a late payment for an expired or cancelled booking
+  (whose places were released) is refunded. `RazorpayWebhookService.captured` has `TODO(3.3)`
+  notes: the expiry job must move a booking to `EXPIRED` under its row lock
+  (`findForSystemByIdForUpdate`) before releasing its places, so it cannot cross a confirmation.
+- **Tests** never call Razorpay: `FakeRazorpay` (the JDK's HTTP server) stands in for the API, and
+  the keys are made at run time.
+- **`RazorpayClient.fetchPayment`** reads a payment for a reconciliation job; nothing calls it yet.
 
 ## Redis, rate limits and OTP codes
 
