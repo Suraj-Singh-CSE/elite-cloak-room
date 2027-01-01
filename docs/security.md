@@ -608,15 +608,32 @@ random nonce each time. Next.js puts the nonce on its own scripts, so a script t
 to put into a page does not run. In production the policy is:
 
 ```text
-default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…';
-style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self';
-connect-src 'self' https://<the API>; object-src 'none'; base-uri 'self'; form-action 'self';
+default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic' https://checkout.razorpay.com;
+style-src 'self' 'nonce-…'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self';
+connect-src 'self' https://<the API>; frame-src 'self' https://api.razorpay.com
+https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self';
 frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
-- Nothing is loaded from another website. Since part 2.6 the pages may `fetch` the API, and only
-  its exact origin (`NEXT_PUBLIC_API_URL`), in `connect-src` alone. A new outside service, such as Razorpay's checkout, must
-  be added to the policy in `web/src/lib/content-security-policy.ts`, with a test.
+- Only two outside services. Since part 2.6 the pages may `fetch` the API, and only its exact origin
+  (`NEXT_PUBLIC_API_URL`), in `connect-src` alone. Since part 3.7, Razorpay's Standard Checkout:
+  its script host in `script-src` and its payment window in `frame-src`, exact `https` origins
+  without wildcards. Nothing was added to `connect-src`, `img-src` or `form-action`: Razorpay's
+  calls, images and bank pages run inside its iframe, under Razorpay's own policy. Any other new
+  service must be added in `web/src/lib/content-security-policy.ts`, with a test.
+- **How the checkout script is allowed.** With `'strict-dynamic'`, browsers that know it ignore host
+  names in `script-src`: a script runs because a trusted (nonce'd) script added it. Step 5 adds
+  `checkout.js` with `document.createElement("script")` from the website's own code (loaded by
+  Next.js under the nonce) and gives it the page's nonce too; older browsers without
+  `'strict-dynamic'` use the host in the list instead. The script is loaded only on step 5 when Pay
+  is pressed. The Razorpay entries are on every page because a policy belongs to the document: a
+  student who opens the booking flow from the home page keeps the home page's policy. Tested in
+  `content-security-policy.test.ts` and `proxy.test.ts`, and tried in Chrome in a production build
+  (the script served at its real address in the test, through the real policy) without a violation.
+- **The checkout confirms nothing.** What it answers goes to `…/payments/verify`, which only
+  answers "processing"; the page shows the confirmation only once the booking, read from the API,
+  is CONFIRMED, which only the signed webhook sets. Razorpay's own error text is never shown, and
+  the checkout's options carry the key id and the server's order and amount only (no secret).
 - `style-src-attr 'unsafe-inline'` is there because `next/image` writes a `style` attribute on every
   image. A style attribute cannot run code.
 - `next dev` also allows `eval`, inline styles and its websocket; production never does.
@@ -626,7 +643,8 @@ frame-ancestors 'none'; upgrade-insecure-requests
 - `next.config.ts` adds `nosniff`, the referrer policy, `X-Frame-Options: DENY` and the permissions
   policy to every address.
 - Tests check the policy and the headers. Every public page was also opened in Chrome, in a
-  production build, without a single violation.
+  production build, without a single violation; the booking flow's step 5 and confirmation too
+  (part 3.7).
 
 ## Login on the website today
 

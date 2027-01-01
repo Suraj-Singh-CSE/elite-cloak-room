@@ -293,8 +293,11 @@ in the sitemap, and in `builtRoutes`, so "Book Now" links are preloaded.
   keeps Continue disabled with "The next step is coming soon. Your booking is saved.", and its
   address leads back to the nearest built step. `next dev` shows the placeholder, so the flow can be
   clicked through.
-- `confirmation` (`_steps/confirmation.tsx`) is C6, shown for a paid booking (CONFIRMED and later)
-  once `built`.
+- `Provider` (optional) wraps the step's column and its `Aside` together, for state they share, as
+  C5's terms box (in the column) and Pay (in the card) do.
+- `confirmation` (`_steps/confirmation.tsx`) is C6, for a paid booking (CONFIRMED and later). It has
+  its own address, `/book/<id>/confirmed` (`confirmedPath`); a paid booking opened at a step's
+  address is sent there, and the top bar shows every step done.
 
 **How parts 3.6 and 3.7 plug in.** They replace placeholder files and touch nothing else:
 
@@ -302,14 +305,13 @@ in the sitemap, and in `builtRoutes`, so "Book Now" links are preloaded.
   `_steps/storage-step.tsx` (C4), with `built: true`. `getAvailability`, `listAddresses`,
   `createAddress` and `update({ pickup })` / `update({ return })` are ready; `slot-*` errors carry
   `error.visit`.
-- 3.7: `_steps/pay-step.tsx` (C5, with an `Aside`; `quoteBooking`, `startPayment`, `verifyPayment`)
-  and `_steps/confirmation.tsx` (C6), with `built: true`. Razorpay's checkout script needs its own
-  entry in the Content Security Policy, with a test (none is added before then).
+- 3.7 (built): `_steps/pay-step.tsx` (C5, with an `Aside` and a `Provider`) and
+  `_steps/confirmation.tsx` (C6), see [Step 5 · Review & pay](#step-5--review--pay).
 
-**What each booking shows** (`screenFor`): a DRAFT shows its steps; AWAITING_PAYMENT goes to step 5
-once it is built (until then a read-only "This booking is waiting for payment" with the API's price);
-CONFIRMED and later the confirmation once built (until then "This booking is confirmed"); CANCELLED
-and EXPIRED say so and offer a new booking.
+**What each booking shows** (`screenFor`): a DRAFT shows its steps; AWAITING_PAYMENT goes to step 5;
+CONFIRMED and later the confirmation (`/book/<id>/confirmed`); CANCELLED and EXPIRED say so and offer
+a new booking. (The read-only "waiting for payment" and "confirmed" cards of `step-screen.tsx` remain
+for a registry whose step 5 or confirmation is not built.)
 
 ### Estimate and price
 
@@ -337,8 +339,90 @@ and the current step's name, the price of a plan goes under its tagline, and the
 the step.
 
 Tests: `_flow/booking-flow.test.tsx` (entry, resume, start over, errors, steps 1–2, conflicts,
-read-only views), `_flow/steps.test.ts`, `_flow/summary.test.ts`, `lib/api/booking-api.test.ts`;
+the screens of bookings past the draft), `_flow/steps.test.ts`, `_flow/summary.test.ts`, `lib/api/booking-api.test.ts`;
 they use `src/test/booking-fixtures.tsx` and the fake API.
+
+### Step 5 · Review & pay
+
+Part 3.7: `_steps/pay-step.tsx` and `_steps/pay/` (the column `review.tsx`, the card
+`price-card.tsx`, the pop-ups `payment-dialogs.tsx`, the shared state `pay-context.tsx`, the checkout
+`razorpay.ts`), `_steps/confirmation.tsx` with `pay/calendar.ts`, and `app/book/[bookingId]/confirmed`.
+Text: `src/content/booking-pay.ts` (`bookingText.pay`).
+
+| Screen | Figma | What happens |
+| --- | --- | --- |
+| C5 · Review & pay | 2248:30 | A DRAFT that reaches step 5 is priced at once with `quoteBooking(version)` (that also holds its time slots for 30 minutes). "Your booking details": plan, items and add-ons, pick-up, storage & return, the note, the contact; "Edit" of a step that can be opened. "Price details" shows the API's `priceLines` (label and amount as they are; a free visit says "Free", a discount has a minus) and `totalPaise`: the browser adds nothing up. Under Pay, "Price and time slot held for 29:41", counted down to `quoteExpiresAt`; at 0, or when the API answers `quote-expired`, "This price has expired" with "Update price" (`quoteBooking` again). The terms box (Terms of Use, Refund & Cancellation, Items we can't store, each in a new tab) must be ticked: Pay without it says so under the box and starts nothing |
+| C9 · Payment processing | 2251:61 | "Confirming your payment…" with the amount and the Booking ID, a pop-up that cannot be closed |
+| C9 · Payment failed | 2251:75 | "Payment didn't go through" with the kind of failure (declined, not approved, connection, other; never Razorpay's own text), "Try again" and "Change method" (both open the checkout, where the method is chosen) and the WhatsApp link once the number is known |
+| Cancelled, still waiting, unavailable | (C9 style) | "Payment cancelled" (Try again, Close); "We're still waiting for Razorpay" (Check again); "Online payment isn't available yet" in the card, with Pay disabled |
+| C6 · Booking confirmed | 2248:238 | `/book/<id>/confirmed`: the mark, the Booking ID with Copy, pick-up date and slot, address, plan and add-ons, storage and return, "Paid ₹858 · UPI" (the payment's amount and kind of method), what happens next, "Back to home" and "Add to calendar" (an `.ics` file of the pick-up, made in the browser) |
+
+**How a payment goes** (`pay-context.tsx`):
+
+```text
+idle ──Pay (terms ticked)──► starting: startPayment, then checkout.js ──► checkout (Razorpay's window)
+checkout ──handler(response)──► confirming: verifyPayment(response) (for the screen only), then
+          getBooking every 2, 2, 3, 4, 5, then 8 s, for up to 2 minutes
+            ├── status CONFIRMED (or later) ──► refresh() ──► the confirmation
+            ├── DRAFT / CANCELLED / EXPIRED ──► "isn't waiting for payment any more" (refunded by the API)
+            └── 2 minutes without a decision ──► waiting ──Check again──► confirming
+checkout ──modal.ondismiss──► cancelled, or failed if payment.failed came first ──Try again──► starting
+startPayment errors: payments-unavailable ──► unavailable · payment-in-progress ──► confirming ·
+          quote-expired ──► the price expired · others (no network, Razorpay down, 429) beside Pay
+```
+
+- **Only the API decides.** Neither the checkout's `handler` nor verify's `{status: "confirmed"}`
+  shows C6: only the booking read back as CONFIRMED, which only the signed webhook sets. A failed
+  verify (`payment-not-verified`, no network) does not stop the wait either.
+- **Razorpay's window stays open after a failure** (it offers another try), so `payment.failed` is
+  only remembered; the "didn't go through" pop-up shows once the window is closed, never over it.
+- **Twice is safe.** A click while a payment starts, the price is worked out or an Edit is saved
+  does nothing; a second `startPayment` gives back the same open order. Opening step 5 while the
+  booking has a payment AUTHORIZED or CAPTURED (a reload during the wait) goes straight to
+  "Confirming…".
+- **Edit** of a priced booking sends `update({ draftStep })`: the API moves it back to DRAFT and
+  releases its time slots (the card says so), then the step opens. It is not priced again on the way
+  out; coming back to step 5 prices it again. Edit shows only for steps that can be opened, so none
+  for steps 3 and 4 until part 3.6 builds them.
+- **Pricing errors** (C9): `slot-full` and the other `slot-*` errors say why, with "Choose another
+  time slot" to step 3 (`error.visit` PICKUP) or step 4 (RETURN); `pickup-required` to step 3;
+  `booking-changed` loads the booking and prices the new version (at most twice); others offer
+  "Try again".
+- **The checkout** (`razorpay.ts`): `checkout.js` is added by the page only when Pay is pressed,
+  as a `<script src>` element with the page's nonce (read from a script of Next.js; no inline code,
+  no handler attributes), once, and again after a failure. The options are exactly `key` (the key
+  id from the API; never a secret), `order_id`, `amount` and `currency` from `startPayment`'s answer,
+  `name` "Elite Cloak Room", `description` "Booking ECR-…", `prefill: {name}`, the navy `theme`,
+  `handler` and `modal.ondismiss`.
+- **Tests**: `_steps/pay/pay-step.test.tsx` (pricing on arrival, errors and where they lead, the
+  server's lines only, countdown and "Update price", terms, the exact options with a fake
+  `window.Razorpay`, verify and the wait, verify "confirmed" alone, cancelled, failed, unavailable,
+  payment in progress, double click, Edit), `pay/razorpay.test.ts` (the script, its nonce, retries,
+  failure kinds), `pay/calendar.test.ts`, `_steps/confirmation.test.tsx` (the fields, Copy, the top
+  bar, later statuses, `noindex`), and the policy in `lib/content-security-policy.test.ts` and
+  `proxy.test.ts`.
+
+Differences from the design, and why:
+
+- **Payment method** lists UPI, cards and net banking without radio buttons: the method is chosen in
+  Razorpay's window (Standard Checkout), so a choice here would do nothing.
+- **"Referral or promo code"** is not shown: the API has no field for a code yet (`features.referral`
+  is off, Phase 4). The design's "Early-bird discount: Not applied" row is not shown either: the
+  card shows only the API's lines, and the API sends a discount line only when one applies.
+- **"Prices include taxes [to confirm]"** shows only once `tax.includedInPrices` is confirmed; "Secure
+  payment" stays. The refund days of "Payment didn't go through" show only once
+  `cancellation.refundWorkingDays` is confirmed.
+- **The contact row** shows the masked number from `/me` and has no Edit (the profile is Phase 4).
+  The review also lists the note for the team, with Edit to step 2.
+- **A note under "Your booking details"** says that Edit releases the price and the time slot.
+- **The countdown** ("Price and time slot held for …") and the expired state are not in the design.
+- **C6**: "We've sent the details to your WhatsApp and email" and "We'll remind you a day before"
+  are not shown, because no messages are sent yet; "Keep your Booking ID handy" and "Be there at your
+  slot" instead. "Go to my dashboard" becomes "Back to home" until the dashboard exists (Phase 4);
+  "Download invoice" (Phase 4) and "Share your referral code" (`features.referral` off) are hidden.
+  The Booking ID pill has a Copy button. The emoji is hidden from screen readers.
+- **C9's "still waiting", "cancelled" and "unavailable"** states are not drawn in the design; they use
+  the same pop-up (or, for "unavailable", a lavender note in the card).
 
 ## Prices, rules and contact details
 
@@ -386,7 +470,9 @@ is built: `next.config.ts` writes their values into the build.
 
 Anything from another website, such as a script, a font, an image or an API, is blocked until it is
 added to `src/lib/content-security-policy.ts`. The backend API (`NEXT_PUBLIC_API_URL`) is already in
-`connect-src`. If the browser console shows "Refused to load", that
+`connect-src`, and Razorpay's Standard Checkout (part 3.7) in `script-src`
+(`https://checkout.razorpay.com`) and `frame-src` (`'self' https://api.razorpay.com
+https://checkout.razorpay.com`); nothing else was opened for it. If the browser console shows "Refused to load", that
 is the reason.
 
 ## Design tokens

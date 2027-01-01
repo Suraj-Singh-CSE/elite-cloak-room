@@ -216,7 +216,11 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
   the address, the step registry for steps 3–5, the summary with an estimate until the server's
   price, the plan and the items and add-ons; see [the booking flow](web/README.md#booking-flow)
 - [ ] 3.6 Steps 3–4
-- [ ] 3.7 Step 5 + confirmation
+- [x] 3.7 Step 5 + confirmation: review with Edit, the server's price lines with a countdown, the
+  terms, Razorpay's checkout (loaded on step 5 only, allowed in the CSP), "Confirming your payment…"
+  until the API reads the booking as CONFIRMED (only the signed webhook confirms), the failed,
+  cancelled and unavailable states, and C6 at `/book/<id>/confirmed`; see
+  [step 5](web/README.md#step-5--review--pay)
 - [ ] 3.8 Security check and finish
 
 ## What's next
