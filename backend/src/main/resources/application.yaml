@@ -165,9 +165,25 @@ app:
     # number does not show in the time of the answer.
     minimum-answer-time: 400ms
 
-  # Bookings. See BookingQuoteProperties and backend/README.md ("Pricing").
+  # The booking calendar (part 3.2): rules the client has not been asked about yet. They may move to
+  # packages/config/settings.json once decided; see docs/decisions.md. Prices and the same-day and
+  # short-notice switches are in settings.json already.
   booking:
-    # How long a price worked out by the server may be paid; then the booking is priced again.
+    # The last pick-up date is today + this many days (Asia/Kolkata).
+    pickup-horizon-days: 90
+    # A time slot can be booked only if it starts at least this long from now.
+    same-day-lead-time: 2h
+    # Dates without pick-ups or returns, such as holidays: a list of YYYY-MM-DD.
+    closed-dates: []
+    # Weekdays without visits, such as SUNDAY. None for now.
+    closed-weekdays: []
+    # A slot with this many places left or fewer is shown as "Few left"; exact counts never leave
+    # the server.
+    few-left-threshold: 3
+    # Calendar reads per user in any minute.
+    availability-per-user-per-minute: 120
+    # Pricing (part 3.1), see BookingQuoteProperties: how long a price worked out by the server may
+    # be paid; then the booking is priced again.
     quote-valid-for: 30m
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.

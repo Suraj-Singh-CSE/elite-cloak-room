@@ -107,7 +107,8 @@ alone, without foreign keys.
   logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
   with `AuditLog` to write it), `signup` (sign-up), `account` (changing and resetting a password),
   and since part 3.0 `address` (saved addresses), `booking` (bookings, items, price lines, visits,
-  slot counters, `BookingStatus`, `BookingReferences`) and `payment` (payments and webhook events).
+  slot counters, `BookingStatus`, `BookingReferences`), `payment` (payments and webhook events)
+  and, since part 3.2, `availability` (dates and time slots).
 - **Reads for a student take the owner.** The booking, address and payment repositories have no
   `findById`: a student's read is `findByIdAndUserId`, `findByReferenceAndUserId` or
   `...ForOwner(bookingId, userId)`, so a booking of someone else looks like one that does not
@@ -116,6 +117,34 @@ alone, without foreign keys.
 - **Money and snapshots.** A booking keeps the price worked out when it was priced, line by line,
   and each visit keeps a copy of its address. A later change of settings.json or of a saved address
   never changes a booking.
+
+### Time slots (part 3.2)
+
+Which dates and slots may be booked is worked out by `VisitCalendar` from settings.json
+(`visits`, `storage`, `features.sameDay`) and `app.booking` in application.yaml, in Asia/Kolkata.
+Whether a place is left comes from `visit_slot_counters`. The website reads both from
+`GET /api/v1/availability`, which shows places only as `AVAILABLE`, `FEW_LEFT` or `FULL`.
+
+A visit holds one place in its counter while its booking holds slots; the booking API (part 3.3)
+changes the counter only through `SlotReservations`, in the transaction that saves the booking:
+
+```mermaid
+stateDiagram-v2
+    [*] --> NotHeld: DRAFT (date and slot chosen, nothing reserved)
+    NotHeld --> Held: priced, DRAFT → AWAITING_PAYMENT (reserve, or refuse when FULL)
+    Held --> NotHeld: priced again (→ DRAFT), EXPIRED, CANCELLED (release)
+    Held --> Held: CONFIRMED, PICKED_UP, IN_STORAGE, OUT_FOR_DELIVERY (keep); new date or slot (move)
+    Held --> Done: visit DONE, MISSED or CANCELLED (the counter of a past slot stays as history)
+    Done --> [*]
+```
+
+- **The counter equals the number of visits holding a place.** `SlotReservations.sync(before,
+  after)` takes the place held before and after a change (`heldBy(status, visit)`) and reserves,
+  moves, releases or does nothing. A retried request changes nothing; a parallel copy fails the
+  booking's `@Version` check and its counter change rolls back with it.
+- **A move takes the new place before it gives back the old one,** in one transaction, so a
+  student never loses a slot to a full one.
+- **"Decide later"** is a booking without a return visit; the return is reserved when it is added.
 
 ### Redis
 
