@@ -39,7 +39,7 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/lib/api` | The API client: login state in memory, refresh, typed calls, errors; see [Login and the API](#login-and-the-api) |
 | `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5, the parts of the account screens (`AccountLayout`, `PasswordChecklist`, `StepProgress`, `CodeForm`, `form-parts.tsx`), and the D17 and D18 pop-ups with `LogoutFlow` |
-| `src/test` | Helpers for tests, such as a fake API |
+| `src/test` | Helpers for tests, such as a fake API, and the security checks that cover several pages (see [Tests](#tests)) |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
@@ -404,6 +404,11 @@ fails if it is missing.
 `npm test` runs Vitest with Testing Library in a simulated browser. Tests sit
 next to the component, for example `button.test.tsx`, and check behaviour such
 as labels, keyboard use and blocked clicks. They do not check how things look.
+
+Checks that cover several pages sit in `src/test`: since part 2.9, that no token, password, code or
+ticket is written anywhere during login, sign-up and "Forgot password", that `?next=` never leads to
+another site, and that the login pages get the Content Security Policy and the code has no inline
+script or event handler. A new login page or flow belongs in them.
 
 ## Font
 
