@@ -38,7 +38,7 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/lib/api` | The API client: login state in memory, refresh, typed calls, errors; see [Login and the API](#login-and-the-api) |
-| `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5, and the parts of the account screens: `AccountLayout`, `PasswordChecklist`, `StepProgress` |
+| `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5, the parts of the account screens (`AccountLayout`, `PasswordChecklist`, `StepProgress`, `CodeForm`, `form-parts.tsx`), and the D17 and D18 pop-ups with `LogoutFlow` |
 | `src/test` | Helpers for tests, such as a fake API |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
@@ -98,16 +98,17 @@ To try login on your own computer, start PostgreSQL, Redis and the backend with 
   `error-reasons.test.ts` fail until it has a message.
 - **Protected pages:** wrap the content in `<RequireAuth>`. A visitor is sent to
   `/login?next=<the page>`; the login page sends them back with `safeNextPath`, which accepts only a
-  path on this site (no `//`, backslashes, schemes or encoded tricks) and falls back to
-  `/dashboard`.
+  path on this site (no `//`, backslashes, schemes or encoded tricks) and falls back to the home
+  page (`defaultNextPath`; the dashboard once it exists, Phase 4). A refused `next` is dropped from
+  `loginHref`, which then gives plain `/login`.
 - **"Book Now"**: `ButtonLink` and `Link` to `/book` lead a visitor to `/login?next=/book` and a
   logged-in student to `/book`, by themselves (`AuthAwareLink`, `needsLogin` in
   `src/lib/auth-links.ts`).
 - **Navbar:** `SiteShell` uses `SiteNavbar`, which shows "Login / Sign up" to visitors and the
   account chip and menu (D-B6) to a logged-in student. While the login is checked, "Login / Sign up"
-  keeps its place but is hidden. "Logout" logs out at once; to ask first (the D18 popup), wrap the
-  layout in `<LogoutRequestProvider onLogoutRequest={openPopup}>` and call `logout()` when the
-  student confirms.
+  keeps its place but is hidden. `SiteShell` wraps everything in `LogoutFlow`, so "Logout" opens the
+  D18 pop-up first (see [Log out](#log-out-d18)). Another layout, such as the dashboard's, wraps its
+  navbar in `LogoutFlow` too.
 
 ### Rules
 
@@ -148,6 +149,90 @@ fields have no `name`, so a form sent before JavaScript has loaded sends nothing
 - **Logged-in visitors** of `/sign-up` go to `next` or the home page.
 - **Search engines:** both pages use `pageMetadata({ …, noindex: true })` and are in `builtRoutes`
   (links to them are preloaded) but not in `sitemapRoutes` (the sitemap).
+
+### Login screens
+
+`/login` (D-B2 in Figma) is `app/(site)/login/_parts/login-flow.tsx`: the Password and OTP tabs and
+the "Enter the code" step, as state of one page. As on sign-up, nothing typed goes into the address
+and the fields have no `name`.
+
+| Screen | Figma | What happens |
+| --- | --- | --- |
+| Password tab | 2215:474 | "Email or mobile number" and the password with show/hide, then `loginWithPassword`. "Forgot password?" goes to `/forgot-password`, "New here? Create an account" to `signUpHref(next)`, both keeping `next`. The password is cleared after every attempt |
+| OTP tab | 2226:28 | The mobile number (+91), then `requestLoginOtp` |
+| Enter the code | 2226:144 | `OtpInput`, the masked number from the API with "Change", "Resend" after the countdown from `resendAfter`, then `loginWithOtp`. Going back with the same number while its code is fresh sends no new code |
+| From "Book Now" | 2226:246 | When `next` is `/book` or below it: the lavender banner "Login or sign up to continue your booking." and "Login to continue booking." |
+
+- **After login:** `loginWithTokens`, then `router.replace(safeNextPath(next))`: `next` when it is a
+  safe path on this site, otherwise the home page. `next` is checked on the server first
+  (`page.tsx`); a refused value is dropped from every link. A logged-in visitor of `/login` is sent
+  there at once.
+- **Errors** (D-B5) come from `messageForError`: `wrong-credentials` under the password field (one
+  message for an unknown account and a wrong password); `password-login-paused` as a banner that
+  counts down from `retryAfter`, with "Log in with a code", which opens the OTP tab with the number
+  if one was typed; `too-many-attempts` and `resend-cooldown` count down with the button disabled;
+  `code-not-accepted` under the code; `invalid-phone` under the number; no network and 503 as a
+  banner.
+- **Not built:** "Remember me" (every login lasts up to 30 days, the refresh token's life) and
+  "Continue with Google" (`googleLogin` is off and not part of Phase 2). The plan named in the
+  design's banner ("Your plan (Basic · ₹559) is saved") comes with the booking flow (Phase 4).
+
+### Forgot password
+
+`/forgot-password` (D-B4) is `app/(site)/forgot-password/_parts/forgot-password-flow.tsx`, also
+state of one page.
+
+| Step | Figma | What happens |
+| --- | --- | --- |
+| 1 · Number or email | 2221:294 | Checked in the browser (`lib/identifiers.ts`), then `forgotPasswordRequest`. "← Back to login" keeps `next` |
+| 2 · Code | 2221:404 | "If +91 ***** ***10 belongs to an account, we've sent a 6-digit code to it" (for an email: "…to its mobile number"): the API answers the same for every identifier, so the screen never says whether an account exists. `forgotPasswordVerify` gives the ticket, kept only in React state |
+| 3 · New password | 2221:506 | Password and confirmation with the checklist of sign-up (instead of the design's one-line hint), then `forgotPasswordReset`. A `password-rules` error keeps the ticket; `verification-expired` goes back to step 1 with an info banner |
+| 4 · Done | 2221:614 | "Go to login", keeping `next`. If this browser was logged in, it logs out here, because the reset ended every login |
+
+Logged-in students may use it too: D17 links to it for a forgotten current password.
+
+### Change password (D17)
+
+`ChangePasswordDialog` (`components/auth/change-password-dialog.tsx`, 2335:199) is the pop-up of
+the dashboard: current password ("Forgot your current password? Reset with phone OTP →" goes to
+`/forgot-password`), new password with the strength bar (`lib/password-strength.ts`, only a hint)
+and the checklist ("Not the same as your old password" instead of "Not your mobile number", which
+the dashboard cannot check), confirmation with "Passwords match", and the safety note. It calls
+`changePassword`; on success it closes and the page shows the D17 toast "Password updated. Other
+devices were logged out." (`Toast`).
+
+```tsx
+const [open, setOpen] = useState(false);
+const [changed, setChanged] = useState(false);
+<ChangePasswordDialog open={open} onClose={() => setOpen(false)} onChanged={() => setChanged(true)} />
+<Toast open={changed} onClose={() => setChanged(false)}>{changePasswordText.updated}</Toast>
+```
+
+Errors: `current-password-wrong` under the current password; `password-rules` under the new one;
+`no-password` as a banner with a link to "Forgot password"; `too-many-attempts` counts down with the
+button disabled; `password-changed-meanwhile`, `account-not-active`, no network as a banner;
+`login-ended` logs out and goes to `/login?next=<this page>`.
+
+**Temporary page:** until the profile page exists (Phase 4), `/account/password`
+(`app/(site)/account/password`) shows a "Login & security" card inside `RequireAuth` with the pop-up
+open, and "Change password" in the account menu leads there. It is `noindex` and not in the
+sitemap. In Phase 4, open the pop-up from "Change" on the profile page, remove the page and its
+menu item, and drop `routes.accountPassword`.
+
+The pop-ups use `Modal` (`components/ui/modal.tsx`): a modal `<dialog>`, so the page behind cannot
+be reached; Escape closes it (not during a request); the focus starts on the element with
+`data-autofocus` and goes back to the opener when it closes (or to the button of the menu the opener
+was in).
+
+### Log out (D18)
+
+`LogoutFlow` (`components/auth/logout-flow.tsx`) gives every "Logout" inside it (the account menu and
+the mobile menu) to a `LogoutRequestProvider` that opens `LogoutDialog` (2335:430). "Stay logged in"
+closes it; "Log out" calls `logout()`, or `logoutAll()` when "Log out from all devices" is ticked,
+then goes to the home page. If `logoutAll()` fails, the pop-up says why and stays: the student is
+still logged in. After a logout in this tab, `useAuth().loggedOutHere` is true until the next login,
+and `RequireAuth` then leads to the home page instead of the login, so logging out on a protected
+page does not end on the login screen.
 
 ## Prices, rules and contact details
 
@@ -230,9 +315,11 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 | `Button`, `ButtonLink` | `variant`: primary, accent, outline, outline-accent, outline-on-navy, neutral, danger, white, whatsapp. `size`: xl (56px), lg (52px), md (48px), sm (44px). `fullWidth`, `leadingIcon`, `trailingIcon`. `Button` also has `loading` and `loadingText` |
 | `Link` | `variant`: accent, muted, on-navy |
 | `Input` | `label`, `hint`, `error`, `success`, `optional`, `prefix` (such as "+91") |
-| `PasswordInput` | As `Input`, with a show/hide button instead of `prefix` and `success`. `autoComplete` is required |
+| `PasswordInput` | As `Input`, with a show/hide button instead of `prefix`. `autoComplete` is required. `variant="dashboard"`: 14px bold labels and a 50px field (D17). `success` may contain a mark hidden from screen readers |
 | `Textarea` | As `Input`, without `prefix`; `rows` sets the height |
 | `Checkbox` | `label` (may contain links), `error`, `size`: sm, md |
+| `Modal`, `ModalCloseButton` | `open`, `onClose`, `labelledBy`, `describedBy`, `initialFocus`, `busy`. A modal `<dialog>` for pop-ups such as D17 and D18 |
+| `Toast` | `open`, `onClose`, `duration` (6 s). A short confirmation at the bottom right, such as D17's |
 | `OtpInput` | `label` (for screen readers), `value`, `onChange(digits)`, `length` (6), `error`. One field drawn as boxes |
 | `Banner` | `tone`: error (an alert), info, success. The message above a form's button |
 | `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: xs, sm, plan, status. `dot` |

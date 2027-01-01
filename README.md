@@ -18,8 +18,8 @@ campuses and cities.
 > access tokens, rotating refresh tokens, refresh and logout), the sign-up addresses and the
 > login addresses (password and OTP login, log out on all devices, who am I). It needs
 > PostgreSQL, Redis and `JWT_SECRET` to start. The website has the login plumbing (API client,
-> login state, protected pages, logged-in navbar) and the sign-up screens; its login screens come
-> next.
+> login state, protected pages, logged-in navbar), the sign-up screens, the login and "Forgot
+> password" screens, and the change-password and log-out pop-ups.
 
 ## Tech stack
 
@@ -190,7 +190,7 @@ The three scans also run every Monday. What to do when a check fails is in
 - [x] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
   continue booking after login)
 - [x] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states), kept out of search engines
-- [ ] 2.8 Login and forgot-password screens (B2, B4, D17 change password, D18 log out)
+- [x] 2.8 Login and forgot-password screens (B2, B4, D17 change password, D18 log out)
 - [ ] 2.9 Security check and finish
 
 ## Working rules
