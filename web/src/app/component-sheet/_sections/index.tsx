@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AccountParts } from "./account-parts";
 import { BadgesAndPills } from "./badges-and-pills";
 import { Buttons } from "./buttons";
 import { Cards } from "./cards";
@@ -71,6 +72,12 @@ export const sections: SheetSection[] = [
     title: "Checkboxes",
     note: "Small ones for account forms, medium ones for the booking flow.",
     content: <Checkboxes />,
+  },
+  {
+    id: "account-parts",
+    title: "Sign-up and login parts",
+    note: "The code boxes, banners, password checklist and step progress of the account screens.",
+    content: <AccountParts />,
   },
   {
     id: "badges",

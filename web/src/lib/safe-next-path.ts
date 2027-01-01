@@ -84,3 +84,23 @@ export function loginHref(next: string): string {
   const safe = safeNextPath(next);
   return `${routes.login}?next=${encodeURIComponent(safe).replace(/%2F/gi, "/")}`;
 }
+
+/**
+ * `path?next=…` with `next` checked by safeNextPath and encoded like loginHref, or just `path` when
+ * there is no `next` or it is refused. Use it for links between the account pages, so that a
+ * booking started with "Book Now" continues after sign-up or login.
+ */
+export function withNextPath(path: string, next: string | undefined): string {
+  const safe = next === undefined ? "" : safeNextPath(next, "");
+  return safe ? `${path}?next=${encodeURIComponent(safe).replace(/%2F/gi, "/")}` : path;
+}
+
+/** The login page, keeping `next` when there is one: "Already have an account? Log in". */
+export function loginLink(next?: string): string {
+  return withNextPath(routes.login, next);
+}
+
+/** The sign-up page, keeping `next` when there is one: "Don't have an account? Sign up". */
+export function signUpHref(next?: string): string {
+  return withNextPath(routes.signUp, next);
+}

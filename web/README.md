@@ -38,14 +38,14 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
 | `src/lib/api` | The API client: login state in memory, refresh, typed calls, errors; see [Login and the API](#login-and-the-api) |
-| `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5 |
+| `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5, and the parts of the account screens: `AccountLayout`, `PasswordChecklist`, `StepProgress` |
 | `src/test` | Helpers for tests, such as a fake API |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
 | `next.config.ts` | Next.js settings and security headers |
 | `src/proxy.ts` | Content Security Policy with a new nonce for every page; the policy is in `src/lib/content-security-policy.ts` |
-| `src/app/sitemap.ts`, `src/app/robots.ts` | `/sitemap.xml` (the pages in `builtRoutes`) and `/robots.txt` |
+| `src/app/sitemap.ts`, `src/app/robots.ts` | `/sitemap.xml` (the pages in `sitemapRoutes`) and `/robots.txt` |
 | `src/app/opengraph-image.tsx`, `src/app/icon.tsx` | Link preview image and browser tab icon, drawn in code |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
@@ -74,7 +74,7 @@ To try login on your own computer, start PostgreSQL, Redis and the backend with 
 | Messages | `src/content/auth-errors.ts` | `messageForError(error)`, `passwordProblemLines(error)`: the text for every `reason` |
 | Login state | `src/components/auth/auth-provider.tsx` | `AuthProvider` (in the root layout), `useAuth()`, `LogoutRequestProvider` |
 | Protected pages | `src/components/auth/require-auth.tsx` | `RequireAuth` |
-| After login | `src/lib/safe-next-path.ts` | `safeNextPath(next)`, `loginHref(path)` |
+| After login | `src/lib/safe-next-path.ts` | `safeNextPath(next)`, `loginHref(path)`; `loginLink(next)`, `signUpHref(next)` and `withNextPath(path, next)` for links between the account pages |
 
 - **`useAuth()`** gives `status` (`loading`, `signed-out`, `signed-in`), `user` (from
   `GET /api/v1/me`: `fullName`, `phoneMasked`, `email`, `role`, `hasPassword` …), and
@@ -122,6 +122,34 @@ To try login on your own computer, start PostgreSQL, Redis and the backend with 
 
 Tests mock `fetch` with `src/test/fake-api.ts`.
 
+### Sign-up screens
+
+`/sign-up` (D-B1 in Figma) has the three steps on one page, as the state of
+`app/(site)/sign-up/_parts/sign-up-flow.tsx`. Nothing typed there goes into the address, and the
+fields have no `name`, so a form sent before JavaScript has loaded sends nothing.
+
+| Step | Figma | What happens |
+| --- | --- | --- |
+| 1 · Details | 2215:355 | Full name, mobile number (+91) and an optional email, checked in the browser as the backend checks them (`_parts/validate.ts`), then `signUpStart`. Going back with the same number while its code is fresh, or after it was verified, sends no new code |
+| 2 · Verify phone | 2219:28 | The masked number from the API (`codeSentTo`), the code in `OtpInput` (one field with `autocomplete="one-time-code"`, drawn as 6 boxes; pasting works), "Resend" after the countdown from `resendAfter`, "Change" back to step 1, and "Already have an account? Login". `signUpVerify` gives the ticket, which is kept only in React state |
+| 3 · Password | 2217:28 | Password and confirmation with the live checklist of `lib/password-rules.ts` (the rules of `PasswordPolicy`), WhatsApp updates (off), the terms (links open in a new tab). `signUpComplete`, then `loginWithTokens`, then `/welcome` |
+| Welcome | 2227:100 | `/welcome`: the D-B7 pop-up over the home page, inside `RequireAuth`, with the first name from `/me`. Its button goes to `next`, otherwise to the home page until the dashboard exists |
+
+- **`next`** (`/sign-up?next=/book`) is checked with `safeNextPath` on the server, kept in state,
+  and passed to `/welcome?next=…` and to the login links. A refused value is dropped.
+- **Errors** (D-B5) use `messageForError` and `reasonMessages`: field errors under the fields, the
+  rest in a `Banner` above the button. A 429 counts down from `retryAfter` with the button disabled;
+  no network offers "Try again"; `verification-expired` goes back to step 1; `phone-not-available`
+  offers the login; `email-not-available` goes back to step 1 with the ticket still valid. The
+  design's "An account with this mobile number already exists" on step 1 is never shown, because the
+  API never tells.
+- **Switches:** "Continue with Google" is not shown (`googleLogin` is off and not part of Phase 2);
+  there is no referral code field, whatever `referral` says, until the sign-up API accepts one
+  (Phase 4).
+- **Logged-in visitors** of `/sign-up` go to `next` or the home page.
+- **Search engines:** both pages use `pageMetadata({ …, noindex: true })` and are in `builtRoutes`
+  (links to them are preloaded) but not in `sitemapRoutes` (the sitemap).
+
 ## Prices, rules and contact details
 
 They come from [`packages/config`](../packages/config/README.md); never write them in a component.
@@ -153,8 +181,10 @@ computer only. Set it for every deployment, then build again; it is read during 
 `SHOW_COMPONENT_SHEET`. A wrong value, such as one with a path, stops the build with an explanation.
 
 Every page also gets the link preview image from `src/app/opengraph-image.tsx`. `/sitemap.xml` lists
-the pages in `builtRoutes` (`src/lib/routes.ts`), and `/robots.txt` keeps search engines out of
-`/component-sheet` and `/dashboard`.
+the pages in `sitemapRoutes` (`src/lib/routes.ts`), and `/robots.txt` keeps search engines out of
+`/component-sheet` and `/dashboard`. A page that exists but should not be found, such as sign-up,
+passes `noindex: true` to `pageMetadata` (a `noindex, follow` robots tag) and goes only in
+`builtRoutes`, not in `sitemapRoutes`.
 
 ## Content Security Policy
 
@@ -204,6 +234,8 @@ Import each one from its own file: `import { Button } from "@/components/ui/butt
 | `PasswordInput` | As `Input`, with a show/hide button instead of `prefix` and `success`. `autoComplete` is required |
 | `Textarea` | As `Input`, without `prefix`; `rows` sets the height |
 | `Checkbox` | `label` (may contain links), `error`, `size`: sm, md |
+| `OtpInput` | `label` (for screen readers), `value`, `onChange(digits)`, `length` (6), `error`. One field drawn as boxes |
+| `Banner` | `tone`: error (an alert), info, success. The message above a form's button |
 | `Badge` | `tone`: lavender, success, warning, coral-soft, neutral, navy, coral. `size`: xs, sm, plan, status. `dot` |
 | `Pill` | `size`: sm (32px), md (39px) |
 | `Card` | `variant`: elevated, bordered, lavender, navy. `as`, `flush` |
@@ -257,7 +289,7 @@ These are in `@/components/layout`:
 - Links preload only pages that are built, so that no link loads a 404 in the background.
   `Link` and `ButtonLink` do this by themselves; a plain `next/link` needs
   `prefetch={prefetchFor(href)}`. When you build a page, add its address to `builtRoutes` in
-  `src/lib/routes.ts`; it then also appears in the sitemap.
+  `src/lib/routes.ts`, and to `sitemapRoutes` too if search engines may index it.
 - The keyboard focus ring is set once, in `src/app/globals.css`.
 
 ## Component sheet

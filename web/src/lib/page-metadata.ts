@@ -9,6 +9,12 @@ export type PageMetadataOptions = {
   description: string;
   /** The page's address on this site, from `routes`: "/pricing". */
   path: string;
+  /**
+   * Keeps the page out of search results (`<meta name="robots" content="noindex, follow">`), for
+   * pages such as sign-up that exist but are not worth finding. Such pages are also left out of the
+   * sitemap: they are not in `sitemapRoutes`.
+   */
+  noindex?: boolean;
 };
 
 /**
@@ -16,7 +22,12 @@ export type PageMetadataOptions = {
  * preview image, all with the address from SITE_URL. Use it as
  * `export const metadata = pageMetadata({ ... })`.
  */
-export function pageMetadata({ title, description, path }: PageMetadataOptions): Metadata {
+export function pageMetadata({
+  title,
+  description,
+  path,
+  noindex = false,
+}: PageMetadataOptions): Metadata {
   // "//" at the start would point to another website.
   if (!path.startsWith("/") || path.startsWith("//")) {
     throw new Error(`The path must start with a single "/", such as "/pricing", not "${path}"`);
@@ -39,5 +50,6 @@ export function pageMetadata({ title, description, path }: PageMetadataOptions):
       images: [ogImage],
     },
     twitter: { card: "summary_large_image" },
+    ...(noindex && { robots: { index: false, follow: true } }),
   };
 }

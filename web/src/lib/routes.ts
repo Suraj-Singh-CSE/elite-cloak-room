@@ -11,6 +11,7 @@ export const routes = {
   itemsWeCantStore: "/items-we-cant-store",
   login: "/login",
   signUp: "/sign-up",
+  welcome: "/welcome",
   forgotPassword: "/forgot-password",
   book: "/book",
   dashboard: "/dashboard",
@@ -30,11 +31,10 @@ export const mainNavigation = [
 ] as const;
 
 /**
- * The pages that exist. The sitemap lists them, and links to them are preloaded. When a page is
- * built, add its address here; until then, links to it are not preloaded, because that would only
- * load a 404. The login, sign-up and "Forgot password" pages come with parts 2.7 and 2.8.
+ * The public pages that search engines may index. The sitemap lists exactly these. Every one of them
+ * is also in `builtRoutes`.
  */
-export const builtRoutes: ReadonlySet<string> = new Set([
+export const sitemapRoutes: ReadonlySet<string> = new Set([
   routes.home,
   routes.howItWorks,
   routes.pricing,
@@ -44,6 +44,19 @@ export const builtRoutes: ReadonlySet<string> = new Set([
   routes.privacy,
   routes.refundPolicy,
   routes.itemsWeCantStore,
+]);
+
+/**
+ * The pages that exist, so links to them are preloaded. When a page is built, add its address here;
+ * until then, links to it are not preloaded, because that would only load a 404. A page that should
+ * not be found in search engines (with `noindex` in `pageMetadata`) goes only here, not in
+ * `sitemapRoutes`, like sign-up and "Welcome". The login and "Forgot password" pages come with part
+ * 2.8.
+ */
+export const builtRoutes: ReadonlySet<string> = new Set([
+  ...sitemapRoutes,
+  routes.signUp,
+  routes.welcome,
 ]);
 
 /** The page address of a link on this site, without "?" and "#": "/pricing#faq" is "/pricing". */

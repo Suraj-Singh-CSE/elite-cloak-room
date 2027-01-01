@@ -470,6 +470,13 @@ in Chrome against a real backend (sign-up, reload, a second tab, logout) without
 - **Error messages** come from the `reason` of the API (`web/src/content/auth-errors.ts`), never from
   its `detail`, and never tell whether an account exists. A test fails when the backend has a reason
   without a message.
+- **Sign-up screens** (part 2.7): the three steps are state of one page, so the name, the number,
+  the email address and the code never go into the address bar, and the fields have no `name`, so
+  a form sent before JavaScript has loaded sends nothing. The ticket of the verified phone is kept
+  only in React state and the password is sent only to `sign-up/complete`; neither is stored or
+  logged. The design's step-1 message "an account with this number already exists" is not built,
+  and `phone-not-available` says only that the number can't be used to sign up. `/sign-up` and
+  `/welcome` are `noindex` and not in the sitemap.
 - **The API address** (`NEXT_PUBLIC_API_URL`) is checked at build time: an `https` origin without a
   path (or `http` on the same computer), or the build stops.
 
