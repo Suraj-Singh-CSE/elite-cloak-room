@@ -5,7 +5,8 @@ import type { BookingText } from "@/content/booking";
 import type { BookingPreview } from "./booking-flow-provider";
 import type { BookingConfig } from "./config";
 import { fill } from "./fill";
-import { formatDayMonth, formatVisit, formatVisitDate, formatSlot } from "./format";
+import { daysBetween, todayInIndia } from "./dates";
+import { formatDayMonth, formatVisitDate, formatVisitShort, formatSlot } from "./format";
 
 /*
  * What the "Your booking" card shows (C1–C4). Before the booking is priced, its amounts are an
@@ -44,7 +45,11 @@ function addOnsText(config: BookingConfig, addOns: Record<string, number>): stri
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
-function storageText(booking: BookingView, text: BookingText): string | null {
+function storageText(
+  booking: BookingView,
+  text: BookingText,
+  extraWeeks: number = booking.extraWeeks,
+): string | null {
   const { pickup } = booking;
   if (!pickup) return null;
   const included = booking.includedUntil
@@ -54,10 +59,8 @@ function storageText(booking: BookingView, text: BookingText): string | null {
     ? `${text.dropOff}: ${formatVisitDate(booking.return.date)} · ${formatSlot(booking.return.start, booking.return.end)}`
     : text.decideLater;
   const weeks =
-    booking.extraWeeks > 0
-      ? fill(booking.extraWeeks === 1 ? text.extraWeek : text.extraWeeks, {
-          weeks: booking.extraWeeks,
-        })
+    extraWeeks > 0
+      ? fill(extraWeeks === 1 ? text.extraWeek : text.extraWeeks, { weeks: extraWeeks })
       : null;
   return [included, weeks, visit].filter(Boolean).join(" · ");
 }
@@ -71,17 +74,30 @@ export function choicesOf(booking: BookingView, preview: BookingPreview | null) 
   };
 }
 
+/**
+ * Whether the chosen pick-up is free: booked `freeFromDaysAhead` days ahead or more (C3 shows "Free"
+ * on the right of the pick-up). Days are counted from today in India, as the API counts them; a
+ * nearer date shows no amount, and the server prices it at step 5.
+ */
+function pickupIsFree(booking: BookingView, config: BookingConfig, today: string): boolean {
+  return (
+    booking.pickup !== null &&
+    daysBetween(today, booking.pickup.date) >= config.visitRules.freeFromDaysAhead
+  );
+}
+
 export function bookingSummary(
   booking: BookingView,
   preview: BookingPreview | null,
   config: BookingConfig,
   text: BookingText,
+  today: string = todayInIndia(),
 ): BookingSummaryModel {
   const visitRows: SummaryRow[] = [
     {
       id: "pickup",
       label: text.summaryPickup,
-      value: booking.pickup ? formatVisit(booking.pickup, config.locationName) : null,
+      value: booking.pickup ? formatVisitShort(booking.pickup) : null,
     },
     { id: "storage", label: text.summaryStorage, value: storageText(booking, text) },
   ];
@@ -143,12 +159,20 @@ export function bookingSummary(
       amount: formatRupees(estimate.packingPaise),
     });
   }
+  const [pickupRow, storageRow] = visitRows as [SummaryRow, SummaryRow];
   rows.push(
-    ...visitRows.map((row) =>
-      row.id === "storage" && estimate.plan !== null && estimate.extraWeeksPaise > 0
-        ? { ...row, amount: formatRupees(estimate.extraWeeksPaise) }
-        : row,
-    ),
+    pickupIsFree(booking, config, today) ? { ...pickupRow, amount: text.free } : pickupRow,
+    {
+      ...storageRow,
+      value: storageText(booking, text, choices.extraWeeks),
+      // No extra weeks: the included days and the drop-off cost nothing more (C4).
+      amount:
+        booking.pickup === null || estimate.plan === null
+          ? undefined
+          : estimate.extraWeeksPaise > 0
+            ? formatRupees(estimate.extraWeeksPaise)
+            : text.free,
+    },
   );
 
   return {
