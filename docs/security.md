@@ -464,7 +464,8 @@ in Chrome against a real backend (sign-up, reload, a second tab, logout) without
   accepts only a path on this site that starts with exactly one `/`: no `//`, no backslash, no
   scheme, no spaces, control characters or non-ASCII letters, nothing that becomes one of those
   when percent-decoded (up to three layers), at most 512 characters, and no login page. Anything
-  else goes to `/dashboard`. The API has no redirect address at all.
+  else goes to the home page (the dashboard once it exists, Phase 4). The API has no redirect
+  address at all.
 - **Protected pages** (`RequireAuth`) show nothing of the page to a visitor and send them to the
   login. This is for the visitor's comfort only: the API checks the access token on every call.
 - **Error messages** come from the `reason` of the API (`web/src/content/auth-errors.ts`), never from
@@ -477,6 +478,16 @@ in Chrome against a real backend (sign-up, reload, a second tab, logout) without
   logged. The design's step-1 message "an account with this number already exists" is not built,
   and `phone-not-available` says only that the number can't be used to sign up. `/sign-up` and
   `/welcome` are `noindex` and not in the sitemap.
+- **Login screens** (part 2.8): password and code login, "Forgot password" and the D17 and D18
+  pop-ups keep everything typed in React state only; the fields have no `name`, and the password
+  is cleared from the page after every login attempt, right or wrong. A wrong password, an unknown
+  account and an account without a password get the same message, and "Forgot password" says "if
+  an account exists" for every number and email, never "no account found". The reset ticket is
+  kept only in React state; a broken rule keeps it, an expired one starts again. After a reset
+  the browser that was logged in forgets its login, because the reset ended all of them. The D18
+  pop-up ends this login or, when "Log out from all devices" is ticked, all of them; if that fails
+  it says so and nothing changes. `/login`, `/forgot-password` and `/account/password` are
+  `noindex` and not in the sitemap.
 - **The API address** (`NEXT_PUBLIC_API_URL`) is checked at build time: an `https` origin without a
   path (or `http` on the same computer), or the build stops.
 

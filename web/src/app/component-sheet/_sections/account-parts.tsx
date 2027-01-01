@@ -4,7 +4,9 @@ import { useState } from "react";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { StepProgress } from "@/components/auth/step-progress";
 import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/ui/otp-input";
+import { Toast } from "@/components/ui/toast";
 import { signUpText } from "@/content/sign-up";
 import { checkPassword } from "@/lib/password-rules";
 import { Example, GroupTitle } from "./parts";
@@ -17,7 +19,21 @@ function Code({ initial = "", error }: { initial?: string; error?: string }) {
   return <OtpInput label="6-digit code" value={value} onChange={setValue} error={error} />;
 }
 
-/** The parts of the sign-up and login screens (D-B1, D-B5). */
+function ToastExample() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Show the toast
+      </Button>
+      <Toast open={open} onClose={() => setOpen(false)}>
+        Password updated. Other devices were logged out.
+      </Toast>
+    </>
+  );
+}
+
+/** The parts of the sign-up and login screens (D-B1, D-B5) and of the account pop-ups (D17). */
 export function AccountParts() {
   return (
     <>
@@ -66,6 +82,13 @@ export function AccountParts() {
         </Example>
         <Example caption="step 2 of 3">
           <StepProgress step={2} of={3} label="Step 2 of 3" />
+        </Example>
+      </div>
+
+      <GroupTitle>Toast (D17)</GroupTitle>
+      <div className={gridClasses}>
+        <Example caption="bottom right for 6 seconds">
+          <ToastExample />
         </Example>
       </div>
     </>

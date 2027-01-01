@@ -72,6 +72,7 @@
   --color-error: #e5484d;
   --color-error-soft: #fdecec;
   --color-error-strong: #9e292e;
+  --color-success-on-dark: #73d999; /* the tick of a toast on ink */
 
   /* Other companies' logos and colours */
   --color-brand-icon-end: #9fa1ff; /* social icons go from navy to this */

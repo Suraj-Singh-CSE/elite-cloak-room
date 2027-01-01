@@ -1,12 +1,15 @@
 import { cn } from "@/lib/cn";
 import type { PasswordCheck } from "@/lib/password-rules";
 
-export type PasswordChecklistProps = {
+export type PasswordChecklistProps<Rule extends string = keyof PasswordCheck> = {
   id?: string;
-  /** From `checkPassword` in lib/password-rules.ts. */
-  check: PasswordCheck;
-  /** The text of each line. */
-  lines: Record<keyof PasswordCheck, string>;
+  /**
+   * Which rules are met: `checkPassword` in lib/password-rules.ts, or the rules of another screen,
+   * such as D17's "Not the same as your old password".
+   */
+  check: Record<Rule, boolean>;
+  /** The text of each line, in the order they are shown. */
+  lines: Record<Rule, string>;
   /** Read before the lines by screen readers: "Your password needs". */
   label: string;
   /** Read after a line: "done" and "not yet". */
@@ -15,14 +18,12 @@ export type PasswordChecklistProps = {
   className?: string;
 };
 
-const order: (keyof PasswordCheck)[] = ["length", "numberAndSymbol", "notPhone"];
-
 /**
  * The password rules as a checklist that follows what is typed, drawn like the one of D17: a green
  * tick for a rule that is met. Give the password field `aria-describedby={id}` so that screen
  * readers read the rules with it. It does not announce every key press.
  */
-export function PasswordChecklist({
+export function PasswordChecklist<Rule extends string = keyof PasswordCheck>({
   id,
   check,
   lines,
@@ -30,7 +31,8 @@ export function PasswordChecklist({
   metText,
   notMetText,
   className,
-}: PasswordChecklistProps) {
+}: PasswordChecklistProps<Rule>) {
+  const order = Object.keys(lines) as Rule[];
   return (
     <div id={id} className={className}>
       <p className="sr-only">{label}</p>

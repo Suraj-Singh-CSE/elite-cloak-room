@@ -3,7 +3,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { routes } from "@/lib/routes";
 import NotFound, { metadata } from "./not-found";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/missing-page" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/missing-page",
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+}));
 
 beforeEach(() => {
   // jsdom does not have the methods of <dialog>, which the mobile menu uses.

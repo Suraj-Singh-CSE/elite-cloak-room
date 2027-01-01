@@ -6,8 +6,11 @@ import { routes } from "./routes";
  * another website (open redirect).
  */
 
-/** Where to go when `next` is missing or refused. */
-export const defaultNextPath = routes.dashboard;
+/**
+ * Where to go when `next` is missing or refused: the home page for now.
+ * TODO(Phase 4): routes.dashboard, once the student dashboard exists.
+ */
+export const defaultNextPath: string = routes.home;
 
 /** Longer values are refused: no page on this site needs more, and long values hide tricks. */
 export const maxNextPathLength = 512;
@@ -79,10 +82,12 @@ export function safeNextPath(value: unknown, fallback: string = defaultNextPath)
   return path;
 }
 
-/** `/login?next=…` for a page that needs a login. `next` is encoded; slashes stay readable. */
+/**
+ * `/login?next=…` for a page that needs a login. `next` is encoded; slashes stay readable. A refused
+ * `next` gives plain `/login`, which leads to the default page after login.
+ */
 export function loginHref(next: string): string {
-  const safe = safeNextPath(next);
-  return `${routes.login}?next=${encodeURIComponent(safe).replace(/%2F/gi, "/")}`;
+  return withNextPath(routes.login, next);
 }
 
 /**

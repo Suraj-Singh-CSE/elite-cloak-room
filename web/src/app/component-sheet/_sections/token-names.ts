@@ -40,6 +40,7 @@ export const colourGroups = [
       "error",
       "error-soft",
       "error-strong",
+      "success-on-dark",
     ],
   },
   {

@@ -28,7 +28,10 @@ test.each([
   ["/sign-up", "auto"],
   ["/sign-up?next=/book", "auto"],
   ["/welcome", "auto"],
-  ["/login", false],
+  ["/login", "auto"],
+  ["/login?next=/book", "auto"],
+  ["/forgot-password", "auto"],
+  ["/account/password", "auto"],
   ["/book", false],
   ["/dashboard", false],
   ["/dashboard/bookings", false],
@@ -52,15 +55,21 @@ test("every page in the main menu is built", () => {
   for (const { href } of mainNavigation) expect(builtRoutes.has(href)).toBe(true);
 });
 
-test("the login, booking and dashboard pages do not count as built yet", () => {
-  for (const href of [routes.login, routes.forgotPassword, routes.book, routes.dashboard]) {
+test("the booking and dashboard pages do not count as built yet", () => {
+  for (const href of [routes.book, routes.dashboard]) {
     expect(builtRoutes.has(href)).toBe(false);
   }
 });
 
-test("every page in the sitemap is built, but sign-up and welcome stay out of the sitemap", () => {
+test("every page in the sitemap is built, but the account pages stay out of the sitemap", () => {
   for (const href of sitemapRoutes) expect(builtRoutes.has(href)).toBe(true);
-  for (const href of [routes.signUp, routes.welcome]) {
+  for (const href of [
+    routes.signUp,
+    routes.welcome,
+    routes.login,
+    routes.forgotPassword,
+    routes.accountPassword,
+  ]) {
     expect(builtRoutes.has(href)).toBe(true);
     expect(sitemapRoutes.has(href)).toBe(false);
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import NextLink from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { BackButton as SharedBackButton, WaitBanner } from "@/components/auth/form-parts";
 import { StepProgress } from "@/components/auth/step-progress";
 import { Banner } from "@/components/ui/banner";
 import { Link } from "@/components/ui/link";
@@ -11,7 +11,6 @@ import { signUpText } from "@/content/sign-up";
 import { ApiError } from "@/lib/api/api-error";
 import { prefetchFor } from "@/lib/routes";
 import { loginLink } from "@/lib/safe-next-path";
-import { useCountdown } from "@/lib/use-countdown";
 
 /** A message above the button of a step. */
 export type Notice =
@@ -70,29 +69,10 @@ export function LoginPrompt({ next }: { next?: string }) {
 /** "← Back" under the button of steps 2 and 3. */
 export function BackButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex w-fit cursor-pointer items-center gap-1 rounded-xs text-body-sm leading-tight font-bold text-muted hover:text-navy disabled:cursor-not-allowed"
-    >
-      <ArrowLeft aria-hidden="true" size={14} strokeWidth={2.5} />
+    <SharedBackButton onClick={onClick} disabled={disabled}>
       {signUpText.back}
-    </button>
+    </SharedBackButton>
   );
-}
-
-function WaitBanner({ error, until }: { error: ApiError; until: number }) {
-  const seconds = useCountdown(until);
-  if (seconds <= 0) return null;
-  // The same text as messageForError, with the wait counted down.
-  const waiting = new ApiError({
-    status: error.status,
-    reason: error.reason,
-    detail: error.detail,
-    retryAfter: seconds,
-  });
-  return <Banner>{messageForError(waiting)}</Banner>;
 }
 
 /** The banner of a Notice. Texts come from content/auth-errors.ts, never from the API. */
