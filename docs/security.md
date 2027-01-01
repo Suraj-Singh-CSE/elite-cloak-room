@@ -13,6 +13,13 @@ server (Phase 6), the phone apps, bookings and payments, the admin panel, secret
 backups. [Attack scenarios](#attack-scenarios) lists what part 2.9 attacked, and
 [Known limits after Phase 2](#known-limits-after-phase-2) what is accepted for now.
 
+**Where Phase 3 leaves it:** Phase 3 (booking and payment, Basic plan) fully delivers ownership
+checks on every request, random internal IDs, totals worked out only on the server, bookings
+confirmed only by Razorpay's signed webhook and parameterised queries for all code. Part 3.8
+attacked the whole booking and payment system and keeps the attacks as tests
+([Booking and payment attack scenarios](#booking-and-payment-attack-scenarios)); what is accepted for
+now is in [Known limits after Phase 3](#known-limits-after-phase-3).
+
 ## The API today
 
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
@@ -36,6 +43,9 @@ and `X-Forwarded-*`, which were tried by hand:
   nothing is closed after 10 seconds.
 - The API documentation is open only in the `dev` profile.
 - `X-Forwarded-*` headers are ignored, because anyone can send them.
+- Numbers and yes/no values in a request body must be sent as JSON numbers and booleans: `1.5`,
+  `1e1`, `"2"` or `"true"` for a whole number or a boolean answer 400 (`StrictJsonInput`, since part
+  3.8; before, Jackson rounded them).
 
 ### CSRF
 
@@ -252,8 +262,9 @@ The addresses: [backend/README.md](../backend/README.md#bookings-api-part-33).
 
 Known limits: a payment captured for an old price (refunded by the webhook as `total-changed`) stays
 CAPTURED until Razorpay's `refund.processed` arrives, and until then blocks changes, a new payment
-and the expiry of that booking, as part 3.4 already does for a new payment. Part 3.8 attacks the
-whole flow end to end.
+and the expiry of that booking, as part 3.4 already does for a new payment. Part 3.8 attacked the
+whole flow end to end; see
+[Booking and payment attack scenarios](#booking-and-payment-attack-scenarios).
 
 ## Payments today
 
@@ -296,9 +307,9 @@ real PostgreSQL and Redis cover everything below (`PaymentEndpointsTest`, `Razor
 - **A bad checkout answer** is audited as `WEBHOOK_REJECTED` with `source: checkout` (no new audit
   type, which would need a migration).
 
-Open, for part 3.8: the booking addresses (3.3) and the screens (3.5–3.7) use these addresses, then
-the whole flow is attacked end to end and "Bookings confirmed only by Razorpay's signed webhook"
-is ticked. A reconciliation job (`RazorpayClient.fetchPayment`) for webhooks that never arrive.
+Part 3.8 attacked the whole flow end to end and ticked "Bookings confirmed only by Razorpay's signed
+webhook". Still open: a reconciliation job (`RazorpayClient.fetchPayment`) for webhooks that never
+arrive; see [Known limits after Phase 3](#known-limits-after-phase-3).
 
 ## OTP codes and rate limits today
 
@@ -795,6 +806,124 @@ Accepted for now, each with the reason in its section above:
 - **The per-phone code limits are shared by all purposes,** so login codes can delay a reset code;
   the owner sees the same 202 as everyone else.
 
+## Booking and payment attack scenarios
+
+Part 3.8 attacked the booking and payment system of Phase 3 like a tester would. The attacks are kept
+as tests, so they run on every pull request:
+
+- **Backend:** [`BookingAttackScenariosTest`](../backend/src/test/java/com/elitecloakroom/api/security/BookingAttackScenariosTest.java),
+  over real HTTP against PostgreSQL, Redis and the fake Razorpay of the payment tests
+  (`FakeRazorpay`), with the limits of production. One test per attack, named after it:
+  - **IDOR:** a second student sends the first one's booking, address and order ids to every
+    address: read, change, price, cancel, start a payment, check the checkout's answer (with a
+    signature that is right for that order), the list's `before` cursor, change and remove an
+    address, and the first one's address as their own pick-up or return. Each answer is the same,
+    byte for byte apart from the request ID, as for a random id; nothing of the first booking is in
+    it, nothing changes and no order is made. A checkout answer for another student's order on one's
+    own booking is refused like an unknown order.
+  - **Price tampering and mass assignment:** `totalPaise`, `subtotalPaise`, `discountPaise`,
+    `priceLines`, `status`, `userId`, `reference`, `confirmedAt`, `storageDays`, `unitPrice`,
+    `currency`, `quoteExpiresAt`, `settingsVersion`, `items` and `id` in the bodies of create,
+    change, price and start-payment are ignored; the order at Razorpay is for the server's total in
+    INR. Quantities of −1, 21, beyond `int`, `1.5`, `1e3`, `"2"`, `true`, `null` or a list, unknown
+    items, items that are not add-ons and extra weeks outside 0 to 16 are refused and change nothing
+    (the finding below).
+  - **Payment forgery:** a missing, empty, wrong, cut or doubled signature, one made with the key
+    secret, one for other bytes or a tampered body: 400, audited as `WEBHOOK_REJECTED`, nothing
+    stored. A replayed event (same id, or the same signed body under new ids, since the id is a
+    header the signature does not cover) and a replayed `payment.failed` change nothing. A genuine
+    event for another booking's order confirms only that booking. A wrong amount or currency, a
+    capture for a cancelled, changed (DRAFT) or expired booking and a second capture are refunded in
+    full, never confirmed, with one idempotency key per payment however often the event comes
+    (`payment.captured` and `order.paid`). A forged checkout answer (wrong signature, another
+    payment id, the webhook secret, a bad id, missing fields) confirms nothing and is audited.
+  - **Confirmation only by the webhook:** after a valid checkout answer (also sent twice) the booking
+    is still AWAITING_PAYMENT and the answer says `processing`; only the signed `payment.captured`
+    confirms it.
+  - **Races:** two quotes for the last place (one wins, the other is rolled back with no price
+    lines); 6 clicks on Pay at once (one order); 12 copies of the capture at once, with the same and
+    with new event ids and `order.paid` (one confirmation, no refund); the expiry job and the webhook
+    at the same moment, 6 rounds (confirmed with the places, or back to DRAFT with one refund, never
+    both or neither); a change while a payment is authorised (409 `payment-in-progress` for change,
+    price, cancel and a new payment) and a change at the same moment as the capture, 5 rounds
+    (confirmed and unchanged, or changed and refunded).
+  - **Slot capacity:** 240 random steps of 8 students (new drafts, moved pick-ups, quotes, cancels,
+    payments with their webhook, the expiry job, bursts of parallel quotes) with a fixed seed: after
+    every step each counter equals the number of bookings that hold a place there, never above 10,
+    and the capacity was reached more than once.
+  - **Input hygiene:** HTML and script in the note, the address fields and the label are stored
+    exactly as typed and answered only as JSON (`application/json`, `nosniff`, `default-src 'none'`,
+    quotes escaped); control characters (C0 with the tab, DEL, C1, a lone surrogate; a line break only in the note) and
+    over-long values are refused, naming the field, never the value; SQL in texts, ids, the plan, the
+    location, the slot, the cursor, the limit and the calendar's dates is only text or a 400.
+  - **Parameterised queries:** a scan of all of `src/main/java` finds every `@Query`, `.sql(`,
+    `createQuery`, `createNativeQuery` and statement call and checks that its text is string
+    literals and `String` constants only.
+  - **Secrets hygiene:** a whole booking and payment with mistakes on the way (a bad note, an unknown
+    add-on, a forged checkout answer, a badly signed webhook, a second payment refunded): no key,
+    signature, webhook body, payer's email, phone, VPA or card, student's phone, email, address or
+    note in the log, an answer, the audit log, the payment tables or Redis; no Razorpay payment id
+    in an answer, the log or the audit log.
+  - **Rate limits:** booking and address writes (60 a minute), reads (120), the calendar (120),
+    starting a payment (20 in 15 minutes), checking the checkout's answer (30) and the webhook (600
+    per client address a minute) answer 429 `too-many-attempts` with `Retry-After` and `retryAfter`.
+- **Website:** [`booking-security.test.tsx`](../web/src/test/booking-security.test.tsx): a whole
+  booking from step 1 to the confirmation against a fake API that keeps the booking sends no price,
+  total, price lines, status, owner or reference in any request; HTML in the note and the address is
+  shown as text on steps 3 and 5 and on C6; the checkout's options are the key id, the server's
+  order and amount and nothing secret; a `confirmed` answer of verify shows nothing until the booking
+  is read as CONFIRMED. No file of `web/src`, tests included, injects HTML; the policy keeps the
+  nonce and `'strict-dynamic'` with exactly Razorpay's two origins.
+- **In Chrome, once:** a production build against the real backend (dev profile), a fake Razorpay
+  API and a stand-in `checkout.js` served at Razorpay's real address: sign-up, Book Now, steps 1–5
+  (an add-on, a note and a new hostel address with HTML in them, a pick-up date and slot, decide
+  later with 2 extra weeks), a cancelled payment and Try again with the same order, Pay, the
+  checkout's signed answer (the booking still waiting), the signed `payment.captured` webhook and
+  C6; a second student opening the first one's booking sees "We couldn't find this booking" and
+  nothing of it; an expired price is priced again by "Update price". No CSP violation, and nothing
+  personal or secret in the backend's log.
+
+**Finding (fixed in part 3.8, low):** the API read `1.5`, `1e1` and `"2"` as whole numbers and
+`"true"` or `1` as booleans (Jackson's default coercion), so an add-on quantity of 1.5 was booked
+as 1 and a `version` of `"3"` was accepted. The amount was still the server's, for the quantity it
+stored, so no price could be tampered with. Now such a body answers 400 (`StrictJsonInput`); tested
+in `BookingEndpointsTest` and the attack tests.
+
+**Observed, not changed:**
+
+- A duplicate or wrong-amount payment gets `payment.captured` and `order.paid` from Razorpay, so the
+  refund is asked for twice, with the same idempotency key (Razorpay refunds once), and the audit log
+  has two `PAYMENT_REFUNDED` rows with `stage: requested` for it.
+- Texts refuse control characters, but not Unicode format characters such as the right-to-left
+  override (U+202E), which can make a note or an address read differently in the staff tools. The
+  staff tools of the admin panel should show them visibly (or the check should refuse them).
+
+## Known limits after Phase 3
+
+Accepted for now:
+
+- **Razorpay's CSP origins are not checked with a real key.** The policy allows
+  `https://checkout.razorpay.com` (script and frame) and `https://api.razorpay.com` (frame) only.
+  The real checkout may also load from `https://cdn.razorpay.com` or send to
+  `https://lumberjack.razorpay.com`; check with a test key in a browser once deployed, and add only
+  what is needed, with a test.
+- **A real test-mode payment** needs a deployed API with a public webhook address; every payment so
+  far used the fake Razorpay.
+- **CAPTURED before the refund:** a payment that was captured and refunded (late, re-priced, wrong
+  amount) stays CAPTURED until `refund.processed` arrives, and until then the booking cannot be
+  changed, cancelled, paid again or expired.
+- **No reconciliation job yet** for webhooks that never arrive: such a booking waits, with its
+  places, until the price expires; a payment that Razorpay took meanwhile would be confirmed or
+  refunded only when the webhook comes.
+- **Cancelling after payment** and its refund rules wait for Phase 4 and the client's
+  cancellation rules.
+- **Settings the client has not confirmed** (`unconfirmed` in `packages/config/settings.json`):
+  prices, the 60 days and the extra week, the time slots, 10 places per slot, same-day and short
+  notice, early bird and referral, cancellation fees and refund days, taxes and damage cover.
+- **One database user** runs the migrations and uses the tables (Phase 6).
+- **Rate limits per client address** still see the proxy's address once the API runs behind one
+  (`ClientIp`, Phase 6); the webhook's limit of 600 a minute assumes Razorpay's few addresses.
+
 ## Man-in-the-middle
 
 - [ ] HTTPS everywhere, TLS 1.2 or newer, with HSTS
@@ -809,7 +938,8 @@ Accepted for now, each with the reason in its section above:
   phone or email since part 2.4; since part 2.5, changing the password is limited per user and
   "Forgot password" per client address and per number or email. Every login address of Phase 2
   is limited; since part 3.3 the booking and address addresses are limited per user (60 changes
-  and 120 reads a minute). Open until the API behind the proxy sees the real client address)
+  and 120 reads a minute), and since part 3.4 payments (per user) and the webhook (per address);
+part 3.8 tests every one of them. Open until the API behind the proxy sees the real client address)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
@@ -839,7 +969,8 @@ Accepted for now, each with the reason in its section above:
 
 ## Viewing other people's bookings
 
-- [x] Every request checks ownership (since part 3.0 every read of a booking, address, item, price
+- [x] Every request checks ownership (attacked for every booking, address and payment address in
+  part 3.8, `BookingAttackScenariosTest`; since part 3.0 every read of a booking, address, item, price
   line, visit or payment for a student takes the owner's user ID, see
   [Bookings and payments in the database](#bookings-and-payments-in-the-database-part-30); since
   part 3.3 every student address that touches a booking, address or payment uses only those reads,
@@ -853,28 +984,33 @@ Accepted for now, each with the reason in its section above:
 
 ## Price or payment tampering
 
-- [ ] Totals calculated only on the server (since part 3.0 the database stores the server's price
+- [x] Totals calculated only on the server (since part 3.0 the database stores the server's price
   as a snapshot and checks that it adds up; since part 3.1 `PricingEngine` works out every amount
   from the student's choices and settings.json, and `QuoteService` stores it, see
-  [Prices worked out by the server](#prices-worked-out-by-the-server-part-31); ticked in part 3.8,
-  once the booking addresses accept choices only and the attack tests pass; since part 3.3 they
-  accept choices only and ignore any amount sent, tested in `BookingEndpointsTest`)
-- [ ] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
+  [Prices worked out by the server](#prices-worked-out-by-the-server-part-31); since part 3.3 the
+  booking addresses accept choices only and ignore any amount sent; ticked in part 3.8: the order at
+  Razorpay is always the server's total and no request can set an amount, tested in
+  `BookingAttackScenariosTest` (price tampering) and the website's `booking-security.test.tsx`)
+- [x] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
   CONFIRMED only after AWAITING_PAYMENT, and `payment_webhook_events` makes webhooks idempotent;
   since part 3.4 only the webhook with a valid signature confirms, the checkout's answer never does,
-  and wrong amounts or late payments are refunded, see [Payments today](#payments-today); ticked
-  after the end-to-end check of part 3.8)
+  and wrong amounts or late payments are refunded, see [Payments today](#payments-today); ticked in
+  part 3.8 after forged, replayed and racing payments end to end, in `BookingAttackScenariosTest`
+  and in Chrome)
 
 ## SQL injection and XSS
 
-- [ ] Parameterised queries (every query of Phase 2 is: Spring Data, `JdbcClient` with named
-  parameters, and Lua scripts in Redis with keys and arguments; the booking repositories of part
-  3.0 are too, including their native statements, and so are the booking and address addresses
-  of part 3.3; checked end to end in part 3.8)
+- [x] Parameterised queries (Spring Data, `JdbcClient` with named parameters, and Lua scripts in
+  Redis with keys and arguments, for all code; since part 3.8 a test scans all of
+  `src/main/java` and fails on any statement built from something other than string literals and
+  constants, and SQL sent in every booking field is only text, see
+  `BookingAttackScenariosTest`. New code must keep it: the test runs on every pull request)
 - [ ] Input validation and output escaping (the API has the error format for it; every address of
   Phase 2 checks its fields and never repeats a value, and extra fields are ignored; React escapes
   the pages. The booking and address addresses of part 3.3 check every field like the database
-  and never repeat a value; the booking screens (3.5–3.7) remain)
+  and never repeat a value; since part 3.8 numbers and booleans must be sent as such, and the
+booking screens show the student's text as text, tested in `booking-security.test.tsx`. The admin
+panel remains)
 - [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
   [The website today](#the-website-today). The admin panel must use the same policy when it is
   built)
