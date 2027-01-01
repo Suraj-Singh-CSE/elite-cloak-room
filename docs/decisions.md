@@ -39,6 +39,11 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Rotating a refresh token keeps the end of the login (30 days) | A stolen token cannot be kept alive forever by refreshing it; students log in again once a month |
 | 2027-01-01 | The cool-down after wrong passwords (`locked_until`) stops only new password logins, never a refresh or an existing session | Anyone can type wrong passwords for someone's phone number; that must not log the owner out. Status `LOCKED` or `DISABLED` does end every session |
 | 2027-01-01 | A rotated refresh token that comes back within 5 seconds is refused without ending the login | Two tabs refreshing at once would otherwise log the user out. A thief gains nothing in those seconds: the token is refused either way |
+| 2027-01-01 | A password reset does not log in; the user logs in with the new password | Design step 4 sends the user to login. Logging in at once would make the OTP alone a login, with the password only as a side effect, and would skip the check of the new password at the login address |
+| 2027-01-01 | A reset ends every login; a change ends every login except the one that asked | Whoever reset the password may not be the owner, so nothing stays logged in. A change proves the current password, and D17 promises "You'll stay logged in" |
+| 2027-01-01 | "Forgot password" answers the same for a known and an unknown number or email: the same 202, the same limits before the lookup, at least 400 ms per answer, and a refusal of the OTP service or of the SMS provider is logged, not shown | A 429 or 503 that only known numbers can get would reveal them as surely as a different message |
+| 2027-01-01 | Password alerts go through a `SecurityAlerts` slot that sends nothing until Phase 5 | D17 promises a WhatsApp and email alert; notifications do not exist yet. The slot is called after every change and reset, so Phase 5 only replaces one class |
+| 2027-01-01 | Reset tickets are kept by part 2.5 itself until part 2.3's shared tickets are merged | The two parts were built at the same time. The temporary store has the same shape and is replaced, not kept beside it |
 
 ## Open
 

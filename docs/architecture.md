@@ -86,7 +86,7 @@ erDiagram
   connection only inside a service method.
 - **The Java code is split by feature:** `user` (accounts), `auth` (sessions, refresh and
   logout), `security` (access tokens, passwords, who may call what), `audit` (the audit log,
-  with `AuditLog` to write it).
+  with `AuditLog` to write it), `account` (changing and resetting a password).
 
 ### Redis
 
@@ -98,6 +98,7 @@ the codes that were sent and starts the limits again.
 | `ecr:otp:code:<slot>` | hash | `mac`: HMAC of the code; `tries`: tries so far | 5 minutes after sending |
 | `ecr:otp:cooldown:<slot>` | text | `1` while a new code must wait | 30 seconds |
 | `ecr:rl:<bucket>:<window ms>:<subject>` | sorted set | one random ID per allowed call, scored by its time | after the window |
+| `ecr:ticket:<SHA-256 of purpose and ticket>` | text | the phone and the end of a reset ticket, encrypted with a key derived from the ticket (part 2.5, temporary until 2.3's shared tickets) | 10 minutes |
 
 `<slot>` is an HMAC of the purpose and the phone, and `<subject>` an HMAC of the phone or the
 address: no key holds a phone number or an IP address. The buckets so far are `otp-ip-hour`,

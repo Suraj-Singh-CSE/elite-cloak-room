@@ -4,8 +4,8 @@ Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
 tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
-and the security core of login: password hashing, access tokens, rotating refresh tokens in
-a cookie, refresh and logout.
+the security core of login: password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout, and changing and resetting a password.
 
 ## Run it
 
@@ -96,7 +96,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
   login, an unknown address therefore answers 401, not 404. Every address under
   `/api` needs an access token in `Authorization: Bearer`, except the health check,
-  refresh and logout. Get the caller with `@AuthenticationPrincipal
+  refresh, logout and "Forgot password". A public `POST` under `/api/v1/auth` must get the
+  Origin check of `SecurityConfiguration` too. Get the caller with `@AuthenticationPrincipal
   AuthenticatedUser user` (user ID, session ID, role).
 - **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
   Never log or return a password, a token or a hash.
@@ -105,7 +106,9 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
   (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
   get the Origin check of `SecurityConfiguration`.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
-  not build an error body. Messages of exceptions go to the log, never to the
+  not build an error body. An answer that the website must tell apart (such as a wrong current
+  password) may add a fixed `code` and detail with `ProblemWriter.write(..., detail, properties)`:
+  never an exception message or a value that the client sent. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
   request.
 - **Packages** are named after features. `web` has what all of them share.
@@ -126,6 +129,7 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `secret` | `Pepper`: HMAC-SHA256 with the server secret |
 | `ratelimit` | `RateLimiter`: sliding-window limits in Redis |
 | `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider |
+| `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
 
 The `Clock` bean in `ClockConfiguration` gives the current time; use it instead of
 `Instant.now()`, so tests can fix the time.
@@ -164,6 +168,33 @@ hold: [Data](../docs/architecture.md#data).
   request through.
 - **Tests** use `TestRedis`, like `TestDatabase`; call `TestRedis.deleteTestKeys(redis)` before each
   test.
+
+## Passwords: change and reset
+
+Built in part 2.5. Numbers in `app.account` of `application.yaml`; asking for a reset code uses
+those of `app.otp`. Why: [security](../docs/security.md#changing-and-resetting-a-password-today).
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/account/password` (access token) | `{currentPassword, newPassword}` | 204: stored, every other login ended, this one stays. 400 `CURRENT_PASSWORD_WRONG`; 401 `LOGIN_ENDED` (the login of the token is over); 403 `ACCOUNT_NOT_ACTIVE`; 409 `NO_PASSWORD` ("This account has no password yet. Use Forgot password to set one.") or `PASSWORD_CHANGED_MEANWHILE`; 422 `PASSWORD_RULES`; 429 |
+| `POST /api/v1/auth/password/forgot/request` | `{identifier}`: mobile number or email | 202 `{codeSentTo, resendAfter, validFor}`, the same with or without an account: `codeSentTo` is the typed number masked, or `null` for an email address; `resendAfter` 30, `validFor` 300 (seconds). 400 `IDENTIFIER_INVALID`; 429 |
+| `POST /api/v1/auth/password/forgot/verify` | `{identifier, code}` | 200 `{ticket, validFor: 600}`. 400 `CODE_INVALID` for a wrong or expired code, no code and no account alike; 429 |
+| `POST /api/v1/auth/password/forgot/reset` | `{ticket, newPassword}` | 204: stored, every login ended, the cool-down ended, nobody logged in. 400 `TICKET_INVALID`; 422 `PASSWORD_RULES` (the ticket still works); 429 |
+
+- **Errors** have a `code` for the website. 429 has `Retry-After` and `retryAfter` (seconds).
+  422 has `problems`: `[{code, rule, message}]`, where `code` is a `PasswordPolicy.Problem` and
+  `rule` is the line of the D17 checklist: `LENGTH`, `NUMBER_AND_SYMBOL`, `NOT_OLD`, or
+  `NOT_PHONE`, which the checklist does not show.
+- **Limits:** change 5 per user per 15 minutes. Request: 1 per number or email per 30 seconds,
+  5 per hour, 10 per day, 20 per client address per hour. Verify: 10 per number or email and 30
+  per client address per hour. Reset: 20 per client address per hour. Asking and checking take at
+  least 400 ms.
+- **The forgot addresses** need the `Origin` of the website, like refresh and logout, and ignore
+  an `Authorization` header.
+- **Reset tickets** are kept by `PhoneTickets` / `RedisPhoneTickets` for now. TODO: replace them
+  with the shared `VerifiedPhoneTickets` of part 2.3 once it is merged.
+- **`SecurityAlerts`** is told after every change and reset. `NoSecurityAlerts` sends nothing;
+  Phase 5 replaces it with the WhatsApp and email alert.
 
 ## Choices
 
