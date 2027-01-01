@@ -15,8 +15,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * The server secret {@code APP_PEPPER}, used to hash values that must not be stored as they are:
- * phone numbers and IP addresses in rate limits, and OTP codes. A copy of Redis without this secret
- * does not reveal them, and a 6-digit code cannot be found by trying all million values.
+ * phone numbers and IP addresses in rate limits, OTP codes, and handover codes of visits (which are
+ * also encrypted with a key derived from it). A copy of Redis without this secret does not reveal
+ * them, and a 6-digit code cannot be found by trying all million values.
  *
  * <p>Each {@link Use} gets its own key, derived from the secret, so a hash made for one use never
  * matches one made for another. The parts of a value are written with their length first, so {@code
@@ -33,7 +34,11 @@ public class Pepper {
     /** What a hash is for. The name is part of the derived key: never rename a constant. */
     public enum Use {
         RATE_LIMIT,
-        OTP
+        OTP,
+        /** The HMAC of a handover code of a visit (part 4.0), to check it. */
+        HANDOVER_CODE,
+        /** The AES-256 key that encrypts a handover code, one per visit (part 4.0). */
+        HANDOVER_CODE_KEY
     }
 
     private final Map<Use, SecretKeySpec> keys = new EnumMap<>(Use.class);
