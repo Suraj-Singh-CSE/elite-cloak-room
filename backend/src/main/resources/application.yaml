@@ -83,6 +83,13 @@ server:
     max-http-form-post-size: 64KB
 
 app:
+  # Where this API runs: development, staging or production (APP_ENVIRONMENT). Required on a server;
+  # the dev profile sets development. Some settings are allowed in one place only: see Deployment and
+  # docs/deploy-staging.md.
+  environment: ${APP_ENVIRONMENT:}
+  # Staging only: features of settings.json switched on for this server, separated by commas
+  # (APP_STAGING_FEATURE_OVERRIDES=onlinePayment). Refused anywhere else; settings.json is unchanged.
+  staging-feature-overrides: ${APP_STAGING_FEATURE_OVERRIDES:}
   # Exact addresses of the website, separated by commas. Empty: no other website may call the API.
   web-origins: ${WEB_ORIGIN:}
   max-request-body: 64KB

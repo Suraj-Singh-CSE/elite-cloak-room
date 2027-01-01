@@ -16,7 +16,7 @@ class OtpSenderConfiguration {
                     throw new IllegalStateException(
                             "app.otp.sender is log, but app.otp.allow-log-sender is not true. The"
                                     + " log sender writes codes to the log and is for development"
-                                    + " only.");
+                                    + " and the staging server only.");
                 }
                 yield new LoggingOtpSender();
             }
