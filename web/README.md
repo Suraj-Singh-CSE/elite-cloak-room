@@ -37,6 +37,9 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/content` | Text of the public pages, and the policies as Markdown; see its [README](src/content/README.md) |
 | `src/config` | Contact details from the settings file, ready for the navbar and footer |
 | `src/lib` | Small helpers, every page address in `routes.ts`, and `pageMetadata` for search engines |
+| `src/lib/api` | The API client: login state in memory, refresh, typed calls, errors; see [Login and the API](#login-and-the-api) |
+| `src/components/auth` | `AuthProvider` and `useAuth()`, `RequireAuth`, the loading state of D-B5 |
+| `src/test` | Helpers for tests, such as a fake API |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
 | `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
@@ -46,6 +49,78 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/app/opengraph-image.tsx`, `src/app/icon.tsx` | Link preview image and browser tab icon, drawn in code |
 
 Import from `src` with the `@/` alias, for example `@/fonts`.
+
+## Login and the API
+
+The website talks to the backend from the browser. Its address is `NEXT_PUBLIC_API_URL`, such as
+`https://api.elitecloakroom.com`; without it, `http://localhost:8080` is used (the backend of
+`npm run dev`, see [backend/README.md](../backend/README.md)). Like `SITE_URL`, it is written into the
+build: set it for every deployment, then build again. It must be an `http` or `https` origin without
+a path, and `https` in a production build unless the API is on `localhost`; otherwise the build
+stops. It is also the one other address in `connect-src` of the Content Security Policy. The
+backend must list the website's address in `WEB_ORIGIN` (for example `http://localhost:3000`).
+
+To try login on your own computer, start PostgreSQL, Redis and the backend with the `dev` profile
+(the codes are written to the backend's log), then `npm run dev`.
+
+### How it works
+
+| Part | File | What it does |
+| --- | --- | --- |
+| API address | `src/lib/api/api-url.ts`, `config.ts` | Checks `NEXT_PUBLIC_API_URL`; `apiOrigin` |
+| Client | `src/lib/api/client.ts` | `fetch` for the API; holds the access token **in memory only**; `publicRequest`, `authorizedRequest`, `refreshSession`, `logoutSession`, `logoutAllSessions` |
+| Calls | `src/lib/api/auth-api.ts` | One typed function per address: `signUpStart`, `signUpResend`, `signUpVerify`, `signUpComplete`, `loginWithPassword`, `requestLoginOtp`, `loginWithOtp`, `getMe`, `forgotPasswordRequest`, `forgotPasswordVerify`, `forgotPasswordReset`, `changePassword` |
+| Errors | `src/lib/api/api-error.ts`, `error-reasons.ts` | `ApiError { status, reason, detail, retryAfter, fieldErrors, passwordProblems, requestId }`; `status` 0 means the API could not be reached |
+| Messages | `src/content/auth-errors.ts` | `messageForError(error)`, `passwordProblemLines(error)`: the text for every `reason` |
+| Login state | `src/components/auth/auth-provider.tsx` | `AuthProvider` (in the root layout), `useAuth()`, `LogoutRequestProvider` |
+| Protected pages | `src/components/auth/require-auth.tsx` | `RequireAuth` |
+| After login | `src/lib/safe-next-path.ts` | `safeNextPath(next)`, `loginHref(path)` |
+
+- **`useAuth()`** gives `status` (`loading`, `signed-out`, `signed-in`), `user` (from
+  `GET /api/v1/me`: `fullName`, `phoneMasked`, `email`, `role`, `hasPassword` …), and
+  `loginWithTokens(tokens)`, `logout()`, `logoutAll()`, `refreshUser()`. Outside an `AuthProvider`
+  (tests, the component sheet) it reports a visitor.
+- **On load** the provider asks for a new access token with the refresh cookie once, then loads
+  the user. Pages render at once; only what reads `useAuth()` waits. A minute before the access
+  token runs out (15 minutes), it gets a new one, but only while the tab is visible.
+- **After a login or a finished sign-up**, pass the API's answer to `loginWithTokens`:
+
+  ```tsx
+  const { loginWithTokens } = useAuth();
+  const tokens = await loginWithPassword({ identifier, password });
+  await loginWithTokens(tokens);
+  router.replace(safeNextPath(searchParams.get("next")));
+  ```
+
+- **Errors:** catch `ApiError` and show `messageForError(error)`. Choose by `error.reason`, never by
+  `error.detail`. A 429 has `retryAfter` (seconds) for a timer; a 422 `password-rules` has
+  `passwordProblems`, a 400 `invalid` has `fieldErrors`. A new reason in the backend makes
+  `error-reasons.test.ts` fail until it has a message.
+- **Protected pages:** wrap the content in `<RequireAuth>`. A visitor is sent to
+  `/login?next=<the page>`; the login page sends them back with `safeNextPath`, which accepts only a
+  path on this site (no `//`, backslashes, schemes or encoded tricks) and falls back to
+  `/dashboard`.
+- **"Book Now"**: `ButtonLink` and `Link` to `/book` lead a visitor to `/login?next=/book` and a
+  logged-in student to `/book`, by themselves (`AuthAwareLink`, `needsLogin` in
+  `src/lib/auth-links.ts`).
+- **Navbar:** `SiteShell` uses `SiteNavbar`, which shows "Login / Sign up" to visitors and the
+  account chip and menu (D-B6) to a logged-in student. While the login is checked, "Login / Sign up"
+  keeps its place but is hidden. "Logout" logs out at once; to ask first (the D18 popup), wrap the
+  layout in `<LogoutRequestProvider onLogoutRequest={openPopup}>` and call `logout()` when the
+  student confirms.
+
+### Rules
+
+- **Never store the access token**: not in `localStorage`, `sessionStorage`, a cookie, the address
+  or a BroadcastChannel message. Only `client.ts` holds it. A test checks this.
+- **Call the API only through `src/lib/api`.** It sends the token and cookies only where they
+  belong (cookies only to the `/api/v1/auth` addresses that use the refresh cookie), refreshes once
+  for all waiting calls, retries once, and never refreshes after a 401 of login, sign-up or "Forgot
+  password".
+- **Never redirect to `next` without `safeNextPath`.**
+- **Never tell whether an account exists** in a message; the API does not either.
+
+Tests mock `fetch` with `src/test/fake-api.ts`.
 
 ## Prices, rules and contact details
 
@@ -90,7 +165,8 @@ lists the pages as `ƒ` (dynamic). `SITE_URL` and `SHOW_COMPONENT_SHEET` are sti
 is built: `next.config.ts` writes their values into the build.
 
 Anything from another website, such as a script, a font, an image or an API, is blocked until it is
-added to `src/lib/content-security-policy.ts`. If the browser console shows "Refused to load", that
+added to `src/lib/content-security-policy.ts`. The backend API (`NEXT_PUBLIC_API_URL`) is already in
+`connect-src`. If the browser console shows "Refused to load", that
 is the reason.
 
 ## Design tokens
@@ -162,9 +238,10 @@ These are in `@/components/layout`:
 
 | Component | Main options |
 | --- | --- |
-| `Navbar` | `socialLinks`: `<MenuSocialLinks />`, required. `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `notificationCount` shows the bell. `variant`: site, dashboard |
+| `Navbar` | `socialLinks`: `<MenuSocialLinks />`, required. `account`: the student's name and phone, and `onLogout`; leave it out for visitors. `accountPending` hides "Login / Sign up" while the login is checked. `notificationCount` shows the bell. `variant`: site, dashboard |
+| `SiteNavbar` | `Navbar` with the login state of `useAuth()`. `onLogoutRequest` replaces what "Logout" does |
 | `Footer` | `contact`, `socialProfiles`; both come from the settings file by default |
-| `SiteShell` | Navbar, `<main>` and footer. Used by the public layout and the 404 page. `mainClassName` |
+| `SiteShell` | `SiteNavbar`, `<main>` and footer. Used by the public layout and the 404 page. `mainClassName` |
 | `Container` | Centres content at the site's width |
 
 - They also accept the normal HTML attributes and `ref`.

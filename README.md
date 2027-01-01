@@ -17,7 +17,8 @@ campuses and cities.
 > service and rate limits in Redis, and the security core of login (password hashing,
 > access tokens, rotating refresh tokens, refresh and logout), the sign-up addresses and the
 > login addresses (password and OTP login, log out on all devices, who am I). It needs
-> PostgreSQL, Redis and `JWT_SECRET` to start.
+> PostgreSQL, Redis and `JWT_SECRET` to start. The website has the login plumbing (API client,
+> login state, protected pages, logged-in navbar); its login and sign-up screens come next.
 
 ## Tech stack
 
@@ -185,7 +186,7 @@ The three scans also run every Monday. What to do when a check fails is in
   cool-down after 5 wrong passwords (the account lock, moved here from 2.5)
 - [x] 2.5 Account API: forgot password in 3 steps that do not reveal whether an account exists,
   change password (logs out the other devices); a reset also ends the lock after wrong passwords
-- [ ] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
+- [x] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
   continue booking after login)
 - [ ] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states)
 - [ ] 2.8 Login and forgot-password screens (B2, B4, D17 change password, D18 log out)

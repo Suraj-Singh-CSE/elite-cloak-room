@@ -415,12 +415,13 @@ to put into a page does not run. In production the policy is:
 
 ```text
 default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'nonce-…';
-style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self';
-object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';
-upgrade-insecure-requests
+style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self';
+connect-src 'self' https://<the API>; object-src 'none'; base-uri 'self'; form-action 'self';
+frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
-- Nothing is loaded from another website. A new outside service, such as Razorpay's checkout, must
+- Nothing is loaded from another website. Since part 2.6 the pages may `fetch` the API, and only
+  its exact origin (`NEXT_PUBLIC_API_URL`), in `connect-src` alone. A new outside service, such as Razorpay's checkout, must
   be added to the policy in `web/src/lib/content-security-policy.ts`, with a test.
 - `style-src-attr 'unsafe-inline'` is there because `next/image` writes a `style` attribute on every
   image. A style attribute cannot run code.
@@ -432,6 +433,55 @@ upgrade-insecure-requests
   policy to every address.
 - Tests check the policy and the headers. Every public page was also opened in Chrome, in a
   production build, without a single violation.
+
+## Login on the website today
+
+Built in part 2.6: the plumbing that the login, sign-up and "Forgot password" screens (parts 2.7 and
+2.8) use. The code is in `web/src/lib/api`, `web/src/components/auth` and
+`web/src/lib/safe-next-path.ts`; how it fits together is in
+[web/README.md](../web/README.md#login-and-the-api). Tests cover everything below, and it was tried
+in Chrome against a real backend (sign-up, reload, a second tab, logout) without a CSP violation.
+
+- **The access token lives only in memory,** in one module of the website (`lib/api/client.ts`).
+  It is never written to `localStorage`, `sessionStorage`, a cookie that scripts can read, the
+  address bar, a log or a message between tabs. A test spies on all of them. A script that gets into
+  a page could still use the token while the page is open, but cannot carry it away to use later,
+  and the strict Content Security Policy makes such a script unlikely.
+- **The refresh token is never seen by the website.** It is only in the `HttpOnly` cookie of the
+  API (see [CSRF](#csrf)). After a reload the website asks `/api/v1/auth/refresh` once, with the
+  cookie, for a new access token. The website sends cookies (`credentials: "include"`) only to the
+  addresses that read, set or delete it: refresh, logout, log out on all devices, password and OTP
+  login and the last step of sign-up. Every other call omits them.
+- **Refresh once, for every waiting call.** A call that gets 401 without a `reason` starts one
+  refresh that all parallel calls share, and is retried once. A refused refresh signs out. A 401
+  with a `reason`, and every 401 of the login, sign-up and "Forgot password" addresses, is an answer
+  and is never refreshed or retried. Across tabs, a Web Lock lets only one tab at a time use the
+  cookie, because a rotated cookie sent twice would look like a stolen one.
+- **Tabs:** a logout in one tab signs out all of them (BroadcastChannel, without the token); a
+  login lets the other tabs refresh. A new access token is fetched a minute before the old one runs
+  out, only while the tab is visible.
+- **No open redirect.** "Continue booking after login" is `/login?next=/book`. `safeNextPath`
+  accepts only a path on this site that starts with exactly one `/`: no `//`, no backslash, no
+  scheme, no spaces, control characters or non-ASCII letters, nothing that becomes one of those
+  when percent-decoded (up to three layers), at most 512 characters, and no login page. Anything
+  else goes to `/dashboard`. The API has no redirect address at all.
+- **Protected pages** (`RequireAuth`) show nothing of the page to a visitor and send them to the
+  login. This is for the visitor's comfort only: the API checks the access token on every call.
+- **Error messages** come from the `reason` of the API (`web/src/content/auth-errors.ts`), never from
+  its `detail`, and never tell whether an account exists. A test fails when the backend has a reason
+  without a message.
+- **The API address** (`NEXT_PUBLIC_API_URL`) is checked at build time: an `https` origin without a
+  path (or `http` on the same computer), or the build stops.
+
+Known limits:
+
+- Every visit starts with one refresh call, also for visitors who never logged in; they get a 401,
+  which the browser console shows. A hint in storage ("maybe logged in") could save the call, but
+  is not worth a second source of truth yet.
+- If the API cannot be reached when the student logs out, the access token is forgotten but the
+  cookie may keep the login until the next logout or its end (30 days).
+- A page that is open when the access token is stolen by a script keeps working for the attacker
+  for at most 15 minutes, like every bearer token.
 
 ## Man-in-the-middle
 
@@ -464,7 +514,9 @@ upgrade-insecure-requests
 
 - [x] Access tokens last 15 minutes (since part 2.1)
 - [x] Refresh tokens rotate on use, and a reused token ends the whole login (since part 2.1)
-- [x] Secure cookies on web (since part 2.1: `HttpOnly`, `Secure`, `SameSite=Strict`, one path)
+- [x] Secure cookies on web (since part 2.1: `HttpOnly`, `Secure`, `SameSite=Strict`, one path;
+  since part 2.6 the website keeps the access token in memory only and sends cookies only to the
+  login addresses, see [Login on the website today](#login-on-the-website-today))
 - [ ] Keychain or Keystore on phones
 
 ## Viewing other people's bookings

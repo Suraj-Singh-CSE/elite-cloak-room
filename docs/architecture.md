@@ -131,3 +131,25 @@ sequenceDiagram
 Nothing about the person is stored before the phone is verified: the details of step 1 come again
 with step 3. See [Sign-up today](security.md#sign-up-today).
 
+
+### Login on the website
+
+Part 2.6. The website calls the API from the browser (`web/src/lib/api`). The access token stays in
+the memory of the page; the refresh token stays in the API's `HttpOnly` cookie, which scripts cannot
+read:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (website)
+    participant A as API
+    B->>A: login or finished sign-up
+    A-->>B: access token (kept in memory) and refresh cookie
+    B->>A: GET /api/v1/me with Authorization: Bearer
+    Note over B: reload: the token in memory is gone
+    B->>A: POST /api/v1/auth/refresh with the cookie
+    A-->>B: new access token and new cookie
+    Note over B: a call gets 401: one shared refresh, then the call again once
+```
+
+Details and rules: [Login on the website today](security.md#login-on-the-website-today) and
+[web/README.md](../web/README.md#login-and-the-api).
