@@ -6,10 +6,23 @@ spring:
     url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:5432}/${POSTGRES_DB:elite_cloak_room}
     username: ${POSTGRES_USER:elite_cloak_room}
     password: ${POSTGRES_PASSWORD}
+  # Redis of compose.yaml, with REDIS_PORT and REDIS_PASSWORD from .env. SPRING_DATA_REDIS_* still
+  # wins if it is set.
+  data:
+    redis:
+      host: 127.0.0.1
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
 
 app:
   web-origins: ${WEB_ORIGIN:http://localhost:3000}
   hsts: false
+  # Only for your own computer. A server must set its own APP_PEPPER.
+  pepper: ${APP_PEPPER:dev-only-pepper-never-use-on-a-server-0000}
+  otp:
+    # Codes go to the log, with a warning at start. Never on a server.
+    sender: log
+    allow-log-sender: true
 
 springdoc:
   api-docs:

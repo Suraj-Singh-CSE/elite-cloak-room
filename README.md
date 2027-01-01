@@ -13,8 +13,8 @@ campuses and cities.
 > **Status:** Phase 1 (public website) is finished. The website has all its
 > public pages, a sitemap and a strict Content Security Policy; login, booking
 > and the student dashboard come next. Phase 2 (login and security) has started:
-> the backend has its database tables for accounts, sessions and the audit log, but
-> no login yet. It needs PostgreSQL to start; Redis runs locally but is not used yet.
+> the backend has its database tables for accounts, sessions and the audit log, the OTP
+> service and rate limits in Redis, but no login yet. It needs PostgreSQL and Redis.
 
 ## Tech stack
 
@@ -174,8 +174,8 @@ The three scans also run every Monday. What to do when a check fails is in
 - [ ] 2.1 Security core: Argon2id password hashing, 15-minute access tokens, rotating refresh
   tokens with reuse detection, secure cookie, CSRF protection (issue #3), rate limits per IP and
   per phone (Redis)
-- [ ] 2.2 OTP service: 6-digit codes stored hashed in Redis, 5-minute expiry, 5 tries, resend
-  cooldown, SMS provider slot
+- [x] 2.2 OTP service: 6-digit codes stored hashed in Redis, 5-minute expiry, 5 tries, resend
+  cooldown, SMS provider slot; Redis setup and the rate limiter
 - [ ] 2.3 Sign-up API (3 steps: details → verify phone → finish)
 - [ ] 2.4 Login API (password, OTP, refresh, log out this device / all devices, who am I)
 - [ ] 2.5 Account API (forgot password, change password, account lock)

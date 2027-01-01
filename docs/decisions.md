@@ -29,9 +29,15 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | The database address comes from `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` | Spring Boot reads these names by itself, and the password stays out of the address, which can appear in the log |
 | 2027-01-01 | Random UUIDs made in the API, not counting numbers | IDs cannot be guessed, and an object has its ID before it is stored |
 | 2027-01-01 | Database tests use Testcontainers, or a database named in `TEST_DATABASE_URL` | The tests run against real PostgreSQL in the pipeline, and also on a computer without Docker |
+| 2027-01-01 | Rate limits use a sliding window (a sorted set per subject, in one Lua script), not a fixed window | A fixed window allows twice the limit where two windows meet: 10 OTP messages in a minute instead of 5 an hour. Our limits are small, so one entry per allowed call costs little. The time comes from Redis, so several API servers agree |
+| 2027-01-01 | One server secret, `APP_PEPPER`, for the HMAC of OTP codes and of rate-limit subjects; a key is derived from it for each use | A copy of Redis then reveals no code, phone number or IP address, and a 6-digit code cannot be found by trying all values. One secret is less to manage, and the derived keys keep the uses apart |
+| 2027-01-01 | Redis settings in `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` and `_SSL_ENABLED`; `SPRING_DATA_REDIS_URL` is refused | The password stays out of an address that can reach the log, the same rule as for PostgreSQL. A remote Redis must use TLS |
+| 2027-01-01 | Redis failures close the door: 503, never a request without its limit | A limit that is skipped when Redis is down would let anyone guess codes by first overloading Redis |
+| 2027-01-01 | OTP codes go through an `OtpSender` slot. The default refuses to send; the `dev` profile writes codes to the log, behind two settings and a warning | The SMS provider is not chosen yet. A server without one fails loudly instead of pretending to send, and the log sender cannot be switched on by one mistake |
 
 ## Open
 
 | Question | Needed by | Notes |
 | --- | --- | --- |
 | Prices, rules and contact details the client has not confirmed | Before launch | Listed with a question each under `unconfirmed` in [`settings.json`](../packages/config/settings.json) |
+| SMS provider for OTP codes: MSG91 or Twilio | Before the first real sign-up | The client chooses. Either needs the sender ID and the message templates registered under India's DLT rules first. The provider becomes a new `OtpSender`; it must not log the code or the whole number, must throw `OtpDeliveryException` when it cannot send, and needs a timeout. Its key goes in an environment variable |
