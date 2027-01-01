@@ -44,9 +44,9 @@ public class AccountController {
             summary = "Change the password (D17)",
             description =
                     "Checks the current password and the rules, stores the new password and ends"
-                            + " every other login; this one stays. 400 CURRENT_PASSWORD_WRONG, 409"
-                            + " NO_PASSWORD (an account that logs in with OTP only: use Forgot"
-                            + " password), 422 PASSWORD_RULES with the broken rules, 429 with"
+                            + " every other login; this one stays. 400 current-password-wrong, 409"
+                            + " no-password (an account that logs in with OTP only: use Forgot"
+                            + " password), 422 password-rules with the broken rules, 429 with"
                             + " Retry-After after 5 attempts in 15 minutes.")
     @PostMapping(path = PASSWORD, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> changePassword(

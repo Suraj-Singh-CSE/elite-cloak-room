@@ -1,6 +1,7 @@
 package com.elitecloakroom.api.account;
 
 import com.elitecloakroom.api.security.PasswordPolicy;
+import com.elitecloakroom.api.web.ErrorReason;
 import com.elitecloakroom.api.web.Problems;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Comparator;
@@ -12,13 +13,19 @@ import org.springframework.http.ResponseEntity;
 
 /**
  * The answer of an {@link AccountException}: the usual problem JSON of {@link Problems}, with a
- * fixed detail, a {@code code} for the website, {@code Retry-After} on 429, and the broken password
- * rules on 422.
+ * fixed detail, a {@code reason} for the website ({@link ErrorReason}), {@code Retry-After} on 429,
+ * and the broken password rules on 422.
  */
 final class AccountErrors {
 
-    /** One broken rule of a new password. */
-    record RuleProblem(String code, String rule, String message) {}
+    /**
+     * One broken rule of a new password.
+     *
+     * @param reason what is wrong, such as {@code too-short}: the {@link PasswordPolicy.Problem} in
+     *     kebab-case
+     * @param rule the line of the D17 checklist it belongs to
+     */
+    record RuleProblem(String reason, String rule, String message) {}
 
     private AccountErrors() {}
 
@@ -28,7 +35,7 @@ final class AccountErrors {
         if (refused.detail() != null) {
             problem.setDetail(refused.detail());
         }
-        problem.setProperty("code", refused.code());
+        problem.setProperty("reason", refused.reason().key());
         ResponseEntity.BodyBuilder answer =
                 ResponseEntity.status(refused.status())
                         .contentType(MediaType.APPLICATION_PROBLEM_JSON);
@@ -49,7 +56,7 @@ final class AccountErrors {
                 .map(
                         problem ->
                                 new RuleProblem(
-                                        problem.name(),
+                                        ErrorReason.kebabCase(problem),
                                         rule(problem),
                                         "Password " + problem.message()))
                 .toList();

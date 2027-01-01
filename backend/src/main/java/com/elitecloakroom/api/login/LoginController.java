@@ -227,7 +227,7 @@ public class LoginController {
         LoginRefusedException.Kind kind = exception.getKind();
         ProblemDetail problem = Problems.create(kind.status(), request);
         problem.setDetail(kind.detail());
-        problem.setProperty("reason", kind.key());
+        problem.setProperty("reason", kind.reason().key());
         ResponseEntity.BodyBuilder answer =
                 ResponseEntity.status(kind.status())
                         .contentType(MediaType.APPLICATION_PROBLEM_JSON);

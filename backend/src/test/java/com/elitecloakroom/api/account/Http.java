@@ -47,16 +47,16 @@ final class Http {
         return response.headers().allValues(name).getFirst();
     }
 
-    /** A problem answer with this status and code, without any of the secrets. */
+    /** A problem answer with this status and reason, without any of the secrets. */
     JsonNode assertProblem(
-            HttpResponse<String> response, int status, String code, Collection<String> secrets) {
+            HttpResponse<String> response, int status, String reason, Collection<String> secrets) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
         assertThat(header(response, "Content-Type")).startsWith("application/problem+json");
         JsonNode body = json(response);
         assertThat(body.get("status").asInt()).isEqualTo(status);
         assertThat(body.get("requestId").asString()).isEqualTo(header(response, "X-Request-Id"));
-        if (code != null) {
-            assertThat(body.get("code").asString()).isEqualTo(code);
+        if (reason != null) {
+            assertThat(body.get("reason").asString()).isEqualTo(reason);
         }
         for (String secret : secrets) {
             assertThat(response.body()).doesNotContain(secret);
