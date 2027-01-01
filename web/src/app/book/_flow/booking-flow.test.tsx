@@ -281,7 +281,7 @@ test("step 1: Continue saves draftStep 2 and opens step 2", async () => {
 
 // ---- Step 2 ----
 
-test("step 2: the bundle, the add-ons with their bounds, and Continue held until step 3 exists", async () => {
+test("step 2: the bundle, the add-ons with their bounds, and Continue to step 3", async () => {
   const user = userEvent.setup();
   bookingApi(draft({ draftStep: 2, addOns: { cycle: 20 } }));
   renderStep("2");
@@ -301,9 +301,7 @@ test("step 2: the bundle, the add-ons with their bounds, and Continue held until
   await user.click(within(cycle).getByRole("button", { name: "Remove one: Cycle" }));
   expect(within(cycle).getByRole("status")).toHaveTextContent("19");
 
-  const next = screen.getByRole("button", { name: "Continue" });
-  expect(next).toBeDisabled();
-  expect(next).toHaveAccessibleDescription("The next step is coming soon. Your booking is saved.");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
 test("step 2: clicks are sent as one PATCH of the whole add-ons, with no price in it", async () => {
@@ -400,9 +398,12 @@ test("step 2: a version conflict loads the booking again and says so", async () 
   expect(await screen.findByText(/changed in another tab/, {}, { timeout: 2000 })).toBeInTheDocument();
   expect(api.callsTo(GET).length).toBeGreaterThanOrEqual(2);
   // The latest version is shown, and the next change uses its version.
-  const cooler = screen.getByRole("group", { name: "Cooler" });
-  expect(within(cooler).getByRole("status")).toHaveTextContent("2");
-  expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
+  // The banner can come a moment before the step shows the reloaded choices.
+  await waitFor(() => {
+    const cooler = screen.getByRole("group", { name: "Cooler" });
+    expect(within(cooler).getByRole("status")).toHaveTextContent("2");
+    expect(within(screen.getByRole("group", { name: "Cycle" })).getByRole("status")).toHaveTextContent("0");
+  });
   await user.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByText(/changed in another tab/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Add one: Cycle" }));
@@ -446,10 +447,10 @@ test("step 2: an add-on the API refuses is undone and explained", async () => {
 
 // ---- Steps that are not built, and bookings past the draft ----
 
-test("a step that is not built leads back to the nearest built one", async () => {
-  bookingApi(draft({ draftStep: 3 }));
-  renderStep("3");
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/2`));
+test("a step whose earlier steps are not done leads back to the nearest one that can open", async () => {
+  bookingApi(draft({ draftStep: 5 }));
+  renderStep("5");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/3`));
   expect(screen.queryByText(/placeholder/)).not.toBeInTheDocument();
 });
 

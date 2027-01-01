@@ -59,9 +59,49 @@ test("once priced, the card shows the API's lines and total only", () => {
   ]);
   expect(model.rows.every((row) => row.amount === undefined)).toBe(true);
   expect(model.rows.find((row) => row.id === "pickup")?.value).toBe(
-    "BH-4, Room 512, LPU Campus · Sat 15 May · 11 AM – 1 PM",
+    "BH-4, Room 512 · Sat 15 May · 11 AM – 1 PM",
   );
   expect(model.rows.find((row) => row.id === "storage")?.value).toBe(
     "60 days (15 May – 13 Jul) · Drop-off: decide later",
+  );
+});
+
+test("the pick-up and storage lines of C3–C4: free visits, extra weeks with their estimate", () => {
+  const booking = draft({ pickup: priced().pickup, includedUntil: "2027-07-13" });
+  const model = bookingSummary(booking, null, config, bookingText, "2027-05-10");
+  expect(model.rows.find((row) => row.id === "pickup")).toMatchObject({
+    value: "BH-4, Room 512 · Sat 15 May · 11 AM – 1 PM",
+    amount: "Free",
+  });
+  expect(model.rows.find((row) => row.id === "storage")).toMatchObject({
+    value: "60 days (15 May – 13 Jul) · Drop-off: decide later",
+    amount: "Free",
+  });
+
+  // Unsaved extra weeks of step 4 are in the line and the estimate at once.
+  const week = settings.storage.extraWeekPaise;
+  const preview = bookingSummary(booking, { extraWeeks: 2 }, config, bookingText, "2027-05-10");
+  expect(preview.rows.find((row) => row.id === "storage")).toMatchObject({
+    value: "60 days (15 May – 13 Jul) · 2 extra weeks · Drop-off: decide later",
+    amount: formatRupees(2 * week),
+  });
+  expect(preview.totalPaise).toBe(basic + 2 * week);
+
+  // A pick-up closer than the free days shows no amount: the server prices it.
+  const soon = bookingSummary(booking, null, config, bookingText, "2027-05-14");
+  expect(soon.rows.find((row) => row.id === "pickup")?.amount).toBeUndefined();
+});
+
+test("a dated return is in the storage line", () => {
+  const pickup = priced().pickup!;
+  const booking = draft({
+    pickup,
+    includedUntil: "2027-07-13",
+    extraWeeks: 1,
+    return: { ...pickup, kind: "RETURN", date: "2027-07-20", slotId: "morning", start: "09:00", end: "11:00" },
+  });
+  const model = bookingSummary(booking, null, config, bookingText, "2027-05-10");
+  expect(model.rows.find((row) => row.id === "storage")?.value).toBe(
+    "60 days (15 May – 13 Jul) · 1 extra week · Drop-off: Tue 20 Jul · 9 – 11 AM",
   );
 });

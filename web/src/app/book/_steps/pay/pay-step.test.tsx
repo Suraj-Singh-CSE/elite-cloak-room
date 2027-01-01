@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BookingView, CheckoutResult } from "@/lib/api/booking-api";
 import { resetClientForTests } from "@/lib/api/client";
-import { bookingId, draft, priceKeysIn, priced, WithSetup } from "@/test/booking-fixtures";
+import { bookingId, priceKeysIn, priced, WithSetup } from "@/test/booking-fixtures";
 import { fakeApi, json, problem, tokens, type Handler } from "@/test/fake-api";
 import { BookingFlowProvider } from "../../_flow/booking-flow-provider";
 import { StepRoute } from "../../_flow/flow-route";
@@ -200,7 +200,7 @@ test("the review lists the booking's details and the Booking ID fits", async () 
   expect(within(details).getByText("Basic Plan · 60 days")).toBeInTheDocument();
   expect(within(details).getByText(/^Mattress, 2 pillows.* \+ Cycle × 1$/)).toBeInTheDocument();
   expect(
-    within(details).getByText(/BH-4, Room 512, .* · Sat 15 May · 11 AM – 1 PM/),
+    within(details).getByText(/^BH-4, Room 512.* · Sat 15 May · 11 AM – 1 PM$/),
   ).toBeInTheDocument();
   expect(
     within(details).getByText(/^60 days \(15 May – 13 Jul\) · Drop-off: decide later$/),
@@ -235,7 +235,10 @@ test.each([
 
 test("pickup-required while pricing leads to step 3", async () => {
   const user = userEvent.setup();
-  payApi(draft({ draftStep: 5 }), { [QUOTE]: () => problem(409, { reason: "pickup-required" }) });
+  // The pick-up was removed elsewhere since the booking was loaded.
+  payApi(priced({ status: "DRAFT", priceLines: [], totalPaise: null }), {
+    [QUOTE]: () => problem(409, { reason: "pickup-required" }),
+  });
   renderPay(allBuilt);
   await user.click(await screen.findByRole("button", { name: "Choose your pick-up" }));
   await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/book/${bookingId}/3`));
@@ -566,13 +569,12 @@ test("Edit of a priced booking moves it back to a draft on the server, then open
   expect(api.callsTo(QUOTE)).toHaveLength(0);
 });
 
-test("steps that are not built have no Edit (and no Back) in a production build", async () => {
+test("every section has Edit; the contact has none (the profile comes in Phase 4)", async () => {
   payApi(priced({ quoteExpiresAt: inMinutes(30) }));
-  renderPay(); // the real registry: steps 3 and 4 come with part 3.6
+  renderPay();
   const details = await screen.findByRole("region", { name: "Your booking details" });
-  expect(within(details).getByRole("button", { name: "Edit Plan" })).toBeInTheDocument();
-  expect(within(details).queryByRole("button", { name: "Edit Pick-up" })).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "← Back to storage & return" }),
-  ).not.toBeInTheDocument();
+  for (const name of ["Plan", "Items", "Pick-up", "Storage & return"]) {
+    expect(within(details).getByRole("button", { name: `Edit ${name}` })).toBeInTheDocument();
+  }
+  expect(within(details).queryByRole("button", { name: /Edit Contact/ })).not.toBeInTheDocument();
 });

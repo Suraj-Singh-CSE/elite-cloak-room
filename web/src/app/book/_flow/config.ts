@@ -31,6 +31,8 @@ export type BookingConfig = {
   /** The live location new bookings are made for ("lpu"). */
   locationId: string;
   locationName: string;
+  /** "Phagwara", for "LPU Campus, Phagwara" (C3, D15). */
+  locationCity: string;
   items: BookingItemConfig[];
   plans: {
     basic: { available: true };
@@ -47,6 +49,24 @@ export type BookingConfig = {
   calculatorRules: CalculatorRules;
   /** "Need help?": a wa.me link, or null while the number is not known. */
   whatsappHref: string | null;
+  /**
+   * The rules that C3 and C4 explain next to their calendars (part 3.6). Display only: the
+   * availability API decides which dates can be booked, and the server prices them at step 5.
+   */
+  visitRules: VisitRules;
+};
+
+export type VisitRules = {
+  /** Pick-up and drop-off are free from this many days ahead. */
+  freeFromDaysAhead: number;
+  /** Same-day visits, while `features.sameDay` is on. */
+  sameDay: { available: boolean; pricePaise: number };
+  /** The early-bird discount of a pick-up, while `features.earlyBird` is on. */
+  earlyBird: { available: boolean; percent: number; fromDaysAhead: number };
+  extraWeekPaise: number;
+  maxExtraWeeks: number;
+  /** "We'll remind you 7 days before your storage ends." */
+  reminderDaysBeforeEnd: number;
 };
 
 /** Limits of the booking API (backend/README.md, "The fields of a change"). */
@@ -72,6 +92,7 @@ export function bookingConfig(
   return {
     locationId: location.id,
     locationName: location.name,
+    locationCity: location.city,
     items: settings.items.map(({ id, name, size, canBeAddOn }) => {
       const words = wording[id];
       const count = included.get(id) ?? 0;
@@ -102,5 +123,17 @@ export function bookingConfig(
     calculatorRules: { ...rules, customPlanAvailable: false },
     whatsappHref:
       whatsappLink(toContactDetail(settings.contact.whatsapp, whatsappConfirmed)) ?? null,
+    visitRules: {
+      freeFromDaysAhead: settings.visits.freeFromDaysAhead,
+      sameDay: { available: settings.features.sameDay, pricePaise: settings.visits.sameDayPaise },
+      earlyBird: {
+        available: settings.features.earlyBird,
+        percent: settings.discounts.earlyBird.percent,
+        fromDaysAhead: settings.discounts.earlyBird.fromDaysAhead,
+      },
+      extraWeekPaise: settings.storage.extraWeekPaise,
+      maxExtraWeeks: settings.storage.maxExtraWeeks,
+      reminderDaysBeforeEnd: settings.storage.reminderDaysBeforeEnd,
+    },
   };
 }
