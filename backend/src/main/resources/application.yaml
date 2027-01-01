@@ -129,6 +129,10 @@ app:
   pepper: ${APP_PEPPER:}
   redis:
     key-prefix: "ecr:"
+    # Names of Redis services on a private Docker network of this server that may be reached without
+    # TLS (APP_REDIS_PLAINTEXT_HOSTS=redis on the staging server). One word each; never a host of
+    # another computer. Empty: only localhost, 127.0.0.1 and ::1 may do without TLS.
+    plaintext-hosts: []
   # The numbers of the security design for one-time codes. See docs/security.md.
   otp:
     valid-for: 5m
