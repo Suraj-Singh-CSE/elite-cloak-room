@@ -215,7 +215,10 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
 - [x] 3.5 Booking flow shell + steps 1–2: `/book` resumes or starts a draft, the booking's id in
   the address, the step registry for steps 3–5, the summary with an estimate until the server's
   price, the plan and the items and add-ons; see [the booking flow](web/README.md#booking-flow)
-- [ ] 3.6 Steps 3–4
+- [x] 3.6 Steps 3–4: the pick-up address (saved addresses, the D15 pop-up to add or edit one), the
+  month calendars of the availability API with their day states and the time slots, the storage
+  period, "Decide later" with extra weeks or a return date with its extra weeks, the drop-off
+  address; see [steps 3 and 4](web/README.md#step-3-and-step-4)
 - [ ] 3.7 Step 5 + confirmation
 - [ ] 3.8 Security check and finish
 
