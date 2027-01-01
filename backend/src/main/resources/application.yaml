@@ -121,6 +121,17 @@ app:
     # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
     sender: disabled
     allow-log-sender: false
+  # Proof that a phone was verified with a code, for the step after it (finishing a sign-up). Used
+  # once. See VerifiedPhoneTickets.
+  verified-phone-tickets:
+    valid-for: 15m
+  # Limits of the sign-up addresses, on top of those of app.otp. See docs/security.md.
+  sign-up:
+    # Codes asked for (start and resend together), per client address and per phone, in any hour.
+    code-per-ip-per-hour: 10
+    code-per-phone-per-hour: 5
+    # Attempts to finish a sign-up per client address in any hour.
+    complete-per-ip-per-hour: 20
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:
