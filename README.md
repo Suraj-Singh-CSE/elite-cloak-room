@@ -182,9 +182,9 @@ The three scans also run every Monday. What to do when a check fails is in
 - [x] 2.3 Sign-up API (3 steps: details → verify phone → finish), without revealing which
   numbers have an account
 - [x] 2.4 Login API (password, OTP, refresh, log out this device / all devices, who am I), with the
-  cool-down after 5 wrong passwords
-- [ ] 2.5 Account API (forgot password, change password). The account lock after too many tries
-  moved to 2.4
+  cool-down after 5 wrong passwords (the account lock, moved here from 2.5)
+- [x] 2.5 Account API: forgot password in 3 steps that do not reveal whether an account exists,
+  change password (logs out the other devices); a reset also ends the lock after wrong passwords
 - [ ] 2.6 Website login plumbing (API client, login state, protected pages, logged-in navbar,
   continue booking after login)
 - [ ] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states)

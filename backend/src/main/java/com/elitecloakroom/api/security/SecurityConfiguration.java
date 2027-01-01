@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.security;
 
+import com.elitecloakroom.api.account.ForgotPasswordController;
 import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.auth.RefreshCookie;
 import com.elitecloakroom.api.health.HealthController;
@@ -42,8 +43,8 @@ import org.springframework.web.filter.CorsFilter;
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
  * access token in {@code Authorization: Bearer}, except the health check, refresh and logout (which
- * use the refresh cookie instead), the sign-up addresses and the login addresses. Method security
- * is on so that a rule such as {@code @PreAuthorize} is never ignored without notice.
+ * use the refresh cookie instead), sign-up, login and "Forgot password". Method security is on so
+ * that a rule such as {@code @PreAuthorize} is never ignored without notice.
  *
  * <p>Every address under {@code /api/v1/auth} gets the refresh cookie from the browser or sets it,
  * so all of them are protected against CSRF: {@code OriginCheckFilter} and the CORS rule with
@@ -55,8 +56,8 @@ class SecurityConfiguration {
 
     /**
      * Every address that the refresh cookie is sent to ({@code Path=/api/v1/auth}), or that sets
-     * it: refresh, logout, sign-up, login, and a new password in part 2.5. All are protected
-     * against CSRF, whatever the method.
+     * it: refresh, logout, sign-up, login, "log out on all devices" and "Forgot password". All are
+     * protected against CSRF, whatever the method.
      */
     static final String COOKIE_PATHS = RefreshCookie.PATH + "/**";
 
@@ -65,8 +66,8 @@ class SecurityConfiguration {
 
     /**
      * Addresses that anyone may call without an access token. An access token sent to them is
-     * ignored: an old one that the website still sends must not stop a refresh, a logout, a sign-up
-     * or a login.
+     * ignored: an old one that the website still sends must not stop a refresh, a logout, a
+     * sign-up, a login or "Forgot password".
      */
     private static final RequestMatcher WITHOUT_ACCESS_TOKEN =
             new OrRequestMatcher(
@@ -78,7 +79,10 @@ class SecurityConfiguration {
                     post(SignUpController.COMPLETE),
                     post(LoginController.PASSWORD),
                     post(LoginController.OTP_REQUEST),
-                    post(LoginController.OTP_VERIFY));
+                    post(LoginController.OTP_VERIFY),
+                    post(ForgotPasswordController.REQUEST),
+                    post(ForgotPasswordController.VERIFY),
+                    post(ForgotPasswordController.RESET));
 
     private final ApiProperties properties;
     private final ProblemWriter problemWriter;

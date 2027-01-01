@@ -250,7 +250,8 @@ public class SignUpController {
     ResponseEntity<ProblemDetail> refused(SignUpException refused, HttpServletRequest request) {
         SignUpException.Reason reason = refused.reason();
         log.info("Sign-up refused: {}", reason);
-        ProblemDetail problem = Problems.create(reason.status, request, reason.detail);
+        ProblemDetail problem = Problems.create(reason.status, request);
+        problem.setDetail(reason.detail);
         problem.setProperty("reason", reason.key);
         if (!refused.fieldProblems().isEmpty()) {
             problem.setProperty("errors", refused.fieldProblems());

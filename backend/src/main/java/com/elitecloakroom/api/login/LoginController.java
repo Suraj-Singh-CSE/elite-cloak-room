@@ -225,7 +225,8 @@ public class LoginController {
     ResponseEntity<ProblemDetail> refused(
             LoginRefusedException exception, HttpServletRequest request) {
         LoginRefusedException.Kind kind = exception.getKind();
-        ProblemDetail problem = Problems.create(kind.status(), request, kind.detail());
+        ProblemDetail problem = Problems.create(kind.status(), request);
+        problem.setDetail(kind.detail());
         problem.setProperty("reason", kind.key());
         ResponseEntity.BodyBuilder answer =
                 ResponseEntity.status(kind.status())

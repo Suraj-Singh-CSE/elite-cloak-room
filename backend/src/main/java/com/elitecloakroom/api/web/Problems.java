@@ -16,18 +16,8 @@ public final class Problems {
     private Problems() {}
 
     public static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
-        return create(status, request, detail(status));
-    }
-
-    /**
-     * The same with a fixed text of the controller instead of the one of the status, such as "The
-     * phone/email or password is wrong." The text is written in the code: never a value from the
-     * request, an exception message or a secret.
-     */
-    public static ProblemDetail create(
-            HttpStatus status, HttpServletRequest request, String detail) {
         String requestId = RequestIdFilter.requestId(request);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail(status));
         problem.setTitle(status.getReasonPhrase());
         // Spring would otherwise put the path of the request here.
         problem.setInstance(URI.create("urn:uuid:" + requestId));

@@ -52,10 +52,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleInvalidPhone(
             InvalidPhoneNumberException exception, WebRequest request) {
         ProblemDetail problem =
-                Problems.create(
-                        HttpStatus.BAD_REQUEST,
-                        ((ServletWebRequest) request).getRequest(),
-                        INVALID_PHONE);
+                Problems.create(HttpStatus.BAD_REQUEST, ((ServletWebRequest) request).getRequest());
+        problem.setDetail(INVALID_PHONE);
         problem.setProperty("reason", INVALID_PHONE_REASON);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PROBLEM_JSON);

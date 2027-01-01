@@ -240,6 +240,57 @@ public class SessionService {
         return ended;
     }
 
+    /**
+     * Ends every open session of a user except the login of {@code keepSessionId}, for a password
+     * change: the device that changed it stays logged in. The whole family of that session is kept,
+     * because the session of an access token may have been rotated since the token was issued; its
+     * open successor is in the same family. Writes {@code SESSION_REVOKED} if any were ended.
+     *
+     * @return how many sessions were ended
+     * @throws IllegalStateException if the login of {@code keepSessionId} is not open any more: the
+     *     access token outlived its session (logout, or a password change elsewhere)
+     */
+    @Transactional
+    public int revokeOthersForUser(UUID userId, UUID keepSessionId, RevokeReason reason) {
+        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(keepSessionId, "keepSessionId");
+        Objects.requireNonNull(reason, "reason");
+        Instant now = clock.instant();
+        UUID family =
+                sessions.findById(keepSessionId)
+                        .filter(session -> session.getUserId().equals(userId))
+                        .map(LoginSession::getFamilyId)
+                        .orElseThrow(() -> new IllegalStateException("Unknown session"));
+        if (!hasOpenSession(userId, family, now)) {
+            throw new IllegalStateException("The login has ended");
+        }
+        int ended = sessions.revokeAllForUserExceptFamily(userId, family, reason, now);
+        if (ended > 0) {
+            auditLog.record(
+                    AuditEventType.SESSION_REVOKED,
+                    userId,
+                    null,
+                    null,
+                    Map.of("reason", reason, "count", ended, "keptFamilyId", family));
+        }
+        return ended;
+    }
+
+    /** Whether the login (family) of a session still has an open session. */
+    @Transactional(readOnly = true)
+    public boolean isLoginOpen(UUID userId, UUID sessionId) {
+        Instant now = clock.instant();
+        return sessions.findById(sessionId)
+                .filter(session -> session.getUserId().equals(userId))
+                .map(session -> hasOpenSession(userId, session.getFamilyId(), now))
+                .orElse(false);
+    }
+
+    private boolean hasOpenSession(UUID userId, UUID family, Instant now) {
+        return sessions.findActiveByUserId(userId, now).stream()
+                .anyMatch(session -> session.getFamilyId().equals(family));
+    }
+
     /** {@code ACTIVE}. {@code locked_until} does not count: see the class comment. */
     private static boolean isActive(UserAccount user) {
         return user.getStatus() == UserStatus.ACTIVE;

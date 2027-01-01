@@ -2,6 +2,9 @@ package com.elitecloakroom.api.login;
 
 import com.elitecloakroom.api.redis.RedisCommands;
 import com.elitecloakroom.api.secret.Pepper;
+import com.elitecloakroom.api.user.UserAccount;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,8 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
  * passwords sent at the same moment are counted one after the other, exactly. The wrong password
  * that reaches {@code app.login.max-failed-passwords} (5) sets {@code locked_until} to now plus
  * {@code lock-duration} (15 minutes). While it is in the future nothing is counted. After it, the
- * next wrong password counts as the first again. A right password sets both back. Every write also
- * raises {@code version}, so a copy of the account that was read before cannot overwrite them.
+ * next wrong password counts as the first again. A right password or code sets both back with
+ * {@link UserAccount#clearLoginFailures}, on the account read with {@code FOR UPDATE} too. Every
+ * write also raises {@code version}, so a copy of the account that was read before cannot overwrite
+ * them.
  *
  * <p><b>Phones and emails without an account</b> get the same behaviour from Redis, so the lock
  * answer does not reveal whether an account exists: a count that Redis forgets after {@code
@@ -72,12 +77,19 @@ class LoginAttempts {
     private record Row(int failedLogins, Instant lockedUntil) {}
 
     private final JdbcClient jdbc;
+    private final EntityManager entityManager;
     private final RedisCommands redis;
     private final Pepper pepper;
     private final LoginProperties properties;
 
-    LoginAttempts(JdbcClient jdbc, RedisCommands redis, Pepper pepper, LoginProperties properties) {
+    LoginAttempts(
+            JdbcClient jdbc,
+            EntityManager entityManager,
+            RedisCommands redis,
+            Pepper pepper,
+            LoginProperties properties) {
         this.jdbc = jdbc;
+        this.entityManager = entityManager;
         this.redis = redis;
         this.pepper = pepper;
         this.properties = properties;
@@ -129,17 +141,14 @@ class LoginAttempts {
      */
     @Transactional
     public Optional<Instant> resetAfterPassword(UUID userId, Instant now) {
-        Optional<Row> locked = lockRow(userId);
-        if (locked.isEmpty()) {
+        UserAccount user = lockAccount(userId);
+        if (user == null) {
             return Optional.empty();
         }
-        Row row = locked.get();
-        if (isLocked(row.lockedUntil(), now)) {
-            return Optional.of(row.lockedUntil());
+        if (isLocked(user.getLockedUntil(), now)) {
+            return Optional.of(user.getLockedUntil());
         }
-        if (row.failedLogins() != 0 || row.lockedUntil() != null) {
-            reset(userId, now);
-        }
+        clearIfNeeded(user, now);
         return Optional.empty();
     }
 
@@ -149,9 +158,10 @@ class LoginAttempts {
      */
     @Transactional
     public void resetAfterOtp(UUID userId, Instant now) {
-        lockRow(userId)
-                .filter(row -> row.failedLogins() != 0 || row.lockedUntil() != null)
-                .ifPresent(row -> reset(userId, now));
+        UserAccount user = lockAccount(userId);
+        if (user != null) {
+            clearIfNeeded(user, now);
+        }
     }
 
     /**
@@ -225,19 +235,20 @@ class LoginAttempts {
                 .optional();
     }
 
-    private void reset(UUID userId, Instant now) {
-        jdbc.sql(
-                        """
-                        UPDATE users
-                           SET failed_login_count = 0,
-                               locked_until = NULL,
-                               version = version + 1,
-                               updated_at = GREATEST(:now, created_at)
-                         WHERE id = :id
-                        """)
-                .param("now", timestamp(now))
-                .param("id", userId)
-                .update();
+    /** The account, read with {@code SELECT ... FOR UPDATE}; {@code null} if it is gone. */
+    private UserAccount lockAccount(UUID userId) {
+        return entityManager.find(UserAccount.class, userId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * {@link UserAccount#clearLoginFailures}, only when there is something to clear, so a login
+     * does not change the row (and its {@code version}) for nothing. Written when the transaction
+     * ends.
+     */
+    private static void clearIfNeeded(UserAccount user, Instant now) {
+        if (user.getFailedLoginCount() != 0 || user.getLockedUntil() != null) {
+            user.clearLoginFailures(now);
+        }
     }
 
     /** {@code ecr:login:unknown:<count|lock>:<HMAC of the identifier>}. */
