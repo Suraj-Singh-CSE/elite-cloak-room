@@ -45,7 +45,7 @@ class ApiDocsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("Elite Cloak Room API"))
                 .andExpect(jsonPath("$.info.version").value("v1"))
-                .andExpect(jsonPath("$.paths.length()").value(1))
+                .andExpect(jsonPath("$.paths.length()").value(3))
                 .andExpect(
                         jsonPath(health + ".default.$ref").value("#/components/responses/Problem"))
                 .andExpect(jsonPath("$.components.schemas.Problem.properties.requestId").exists());
