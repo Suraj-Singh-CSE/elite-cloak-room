@@ -453,17 +453,10 @@ test("a step that is not built leads back to the nearest built one", async () =>
   expect(screen.queryByText(/placeholder/)).not.toBeInTheDocument();
 });
 
-test("a booking waiting for payment is read-only and shows the API's price, not an estimate", async () => {
+test("a booking waiting for payment opens step 5 from any step", async () => {
   bookingApi(priced());
   renderStep("2");
-  expect(await screen.findByRole("heading", { name: "This booking is waiting for payment" })).toBeInTheDocument();
-  expect(screen.getByText("Booking ID: ECR-7K3M9QXD")).toBeInTheDocument();
-  const summary = screen.getByRole("region", { name: "Your booking" });
-  expect(within(summary).getByText("Total")).toBeInTheDocument();
-  expect(within(summary).queryByText("Estimated total")).not.toBeInTheDocument();
-  expect(within(summary).getByText("₹857")).toBeInTheDocument();
-  expect(within(summary).getByText("Pick-up & drop-off · Free")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/5`));
   expect(screen.queryByRole("button", { name: /Add one/ })).not.toBeInTheDocument();
 });
 

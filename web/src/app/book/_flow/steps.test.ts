@@ -59,8 +59,9 @@ test("a step opens only when every step before it can continue", () => {
 test("each status gets its screen", () => {
   expect(screenFor(bookingSteps, draft(), 2, false)).toEqual({ kind: "step", step: 2 });
   expect(screenFor(bookingSteps, draft(), 4, false)).toEqual({ kind: "redirect", step: 2 });
-  // Step 5 is not built yet: a priced booking is shown read-only.
-  expect(screenFor(bookingSteps, priced(), 1, false)).toEqual({ kind: "awaiting-payment" });
+  // Step 5 is built (part 3.7): a priced booking opens it from any step.
+  expect(screenFor(bookingSteps, priced(), 1, false)).toEqual({ kind: "redirect", step: 5 });
+  expect(screenFor(bookingSteps, priced(), 5, false)).toEqual({ kind: "step", step: 5 });
   expect(screenFor(bookingSteps, priced(), 1, true)).toEqual({ kind: "redirect", step: 5 });
   expect(screenFor(bookingSteps, priced({ status: "CONFIRMED" }), 5, false)).toEqual({
     kind: "confirmed",
