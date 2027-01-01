@@ -1,9 +1,12 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { businessName } from "@/config/site";
 import { pageMetadata } from "./page-metadata";
 import { routes } from "./routes";
 import { ogImage } from "./og-image";
 import { localSiteUrl } from "./site-url";
+
+// The root layout loads the fonts with next/font, which works only in a Next.js build.
+vi.mock("@/fonts", () => ({ lato: { variable: "font-lato" } }));
 
 // The tests run without SITE_URL, so the address is the local one.
 
@@ -52,4 +55,28 @@ test("public pages may be indexed; noindex keeps a page out of search results", 
     index: false,
     follow: true,
   });
+});
+
+test("a staging build keeps every page out of search results", async () => {
+  vi.stubEnv("STAGING", "true");
+  vi.resetModules();
+  try {
+    const { pageMetadata: stagingMetadata } = await import("./page-metadata");
+    for (const noindex of [false, true]) {
+      expect(stagingMetadata({ description: "x", path: routes.pricing, noindex }).robots).toEqual({
+        index: false,
+        follow: false,
+      });
+    }
+    const { metadata } = await import("@/app/layout");
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+test("the root layout lets search engines index the live site", async () => {
+  const { metadata } = await import("@/app/layout");
+  expect(metadata.robots).toBeUndefined();
 });

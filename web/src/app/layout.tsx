@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { businessName, siteUrl } from "@/config/site";
 import { lato } from "@/fonts";
+import { isStaging } from "@/lib/staging";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,6 +14,9 @@ export const metadata: Metadata = {
     template: `%s | ${businessName}`,
   },
   description: "Student luggage pick-up, storage and drop-off.",
+  // The staging server is never indexed. Pages with metadata of their own get the same from
+  // pageMetadata(); next.config.ts also sends X-Robots-Tag with every answer.
+  ...(isStaging && { robots: { index: false, follow: false } }),
 };
 
 export const viewport: Viewport = {
