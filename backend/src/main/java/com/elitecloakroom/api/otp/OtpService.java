@@ -36,6 +36,10 @@ import org.springframework.stereotype.Service;
  *       right code, one succeeds.
  *   <li>Sending is limited: one code per phone and purpose per {@code resend-cooldown} (30 s), 5
  *       per phone per hour, 10 per phone per day and 20 per client address per hour.
+ *   <li>Checking is limited too: 30 checks per client address per hour, for all phones together, so
+ *       one address cannot guess the codes of many phones. A refused check counts no try.
+ *   <li>{@code OTP_SENT} is written to the audit log before the code is sent: if the audit log
+ *       fails, nothing is sent and no code is stored.
  *   <li>If Redis is down, every call fails with 503 ({@link
  *       com.elitecloakroom.api.redis.RedisUnavailableException}). Nothing is sent or accepted.
  * </ul>
@@ -188,6 +192,12 @@ public class OtpService {
             return notSent(OtpRequestResult.Status.LIMITED, perPhone.retryAfter());
         }
 
+        // First the audit log: if it fails, the request fails before any code exists or is sent,
+        // so a client that tries again does not cause more messages than the log shows. The
+        // cooldown stays, so a broken database is not hammered. A row may stay for a code whose
+        // delivery fails below: it records the attempt.
+        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, Map.of("purpose", purpose));
+
         String code = newCode();
         String codeKey = redis.key("otp", "code", slot);
         String mac = codeMac(phone, purpose, code);
@@ -201,7 +211,6 @@ public class OtpService {
                     ? delivery
                     : new OtpDeliveryException(failed);
         }
-        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, Map.of("purpose", purpose));
         return new OtpRequestResult(OtpRequestResult.Status.SENT, cooldown, validFor);
     }
 
@@ -210,12 +219,27 @@ public class OtpService {
      * without the code and without the phone number.
      *
      * @param code what the person typed; anything but 6 digits counts as a wrong try
+     * @param clientIp the address of the client; its checks per hour are limited
      * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
      */
     public OtpVerifyResult verify(
             PhoneNumber phone, OtpPurpose purpose, String code, InetAddress clientIp) {
         Objects.requireNonNull(phone, "phone");
         Objects.requireNonNull(purpose, "purpose");
+        Objects.requireNonNull(clientIp, "clientIp");
+
+        // Before anything about the code is read, so a refused check neither counts a try nor
+        // shows whether a code exists.
+        RateLimitDecision ip =
+                rateLimiter.check(
+                        "otp-verify-ip-hour",
+                        ClientIp.rateLimitSubject(clientIp),
+                        properties.verifyPerIpPerHour(),
+                        HOUR);
+        if (!ip.allowed()) {
+            return new OtpVerifyResult(OtpVerifyResult.Status.LIMITED, 0, ip.retryAfter());
+        }
+
         String codeKey = redis.key("otp", "code", slot(phone, purpose));
         int maxAttempts = properties.maxAttempts();
 
@@ -229,7 +253,7 @@ public class OtpService {
         if (Pepper.same(stored, candidate) && wellFormed) {
             Long used = redis.script(USE, List.of(codeKey), stored);
             if (used != null && used == 1L) {
-                return new OtpVerifyResult(OtpVerifyResult.Status.VERIFIED, 0);
+                return new OtpVerifyResult(OtpVerifyResult.Status.VERIFIED, 0, Duration.ZERO);
             }
             // Another check used or replaced the code in the meantime.
             return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
@@ -250,7 +274,7 @@ public class OtpService {
                 clientIp,
                 null,
                 Map.of("purpose", purpose, "reason", status, "attemptsLeft", left));
-        return new OtpVerifyResult(status, left);
+        return new OtpVerifyResult(status, left, Duration.ZERO);
     }
 
     /** The part of the keys that names the phone and the purpose, without revealing the phone. */

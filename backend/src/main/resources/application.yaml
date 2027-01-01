@@ -100,6 +100,9 @@ app:
     per-phone-per-hour: 5
     per-phone-per-day: 10
     per-ip-per-hour: 20
+    # Checks of a code per client address, for all phones together: one address cannot guess codes
+    # of many phones.
+    verify-per-ip-per-hour: 30
     # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
     sender: disabled
     allow-log-sender: false

@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -103,6 +104,7 @@ class OtpServiceTest {
         assertThat(properties.perPhonePerHour()).isEqualTo(5);
         assertThat(properties.perPhonePerDay()).isEqualTo(10);
         assertThat(properties.perIpPerHour()).isEqualTo(20);
+        assertThat(properties.verifyPerIpPerHour()).isEqualTo(30);
         assertThat(properties.sender()).isEqualTo(OtpProperties.Sender.DISABLED);
         assertThat(properties.allowLogSender()).isFalse();
     }
@@ -221,8 +223,12 @@ class OtpServiceTest {
                 .filteredOn(result -> result.status() == OtpVerifyResult.Status.WRONG_CODE)
                 .hasSizeLessThanOrEqualTo(4);
         assertThat(results).noneMatch(OtpVerifyResult::verified);
+        // 30 checks per address and hour: the other 10 were refused without a try.
+        assertThat(results)
+                .filteredOn(result -> result.status() == OtpVerifyResult.Status.LIMITED)
+                .hasSize(10);
         assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).isEmpty();
-        assertThat(otp.verify(PHONE, OtpPurpose.LOGIN, code, IP).status())
+        assertThat(otp.verify(PHONE, OtpPurpose.LOGIN, code, address("198.51.100.9")).status())
                 .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
     }
 
@@ -414,8 +420,75 @@ class OtpServiceTest {
                                 assertThat(((OtpDeliveryException) failure).getStatusCode().value())
                                         .isEqualTo(503));
         assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).isEmpty();
-        assertThat(jdbc.sql("select count(*) from audit_events").query(Long.class).single())
-                .isZero();
+        // The audit row was written before sending; it records the attempt.
+        assertThat(jdbc.sql("select type from audit_events").query(String.class).list())
+                .containsExactly("OTP_SENT");
+    }
+
+    @Test
+    void aFailingAuditLogStopsTheRequestBeforeAnythingIsSent() {
+        AuditLog broken = Mockito.mock(AuditLog.class);
+        Mockito.when(
+                        broken.record(
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.any(),
+                                Mockito.anyMap()))
+                .thenThrow(new IllegalStateException("database down"));
+        OtpService service =
+                new OtpService(redisCommands, rateLimiter, pepper, sender, broken, properties);
+
+        assertThatThrownBy(() -> service.request(PHONE, OtpPurpose.LOGIN, IP))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(sender.codes).isEmpty();
+        assertThat(redis.keys(TestRedis.PREFIX + "otp:code:*")).isEmpty();
+    }
+
+    @Test
+    void limitsChecksPerAddressForAllPhonesWithoutTouchingTheCode() {
+        OtpService strict =
+                service(settings(Duration.ofMinutes(5), Duration.ofSeconds(30), 5, 10, 20, 3));
+        strict.request(PHONE, OtpPurpose.LOGIN, IP);
+        String code = sender.last();
+        String codeKey = TestRedis.PREFIX + "otp:code:" + slot(PHONE, OtpPurpose.LOGIN);
+
+        // Three checks from one address, for three phones: one of them has a code.
+        assertThat(strict.verify(OTHER_PHONE, OtpPurpose.LOGIN, "111111", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        assertThat(
+                        strict.verify(
+                                        PhoneNumber.parse("8000000001"),
+                                        OtpPurpose.LOGIN,
+                                        "111111",
+                                        IP)
+                                .status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        assertThat(strict.verify(PHONE, OtpPurpose.LOGIN, wrongCode(code), IP).status())
+                .isEqualTo(OtpVerifyResult.Status.WRONG_CODE);
+        assertThat(redis.opsForHash().get(codeKey, "tries")).isEqualTo("1");
+
+        // The fourth is refused before the code is looked at: no try, same answer for any phone.
+        OtpVerifyResult limited = strict.verify(PHONE, OtpPurpose.LOGIN, code, IP);
+        assertThat(limited.status()).isEqualTo(OtpVerifyResult.Status.LIMITED);
+        assertThat(limited.attemptsLeft()).isZero();
+        assertThat(limited.retryAfter())
+                .isGreaterThan(Duration.ofMinutes(59))
+                .isLessThanOrEqualTo(Duration.ofHours(1));
+        assertThat(strict.verify(OTHER_PHONE, OtpPurpose.LOGIN, "111111", IP))
+                .isEqualTo(
+                        new OtpVerifyResult(
+                                OtpVerifyResult.Status.LIMITED, 0, limited.retryAfter()));
+        assertThat(redis.opsForHash().get(codeKey, "tries")).isEqualTo("1");
+        assertThat(
+                        jdbc.sql("select count(*) from audit_events where type = 'OTP_FAILED'")
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(3);
+
+        // Another address may still check, and the code still works.
+        assertThat(strict.verify(PHONE, OtpPurpose.LOGIN, code, address("198.51.100.1")).verified())
+                .isTrue();
     }
 
     @Test
@@ -473,6 +546,16 @@ class OtpServiceTest {
 
     private static OtpProperties settings(
             Duration validFor, Duration cooldown, int perHour, int perDay, int perIp) {
+        return settings(validFor, cooldown, perHour, perDay, perIp, 30);
+    }
+
+    private static OtpProperties settings(
+            Duration validFor,
+            Duration cooldown,
+            int perHour,
+            int perDay,
+            int perIp,
+            int verifyPerIp) {
         return new OtpProperties(
                 validFor,
                 5,
@@ -480,6 +563,7 @@ class OtpServiceTest {
                 perHour,
                 perDay,
                 perIp,
+                verifyPerIp,
                 OtpProperties.Sender.DISABLED,
                 false);
     }

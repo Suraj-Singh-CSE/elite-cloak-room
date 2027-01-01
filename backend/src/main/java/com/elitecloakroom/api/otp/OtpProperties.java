@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * @param perPhonePerHour codes per phone in any hour, for all purposes together
  * @param perPhonePerDay codes per phone in any 24 hours
  * @param perIpPerHour code requests per client address in any hour
+ * @param verifyPerIpPerHour code checks per client address in any hour, for all phones together
  * @param sender who delivers the codes
  * @param allowLogSender must also be true for {@code sender: log}
  */
@@ -29,6 +30,7 @@ public record OtpProperties(
         @Min(1) @Max(100) int perPhonePerHour,
         @Min(1) @Max(1000) int perPhonePerDay,
         @Min(1) @Max(1000) int perIpPerHour,
+        @Min(1) @Max(1000) int verifyPerIpPerHour,
         @NotNull Sender sender,
         boolean allowLogSender) {
 

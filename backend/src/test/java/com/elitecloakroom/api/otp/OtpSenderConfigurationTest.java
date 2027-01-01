@@ -33,7 +33,8 @@ class OtpSenderConfigurationTest {
                             "app.otp.resend-cooldown=30s",
                             "app.otp.per-phone-per-hour=5",
                             "app.otp.per-phone-per-day=10",
-                            "app.otp.per-ip-per-hour=20");
+                            "app.otp.per-ip-per-hour=20",
+                            "app.otp.verify-per-ip-per-hour=30");
 
     @Test
     void theDefaultSenderFailsClosed() {
