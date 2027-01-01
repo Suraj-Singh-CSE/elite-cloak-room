@@ -86,7 +86,10 @@ confirmed by the client. With it on, the API does not start unless all three var
 
 ## Try a payment by hand
 
-1. Price a booking so that it waits for payment (the booking addresses come with part 3.3).
+1. Price a booking so that it waits for payment: save an address (`POST /api/v1/addresses`), make a
+   draft (`POST /api/v1/bookings`), choose the pick-up (`PATCH /api/v1/bookings/{id}`) and price it
+   (`POST /api/v1/bookings/{id}/quote`); see
+   [Bookings API](../backend/README.md#bookings-api-part-33).
 2. `POST /api/v1/bookings/{id}/payments` with the access token. Open the checkout with its answer
    (the website does this from part 3.7) and pay with a test card or the test UPI id `success@razorpay`.
 3. Watch the log: `Razorpay webhook handled. type=payment.captured outcome=PROCESSED` and

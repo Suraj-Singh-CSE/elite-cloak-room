@@ -8,7 +8,9 @@ the security core of login (password hashing, access tokens, rotating refresh to
 a cookie, refresh and logout), sign-up, the login addresses (password and OTP login with a
 cool-down after wrong passwords, "log out on all devices" and "who am I"), and changing and
 resetting a password. Part 2.9 attacked all of it; the attacks are tests (`AttackScenariosTest`).
-Phase 3 adds the booking tables (part 3.0) and payments with Razorpay in test mode (part 3.4).
+Phase 3 adds the booking tables (part 3.0), prices worked out on the server (part 3.1), dates and
+slots (part 3.2), the booking and address API (part 3.3) and payments with Razorpay in test mode
+(part 3.4).
 
 ## Run it
 
@@ -236,8 +238,8 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `otp` | `OtpService`: one-time codes, and the `OtpSender` slot for an SMS provider; `VerifiedPhoneTickets`: single-use proof that a phone was verified |
 | `signup` | Sign-up in three steps: `SignUpController`, `SignUpService` |
 | `account` | Changing the password (D17) and "Forgot password" (B4); `SecurityAlerts`, the slot for the alerts of Phase 5 |
-| `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository` |
-| `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository |
+| `address` | Saved addresses (D15): `Address`, `AddressLines` (the text, shared with visits), `AddressRepository`; the address API (part 3.3): `AddressController`, `AddressService` |
+| `booking` | Bookings: `Booking`, `BookingStatus` (the allowed changes), `BookingReferences` (the public Booking ID), items, price lines, visits and `VisitSlotCounterRepository` (time-slot capacity), each with its repository; the booking API (part 3.3): `BookingController`, `BookingService`, `BookingExpiry` and its job, `StudentRateLimits` |
 | `payment` | Razorpay payments (part 3.4): `RazorpayClient`, `PaymentService` (start, checkout check), `RazorpayWebhookService` (the only place that confirms a booking), the keys (`RazorpayCredentials`), and the tables `Payment`, `PaymentWebhookEvent` with their repositories |
 | `availability` | Dates and time slots (part 3.2): `VisitCalendar` (the rules), `SlotAvailability` (places left), `SlotReservations` (reserve, release, move for the booking API), `AvailabilityController` |
 
@@ -445,6 +447,158 @@ The rules of `app.booking` are in `application.yaml`, not in packages/config, be
 has not been asked about them yet and a change there needs the website too. The horizon, closed
 dates and lead time should move to settings.json once the client decides them.
 
+## Bookings API (part 3.3)
+
+The booking flow (C1–C6, C9) on top of parts 3.0–3.2 and 3.4: `BookingController` and
+`BookingService` in the package `booking`. Every address needs `Authorization: Bearer` and works
+only on the caller's own bookings: they read only with the owner-scoped methods of the
+repositories, so another student's booking answers **404 exactly like a missing one** (the same
+status, detail and headers). Requests carry choices, never amounts: an extra field such as
+`totalPaise` is ignored, and every amount comes from `PricingEngine`. Why:
+[Bookings and addresses today](../docs/security.md#bookings-and-addresses-today-part-33).
+
+### The lifecycle
+
+```text
+POST /bookings ──► DRAFT ──PATCH (choices)──► DRAFT
+                     │
+                     └─POST …/quote──► AWAITING_PAYMENT ──signed webhook (3.4)──► CONFIRMED
+                         prices (QuoteService)   │   places held                places still held
+                         + reserves its places   │
+                         (SlotReservations.sync) ├─PATCH ─────────────────────► DRAFT, places released
+                         in one transaction      └─price expired + 15 min grace,
+                                                   no payment on its way (job) ► DRAFT, places released
+DRAFT untouched for 30 days (job) ──► EXPIRED
+DRAFT, AWAITING_PAYMENT ──POST …/cancel──► CANCELLED, places released
+```
+
+- **`quote` is the only way to AWAITING_PAYMENT.** In one transaction it locks the booking, prices
+  it with `QuoteService.quote` (lines, items, totals, settings version, `quoteExpiresAt` = now + 30
+  minutes), moves it to AWAITING_PAYMENT and reserves the pick-up and (if chosen) the return with
+  `SlotReservations.sync`. A full slot (`slot-full`) or a refused date rolls all of it back: no
+  price lines, the status and version as before. A booking that waits for payment already is priced
+  again and keeps its places (`sync` with the same place does nothing).
+- **A change of a booking that waits for payment** moves it back to DRAFT and releases its places
+  in the same transaction; it must be priced again, with a new Razorpay order for the new total.
+- **`version`.** Every change, price and cancel sends the `version` of the booking the client last
+  read; another one answers 409 `booking-changed` and changes nothing. The row is locked (`select …
+  for update`) while it is changed, and every change gives a new version, also one of the visits or
+  add-ons only.
+- **A payment on its way** (a payment AUTHORIZED or CAPTURED) blocks changes, new prices and
+  cancelling: 409 `payment-in-progress`. The webhook decides first.
+- **Cancelling** is for DRAFT and AWAITING_PAYMENT only in Phase 3. A paid booking answers 409
+  `booking-not-cancellable`: refunds follow the client's cancellation rules, which are not confirmed
+  yet (`cancellation` in settings.json), so that is Phase 4.
+
+### Addresses
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `POST /api/v1/bookings` | `{plan: "BASIC", locationId: "lpu", resumeDraft?: true}` | 201 the new DRAFT (Booking ID from `BookingReferences`, `storageDays` from settings.json, `draftStep` 1, the items of the plan). With `resumeDraft: true`, 200 and the draft of the same plan and location changed last, if there is one. 400 `invalid` (`plan`, `locationId`); 409 `plan-not-available` (GROUP, CUSTOM), `location-not-available`, `too-many-drafts` (3 in DRAFT or AWAITING_PAYMENT; resuming works at the limit) |
+| `GET /api/v1/bookings?limit=20&before=…` | none | 200 `{bookings: [summary], nextBefore}`, the newest first; `limit` 1–50 (20); `before` is `nextBefore` of the previous page (`null` on the last). A summary: `id, reference, version, status, plan, locationId, draftStep, pickupDate, pickupSlotId, totalPaise (null for a draft), quoteExpiresAt, createdAt, updatedAt`. 400 `invalid` (`limit`, `before`, also an id of someone else's booking) |
+| `GET /api/v1/bookings/{id}` | none | 200 the booking (below). 404 |
+| `PATCH /api/v1/bookings/{id}` | `{version, addOns?, packing?, customerNote?, whatsappUpdates?, draftStep?, pickup?, return?}` | 200 the booking. 400 `invalid`, `add-on-not-available`; 404; 404 `address-not-found`; 409 `booking-changed`, `booking-not-editable`, `payment-in-progress`, `packing-not-available`, `pickup-required`, `location-not-available`, `slot-past`, `slot-outside-window`, `slot-closed`, `slot-too-soon` |
+| `POST /api/v1/bookings/{id}/quote` | `{version}` | 200 the booking, AWAITING_PAYMENT, with `priceLines`, the totals and `quoteExpiresAt`. 404; 409 `booking-changed`, `booking-not-editable`, `payment-in-progress`, `pickup-required`, `slot-full`, `slot-*`, `plan-not-available`, `location-not-available`, `packing-not-available`; 400 `invalid`, `add-on-not-available` (settings changed since the draft) |
+| `POST /api/v1/bookings/{id}/cancel` | `{version}` | 200 the booking, CANCELLED; its visits CANCELLED and places released. 404; 409 `booking-changed`, `booking-not-cancellable`, `payment-in-progress` |
+
+Errors of every address also: 401 without a valid access token; 429 `too-many-attempts`. The limits
+per user, bookings and addresses together, in any minute: 60 changes (`POST`, `PATCH`, `DELETE`)
+and 120 reads (`app.booking.writes-per-user-per-minute`, `reads-per-user-per-minute`), refused
+requests included.
+
+**The fields of a change.** A field left out is not changed.
+
+| Field | Rule |
+| --- | --- |
+| `addOns` | `{itemId: quantity}` of items with `canBeAddOn` (C2), 1–20 each; replaces the add-ons as a whole; 0 removes one. Checked by `PricingEngine.itemsFor` and stored as `booking_items` at once (the quote writes them again) |
+| `packing` | `true` only while `features.packing` is on |
+| `customerNote` | at most 500 characters, line breaks allowed, no other control characters; `""` removes it |
+| `draftStep` | 1–5, the step to resume at (C9) |
+| `pickup` | `{date: "YYYY-MM-DD", slotId, addressId}`, all three. The address must be one of the caller's saved addresses, not archived, at a live location; the visit keeps a copy of its text. The calendar must allow the slot (`VisitCalendar`); whether a place is left is decided by the quote |
+| `return` | `{date, slotId, addressId}` after a pick-up: the extra weeks follow from the date (`VisitCalendar.extraWeeksFor`). Or `{decideLater: true, extraWeeks?}` (C4): no return visit (one chosen before is removed) and the extra weeks bought by hand, 0–`storage.maxExtraWeeks` (0 when left out). A new pick-up date checks the chosen return again |
+
+**The booking** (`BookingViews.BookingView`):
+
+```json
+{
+  "id": "…", "reference": "ECR-7K3M9QXD", "version": 4, "status": "AWAITING_PAYMENT",
+  "plan": "BASIC", "locationId": "lpu", "draftStep": 5, "storageDays": 60,
+  "includedUntil": "2027-03-03", "extraWeeks": 0, "packing": false, "whatsappUpdates": true,
+  "customerNote": null,
+  "items": [{ "itemId": "mattress", "source": "PLAN_INCLUDED", "quantity": 1 }, "…",
+            { "itemId": "cycle", "source": "ADD_ON", "quantity": 1 }],
+  "addOns": { "cycle": 1 },
+  "pickup": { "kind": "PICKUP", "date": "2027-01-03", "slotId": "midday", "start": "11:00",
+              "end": "13:00", "status": "SCHEDULED", "addressId": "…",
+              "address": { "kind": "HOSTEL", "locationId": "lpu", "hostel": "BH-4", "room": "512",
+                           "landmark": null, "house": null, "…": null } },
+  "return": null,
+  "priceLines": [{ "kind": "PLAN", "label": "Basic Plan · 60 days", "quantity": 1,
+                   "unitPaise": 55900, "amountPaise": 55900 }, "…"],
+  "subtotalPaise": 85800, "discountPaise": 0, "totalPaise": 85800, "currency": "INR",
+  "quoteExpiresAt": "2027-01-01T10:30:00Z",
+  "payment": { "status": "CAPTURED", "method": "UPI", "amountPaise": 85800,
+               "refundedPaise": 0, "capturedAt": "…" },
+  "createdAt": "…", "updatedAt": "…", "confirmedAt": null, "cancelledAt": null
+}
+```
+
+- A **draft has no price**: `priceLines` is empty and the amounts and `quoteExpiresAt` are `null`
+  (the website shows its estimate). A price left from before a booking went back to DRAFT is not
+  shown.
+- `payment` is the newest payment, without Razorpay ids, signatures or keys; `null` before one.
+- `return: null` is "Decide later" (or not chosen yet).
+
+### Expiry (`BookingExpiry`, `BookingExpiryJob`)
+
+Every minute (`app.booking.expiry-job.every`, a pause between runs; `enabled: false` switches it
+off, as the tests do), at most 200 bookings of each kind per run (`batch`):
+
+| What | When | Then |
+| --- | --- | --- |
+| An unpaid price | AWAITING_PAYMENT, `quote_expires_at` older than `app.booking.payment-grace` (15 minutes), and no payment AUTHORIZED or CAPTURED | back to **DRAFT**, its places released; audit `BOOKING_EXPIRED` with `stage: price`, `status: DRAFT`. The student keeps what they filled in and prices it again |
+| An old draft | DRAFT not changed for `app.booking.draft-expires-after` (30 days) | **EXPIRED** (final); audit `BOOKING_EXPIRED` with `stage: draft` |
+
+- The grace lets a UPI payment started just before the price expired still be confirmed: until
+  then the webhook finds AWAITING_PAYMENT and confirms it. `POST …/payments` refuses an expired
+  price at once (`quote-expired`), so no new payment starts in the grace.
+- **Safe twice and on several servers.** Each booking gets a transaction of its own: it is claimed
+  with `select … for update skip locked` (a booking that a student, a payment start, the webhook or
+  another server holds is skipped until the next run, never waited for), read again with
+  `findForSystemByIdForUpdate` and checked again under that lock. A run that finds nothing changes
+  nothing.
+- **With the webhook.** The webhook locks the payment, then the same booking row. If it commits
+  first, the booking is CONFIRMED and keeps its places; if the job commits first, the webhook finds
+  a DRAFT and refunds the payment in full (`booking-not-payable`). Tested in
+  `BookingPaymentFlowTest`, also with both at once.
+
+## Addresses API (part 3.3)
+
+Saved addresses (D15): `AddressController` and `AddressService` in the package `address`. Bearer
+token, the caller's own addresses only: another student's address answers 404 like a missing one.
+The same limits as the bookings, counted together.
+
+| Address | Body | Answers |
+| --- | --- | --- |
+| `GET /api/v1/addresses` | none | 200 `{addresses: [address]}`, not archived, the oldest first |
+| `POST /api/v1/addresses` | `{kind, locationId, label?, hostel, room, landmark?}` (HOSTEL) or `{kind: "HOME" \| "OTHER", locationId, label?, house, street, landmark?, city, state, pinCode}`, and `makeDefault?` | 201 the address. 400 `invalid` with the fields (required, lengths as in the database, no control characters, a 6-digit PIN code not starting with 0, a known location); 409 `location-not-available`, `too-many-addresses` (10) |
+| `PATCH /api/v1/addresses/{id}` | the same fields, all replaced; or only `{makeDefault: true}` | 200 the address. 404 (not the caller's, or archived); 400; 409 |
+| `DELETE /api/v1/addresses/{id}` | none | 204: **archived**, never deleted (bookings keep their copy anyway). 404 |
+
+An address: `{id, kind, label, locationId, hostel, room, house, street, landmark, city, state,
+pinCode, isDefault, createdAt, updatedAt}`. Fields of the other kind are ignored when saving, and
+`null` in the answer.
+
+- **The default.** The first address saved is the default. `makeDefault: true` moves it, with
+  `AddressRepository.clearDefault` and `Address.makeDefault` in one transaction. Removing the default
+  makes the oldest remaining address the default, so the booking flow always has one to preselect;
+  `makeDefault: false` is ignored.
+- **One change at a time per student.** Every change first locks the student's row in `users`, so
+  two saves at the same moment cannot pass the limit of 10 and two default switches cannot leave two
+  defaults (the partial unique index is the last guard).
+- **Audit:** `ADDRESS_CREATED`, `ADDRESS_UPDATED` (`fieldsChanged`, `madeDefault`) and
+  `ADDRESS_ARCHIVED` (`newDefaultId`), with ids only, never the text.
+
 ## Payments
 
 Part 3.4: Razorpay's Standard Checkout, **in test mode only** (a live key stops the start unless
@@ -491,9 +645,11 @@ whole webhook is rolled back and answered 500, and Razorpay's retry asks again w
   `moveTo(CONFIRMED)`.
 - **Slots:** a booking holds its places from pricing on (part 3.2, `SlotReservations`), so the
   webhook reserves nothing when it confirms, and a late payment for an expired or cancelled booking
-  (whose places were released) is refunded. `RazorpayWebhookService.captured` has `TODO(3.3)`
-  notes: the expiry job must move a booking to `EXPIRED` under its row lock
-  (`findForSystemByIdForUpdate`) before releasing its places, so it cannot cross a confirmation.
+  (whose places were released) is refunded. The expiry job of part 3.3 (`BookingExpiry`) moves an
+  unpaid booking back to `DRAFT` under its row lock (`findForSystemByIdForUpdate`, the lock the
+  webhook takes too) before releasing its places, so it cannot cross a confirmation: a capture that
+  arrives afterwards finds a DRAFT and is refunded (`booking-not-payable`), tested in
+  `BookingPaymentFlowTest`.
 - **Tests** never call Razorpay: `FakeRazorpay` (the JDK's HTTP server) stands in for the API, and
   the keys are made at run time.
 - **`RazorpayClient.fetchPayment`** reads a payment for a reconciliation job; nothing calls it yet.
