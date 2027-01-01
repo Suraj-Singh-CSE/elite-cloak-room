@@ -534,6 +534,20 @@ class OtpServiceTest {
     }
 
     @Test
+    void requestWithoutSendingFailsLikeRequestWithoutAProvider() {
+        OtpService disabled =
+                new OtpService(
+                        redisCommands,
+                        rateLimiter,
+                        pepper,
+                        new DisabledOtpSender(),
+                        auditLog,
+                        properties);
+        assertThatThrownBy(() -> disabled.requestWithoutSending(PHONE, OtpPurpose.LOGIN, IP))
+                .isInstanceOf(OtpDeliveryException.class);
+    }
+
+    @Test
     void failsClosedWhenRedisIsDown() {
         try (TestRedis.Unreachable down = TestRedis.unreachable()) {
             OtpService broken =

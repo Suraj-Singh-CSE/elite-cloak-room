@@ -9,10 +9,12 @@ far.
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
 and `X-Forwarded-*`, which were tried by hand:
 
-- Every address except the health check, refresh, logout, the four sign-up addresses and the three
-  "Forgot password" addresses answers 401 without a valid access token (since part 2.1, see
-  [Login today](#login-today); sign-up since part 2.3, see [Sign-up today](#sign-up-today);
-  "Forgot password" since part 2.5). There is no default user.
+- Every address except the health check, refresh, logout, the four sign-up addresses, the three
+  login addresses and the three "Forgot password" addresses answers 401 without a valid access
+  token (since part 2.1, see [Login today](#login-today); sign-up since part 2.3, see
+  [Sign-up today](#sign-up-today); login since part 2.4, see
+  [The login addresses today](#the-login-addresses-today); "Forgot password" since part 2.5).
+  There is no default user.
 - Errors never contain exception messages, class names or parts of the request.
   They have a random request ID, which is also in the log. An ID sent by the
   client is ignored.
@@ -30,29 +32,33 @@ and `X-Forwarded-*`, which were tried by hand:
 Spring's CSRF tokens are off. They protect logins that the browser sends by
 itself. The access token is in the `Authorization` header, which another website
 cannot make a browser send. The refresh token is in a cookie, which the browser
-does send by itself, so since part 2.1 (issue #3) the two addresses that read it
-are protected in four ways. Since part 2.3 the four sign-up addresses
-(`/api/v1/auth/sign-up/*`) get the same protection, because the last one sets the cookie:
+does send by itself, so since part 2.1 (issue #3) the addresses that read it or set it
+are protected in four ways. Since part 2.4 this covers every address under
+`/api/v1/auth`: refresh, logout, the four sign-up addresses (the last one sets the cookie), the
+login addresses, "log out on all devices" and the "Forgot password" addresses of part 2.5, without a
+rule for each.
 
 1. The cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, with
-   `Path=/api/v1/auth`: it goes only to refresh and logout (and, later, to the
-   login addresses), never to the rest of the API. See `RefreshCookie`.
-2. `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` and the sign-up addresses are refused with 403
-   unless the request has exactly one `Origin` header that is exactly one of
+   `Path=/api/v1/auth`: it goes only to the addresses under that path, never to the
+   rest of the API. See `RefreshCookie`.
+2. Every request under `/api/v1/auth/**`, whatever its method, is refused with 403
+   unless it has exactly one `Origin` header that is exactly one of
    `WEB_ORIGIN`. A request without `Origin` is refused too. See
-   `OriginCheckFilter`.
-3. CORS allows credentials only for these addresses, only for `POST`, and only
+   `OriginCheckFilter`. A login from another website therefore cannot set a cookie of the
+   attacker's account in the visitor's browser (login CSRF).
+3. CORS allows credentials only under `/api/v1/auth`, only for `POST`, and only
    for the exact addresses in `WEB_ORIGIN`. Every other address still allows no
-   credentials. The sign-up addresses also let the website read `Retry-After`.
-4. `AuthEndpointsTest` proves that requests from other websites, from the API's own
-   address, with two `Origin` headers or without one are refused, and that they
-   neither rotate nor end the session. `SignUpEndpointsTest` proves the same for sign-up:
-   no code is sent and no account is made.
+   credentials. The website may read `Retry-After`, for its timers.
+4. `AuthEndpointsTest`, `SignUpEndpointsTest`, `LoginEndpointsTest` and `ForgotPasswordTest`
+   prove that requests from
+   other websites, from the API's own address, with two `Origin` headers or without one are
+   refused on every one of these addresses, and that they neither log in, send a code, make an
+   account, rotate nor end a session.
 
 The three "Forgot password" addresses (part 2.5) read no cookie, but they are public and send
-SMS, so they get the same `Origin` check (`ForgotPasswordTest`). Part 2.4 widens the check to
-every `POST` under `/api/v1/auth/`. Changing the password needs the access token in the
-`Authorization` header, which another website cannot send.
+SMS, so the same rule under `/api/v1/auth/` covers them. Changing the password
+(`/api/v1/account/password`) needs the access token in the `Authorization` header, which another
+website cannot send.
 
 A refused refresh never deletes the cookie: if another tab has just rotated the
 token, that would delete its new one.
@@ -198,7 +204,7 @@ all of it.
   the user out. Unknown, expired and ended tokens get the same 401.
 - **Accounts:** a refresh is refused when the account is not `ACTIVE`; `LOCKED` and `DISABLED`
   also end the login. `locked_until`, the cool-down after wrong passwords, does not stop a
-  refresh: it only stops new password logins (part 2.5). Otherwise anyone could type wrong
+  refresh: it only stops new password logins (part 2.4). Otherwise anyone could type wrong
   passwords for a phone number and log its owner out of every device.
 - **The cookie** and CSRF: see [CSRF](#csrf). The refresh token is never in a response body, an
   error or the log; tests capture the log to check it.
@@ -337,6 +343,70 @@ Known limits:
 - A wrong current password on D17 is not in the audit log: the list of event types has no entry
   for it, and adding one needs a migration. It is logged with the user ID.
 
+## The login addresses today
+
+Built in part 2.4. `LoginEndpointsTest` covers all of it over real HTTP, with PostgreSQL and
+Redis. The numbers are in `app.login` and `app.otp` in `application.yaml`.
+
+- **Password login** (`POST /api/v1/auth/login/password`, phone or email and password):
+  - **One answer for every failure.** An unknown phone or email, an account without a password,
+    a wrong password and an account that is `LOCKED` or `DISABLED` all get the same 401 with the
+    same body: "The phone/email or password is wrong." The password is always compared with an
+    Argon2id hash, a dummy one when there is no account or no password, so the time of the answer
+    does not tell them apart either.
+  - **Limits first:** 20 per client address and 10 per phone or email in 15 minutes, right or
+    wrong, with or without an account. Then 429 with `Retry-After`, and nothing is looked up.
+  - **Cool-down:** the fifth wrong password in a row pauses password login for the account for
+    15 minutes: 429 with `Retry-After` and a text that suggests logging in with a code, and
+    `ACCOUNT_LOCKED` in the audit log. While it runs, the password is not checked and nothing is
+    counted. After it, the next wrong password counts as the first. A right password sets the
+    count back. Wrong passwords sent at the same moment are counted one after the other (the row
+    is locked while it is counted), so 8 parallel guesses count 5 and lock once.
+  - **The cool-down does not reveal accounts:** a phone or email without an account gets the same
+    cool-down, from a count in Redis (which forgets after 7 days). The answers are the same, byte
+    for byte apart from the request ID.
+  - **Not a lockout of the owner:** the cool-down stops only password logins. OTP login still
+    works (and sets the count back), refreshes and existing sessions go on, so someone who types
+    wrong passwords for a phone number cannot lock its owner out.
+  - A weaker stored hash is replaced by a stronger one after a right password.
+- **OTP login** (`POST /api/v1/auth/login/otp/request` and `/verify`):
+  - A code is sent only to the phone of an `ACTIVE` account. Any other phone gets the same 202
+    with the same body, the same cooldown and the same limits (`OtpService.requestWithoutSending`),
+    but no message, and every answer takes at least 400 ms. While no SMS provider is set up, both
+    answer 503.
+  - Every check goes through `OtpService.verify`, also for a phone without an account, so the
+    limit per address and the audit row are the same. A wrong, expired or used-up code and a
+    phone without an active account get one 401: "The code is wrong or has expired." The tries
+    left are never shown on the login page, because the person may not own the phone.
+- **Log out on all devices** (`POST /api/v1/auth/logout-all`) needs an access token and the
+  `Origin` of the website. It ends every session of the user and deletes the cookie.
+- **Who am I** (`GET /api/v1/me`) shows the name, the phone with all but the last two digits
+  hidden, the email, the role, whether there is a password and the creation date. Never a hash, a
+  counter or the whole number. It answers 401 when the account is locked or disabled.
+- **No redirect.** The login addresses answer tokens only. "Continue booking after login" is a
+  path that the website keeps itself, so the API has no redirect address that could be misused.
+- **Nothing secret in the log, the audit log or an error:** the tests send passwords, codes and
+  tokens and check the log and every error body for them, and for the phone number and email.
+  The audit log has the method (`PASSWORD` or `OTP`), the reason and the count of failures.
+
+Known limits, accepted for now:
+
+- **The lock shows for real accounts only through its answer,** which unknown identifiers copy.
+  It is kept per account, the copy per typed identifier: someone who locks a phone number with
+  wrong passwords and then sees the email address locked too learns that the two belong
+  together. They must already have guessed both.
+- **Timing of the failure paths:** a wrong password for an account writes to PostgreSQL (the
+  count), one for an unknown identifier writes to Redis; both write one audit row. The difference
+  is a millisecond or two, small next to the Argon2id comparison and the network.
+- **Timing of the OTP request:** a real code also writes `OTP_SENT` and calls the SMS provider, so
+  every answer of the code request, a `429` or a `400` included, takes at least 400 ms
+  (`app.login.minimum-answer-time`, `MinimumAnswerTime`), as in sign-up. The floor covers the log
+  sender and a quick provider; a real provider must send in the background (see
+  [Sign-up today](#sign-up-today)). Until then, a provider that fails for a real account answers
+  503, which an unknown phone never gets; the person must know that no code is coming.
+- **A campus network behind one address** shares the limit of 20 password logins per 15 minutes.
+  Raise `app.login.password-per-ip` if students on the same Wi-Fi hit it.
+
 ## The website today
 
 Built in part 1.9. `web/src/proxy.ts` sends a Content Security Policy with every page, with a new
@@ -373,17 +443,18 @@ upgrade-insecure-requests
 
 - [ ] Cloudflare in front of every public address
 - [ ] Rate limits per IP and per user (the limiter is built in part 2.2, with OTP requests limited
-  per phone and per IP; sign-up has its limits since part 2.3; since part 2.5, changing the
-  password is limited per user and "Forgot password" per client address and per number or email;
-  login gets its limits in part 2.4)
+  per phone and per IP; sign-up has its limits since part 2.3; password login per IP and per
+  phone or email since part 2.4; since part 2.5, changing the password is limited per user and
+  "Forgot password" per client address and per number or email)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
 
-- [ ] Cool-down after 5 attempts (OTP codes since part 2.2: a code is deleted after 5 wrong tries,
-  and a new one needs the 30-second cooldown and the limits per phone. Passwords: `users` has
-  `failed_login_count` and `locked_until` since part 2.0; the lock comes in part 2.4, and a reset
-  or change of the password ends it since part 2.5)
+- [x] Cool-down after 5 attempts (OTP codes since part 2.2: a code is deleted after 5 wrong tries,
+  and a new one needs the 30-second cooldown and the limits per phone. Passwords since part 2.4:
+  5 wrong passwords pause password login for 15 minutes, see
+  [The login addresses today](#the-login-addresses-today); a reset or change of the password ends
+  the pause since part 2.5)
 - [x] OTP expires in 5 minutes (part 2.2, see
   [OTP codes and rate limits today](#otp-codes-and-rate-limits-today))
 - [x] Passwords hashed with Argon2 or BCrypt (Argon2id since part 2.1, see

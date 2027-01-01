@@ -78,6 +78,18 @@ public class SessionService {
      */
     @Transactional
     public IssuedTokens create(UserAccount user, String userAgent, InetAddress ip) {
+        return create(user, userAgent, ip, null);
+    }
+
+    /**
+     * The same, and writes how the person logged in as {@code method} in {@code LOGIN_SUCCEEDED}.
+     *
+     * @param method how the person proved who they are, or {@code null} if not known
+     * @throws IllegalStateException if the account is not {@code ACTIVE}
+     */
+    @Transactional
+    public IssuedTokens create(
+            UserAccount user, String userAgent, InetAddress ip, LoginMethod method) {
         Objects.requireNonNull(user, "user");
         Instant now = clock.instant();
         if (!isActive(user)) {
@@ -99,7 +111,9 @@ public class SessionService {
                 user.getId(),
                 ip,
                 userAgent,
-                Map.of("sessionId", session.getId()));
+                method == null
+                        ? Map.of("sessionId", session.getId())
+                        : Map.of("sessionId", session.getId(), "method", method));
         return issue(user, session, token);
     }
 

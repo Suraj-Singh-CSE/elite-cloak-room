@@ -48,9 +48,6 @@ public class SignUpController {
     public static final String VERIFY = BASE + "/verify";
     public static final String COMPLETE = BASE + "/complete";
 
-    /** Every sign-up address, for the security rules. */
-    public static final String ALL = BASE + "/*";
-
     private static final Logger log = LoggerFactory.getLogger(SignUpController.class);
 
     private final SignUpService signUp;

@@ -22,8 +22,8 @@ import org.springframework.http.ResponseCookie;
  *       cookie of this name that is not {@code Secure}. {@code __Host-} would be stronger, but it
  *       requires {@code Path=/}, and then every request to the API would carry the token.
  *   <li>{@code SameSite=Strict}: not sent with requests that another website starts.
- *   <li>{@code Path=/api/v1/auth}: sent only to refresh and logout (and the login addresses of
- *       later parts), never to the rest of the API.
+ *   <li>{@code Path=/api/v1/auth}: sent only to refresh, logout and the login addresses, never to
+ *       the rest of the API. Every address there has the Origin check against CSRF.
  *   <li>No {@code Domain}: only the host of the API gets it, not its subdomains.
  * </ul>
  */

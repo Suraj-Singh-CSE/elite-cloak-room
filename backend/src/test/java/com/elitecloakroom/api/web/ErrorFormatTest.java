@@ -214,6 +214,7 @@ class ErrorFormatTest {
                             "Enter a valid 10-digit Indian mobile number.");
             assertThat(response.getContentAsString()).doesNotContain(number);
             assertThat(json(response).has("errors")).isFalse();
+            assertThat(json(response).get("reason").asString()).isEqualTo("invalid-phone");
         }
         assertThat(output.toString()).doesNotContain("98765x43210").doesNotContain("ERROR");
         assertThat(send(get(BASE + "/phone").param("number", "98765 43210")).getStatus())
@@ -300,7 +301,8 @@ class ErrorFormatTest {
         assertThat(response.getContentType()).startsWith("application/problem+json");
         assertThat(requestId).hasSize(36);
         assertThat(problem.propertyNames())
-                .isSubsetOf("title", "status", "detail", "instance", "requestId", "errors");
+                .isSubsetOf(
+                        "title", "status", "detail", "instance", "requestId", "errors", "reason");
         assertThat(problem.get("status").asInt()).isEqualTo(status);
         assertThat(problem.get("title").asString()).isNotBlank();
         assertThat(problem.get("detail").asString()).isEqualTo(detail);
