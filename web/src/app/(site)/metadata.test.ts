@@ -16,6 +16,8 @@ import * as signUp from "./sign-up/page";
 import * as support from "./support/page";
 import * as terms from "./terms/page";
 import * as welcome from "./welcome/page";
+// The booking flow has its own layout, outside (site); its metadata is on the layout.
+import * as book from "../book/layout";
 
 const pages: Record<string, Metadata> = {
   "/": home.metadata,
@@ -32,6 +34,7 @@ const pages: Record<string, Metadata> = {
   "/login": login.metadata,
   "/forgot-password": forgotPassword.metadata,
   "/account/password": accountPassword.metadata,
+  "/book": book.metadata,
 };
 
 test("this test covers every built page", () => {
