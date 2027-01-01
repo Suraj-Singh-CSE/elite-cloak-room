@@ -1,7 +1,7 @@
 # PostgreSQL and Redis on your own computer
 
 [`compose.yaml`](../compose.yaml) runs both in Docker, for development only. The
-backend is **not connected to them yet**; a later part does that. To set them up
+backend uses PostgreSQL since part 2.0, and will use Redis from part 2.2. To set them up
 the first time, see [Getting started](../README.md#postgresql-and-redis).
 
 | | PostgreSQL | Redis |
@@ -34,6 +34,97 @@ They do not start by themselves when the computer starts.
 The [pipeline](pipeline.md) runs the same start and check. It sets
 `POSTGRES_PASSWORD` and `REDIS_PASSWORD` as environment variables instead of making
 a `.env` file.
+
+## The backend and PostgreSQL
+
+The backend reads the address and the login of the database from environment variables
+only. It does not open `.env`.
+
+| Variable | Example | Meaning |
+| --- | --- | --- |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://127.0.0.1:5432/elite_cloak_room` | Address, as a JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` | `elite_cloak_room` | User |
+| `SPRING_DATASOURCE_PASSWORD` | | Password |
+
+With the `dev` profile you need none of them: the backend then uses `127.0.0.1`,
+`POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD`, the same values as
+compose. Only the password has no default, so export it before you start:
+
+Linux and macOS:
+
+```bash
+set -a; . ./.env; set +a          # in the root of the repository
+cd backend
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:POSTGRES_PASSWORD = "the password from .env"
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+A `SPRING_DATASOURCE_*` variable wins over the `dev` values if it is set.
+
+### Migrations
+
+[Flyway](https://documentation.red-gate.com/fd) runs the files in
+`backend/src/main/resources/db/migration` when the backend starts, in the order of their
+numbers, and writes down each one in the table `flyway_schema_history`. There is no separate
+command. Hibernate then checks that the tables match the Java classes, and the backend does
+not start if they do not.
+
+- A new change of the tables is a new file: `V2__what_it_does.sql`, then `V3__…`.
+- **Never edit a file that is on `develop`.** Flyway compares a checksum of every file it has
+  run, and the backend does not start when one has changed. For a file that is only on your
+  own branch, delete the local data (below) and start again.
+- Write SQL that works on PostgreSQL 16 and newer.
+- Flyway 12.4 logs "Using PostgreSQL 19.0 which is newer than the version Flyway has been
+  verified with". It is harmless; look again when a Flyway release verifies PostgreSQL 19.
+
+### On a server
+
+- Set the three `SPRING_DATASOURCE_*` variables. Neon shows an address like
+  `postgresql://user:password@host/db?sslmode=require`; for the backend, write it as
+  `jdbc:postgresql://host/db?sslmode=require` and put the user and the password in their own
+  variables.
+- The address must have `sslmode=require` or stronger, so the connection is encrypted. The
+  API refuses to start without it, unless the database is on the same computer.
+  `verify-full`, with the certificate of Neon's authority, also checks the server; decide it
+  when staging is set up.
+- The pool has at most 5 connections and keeps none open while nobody uses the API, so the
+  free plans of Neon can sleep. It waits 10 seconds for a connection and 30 seconds for an
+  answer. The settings are in `backend/src/main/resources/application.yaml`.
+- For now the same database user creates the tables and uses them. A server should have a
+  user for migrations and one with fewer rights for the API; that is planned for Phase 6
+  (deployment).
+
+## Database tests
+
+`./mvnw verify` runs tests against a real PostgreSQL. They start the image of
+`compose.yaml` with [Testcontainers](https://java.testcontainers.org/), which needs Docker;
+the pipeline does the same. The tests never use the database of `.env` or
+`SPRING_DATASOURCE_*`.
+
+**Without Docker,** give the tests a PostgreSQL 16 or newer of your own, with an empty
+database whose name ends with `_test`:
+
+```bash
+psql -h 127.0.0.1 -U your_user -d postgres -c "create database elite_cloak_room_test"
+export TEST_DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/elite_cloak_room_test
+export TEST_DATABASE_USERNAME=your_user
+export TEST_DATABASE_PASSWORD=...
+./mvnw verify
+```
+
+On Windows (PowerShell), set them with `$env:TEST_DATABASE_URL = "..."` and so on.
+
+> **Warning:** the tests delete every row in that database. They refuse to run when its name
+> does not end with `_test`. Never point it at a database that matters.
+
+When a migration on your branch changes, drop and create that database again.
 
 ## Delete all local data
 

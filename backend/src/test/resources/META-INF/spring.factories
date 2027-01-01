@@ -1,0 +1,3 @@
+# Gives every Spring test a PostgreSQL database: see TestDatabase.
+org.springframework.test.context.ContextCustomizerFactory=\
+com.elitecloakroom.api.database.TestDatabaseContextCustomizerFactory
