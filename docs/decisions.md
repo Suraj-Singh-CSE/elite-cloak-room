@@ -39,6 +39,8 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Rotating a refresh token keeps the end of the login (30 days) | A stolen token cannot be kept alive forever by refreshing it; students log in again once a month |
 | 2027-01-01 | The cool-down after wrong passwords (`locked_until`) stops only new password logins, never a refresh or an existing session | Anyone can type wrong passwords for someone's phone number; that must not log the owner out. Status `LOCKED` or `DISABLED` does end every session |
 | 2027-01-01 | A rotated refresh token that comes back within 5 seconds is refused without ending the login | Two tabs refreshing at once would otherwise log the user out. A thief gains nothing in those seconds: the token is refused either way |
+| 2027-01-01 | Sign-up stores nothing before the phone is verified: the details of step 1 and the password of step 3 all come with the last request, with a single-use ticket from step 2 | A record kept from step 1 could be overwritten by someone who starts a sign-up for the same number, who would then choose the password of another person's account. The design asks for the password in step 3 anyway |
+| 2027-01-01 | Sign-up never says on step 1 that a number has an account, although the design has that state (D-B5, 4) | Anyone could check any number. A number with an account gets the same answer and no code; the owner learns it only after verifying the number, and the screen offers "Log in" |
 
 ## Open
 

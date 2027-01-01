@@ -2,6 +2,7 @@ package com.elitecloakroom.api.security;
 
 import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.health.HealthController;
+import com.elitecloakroom.api.signup.SignUpController;
 import com.elitecloakroom.api.web.ApiProperties;
 import com.elitecloakroom.api.web.ProblemWriter;
 import com.elitecloakroom.api.web.RequestBodyLimitFilter;
@@ -38,19 +39,23 @@ import org.springframework.web.filter.CorsFilter;
 
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
- * access token in {@code Authorization: Bearer}, except the health check and the two addresses that
- * use the refresh cookie instead. Method security is on so that a rule such as
- * {@code @PreAuthorize} is never ignored without notice.
+ * access token in {@code Authorization: Bearer}, except the health check, the addresses that use
+ * the refresh cookie instead and the sign-up addresses. Method security is on so that a rule such
+ * as {@code @PreAuthorize} is never ignored without notice.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 class SecurityConfiguration {
 
-    /** Refresh and logout: they read the refresh cookie, so they are protected against CSRF. */
+    /**
+     * Refresh and logout read the refresh cookie, and the last step of sign-up sets it, so they are
+     * protected against CSRF. The other sign-up steps are treated the same, for one rule.
+     */
     private static final RequestMatcher COOKIE_REQUESTS =
             new OrRequestMatcher(
                     PathPatternRequestMatcher.pathPattern(AuthController.REFRESH),
-                    PathPatternRequestMatcher.pathPattern(AuthController.LOGOUT));
+                    PathPatternRequestMatcher.pathPattern(AuthController.LOGOUT),
+                    PathPatternRequestMatcher.pathPattern(SignUpController.ALL));
 
     private final ApiProperties properties;
     private final ProblemWriter problemWriter;
@@ -93,6 +98,14 @@ class SecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(HttpMethod.POST, AuthController.LOGOUT)
                                         .permitAll()
+                                        // Sign-up (part 2.3).
+                                        .requestMatchers(
+                                                HttpMethod.POST,
+                                                SignUpController.START,
+                                                SignUpController.RESEND,
+                                                SignUpController.VERIFY,
+                                                SignUpController.COMPLETE)
+                                        .permitAll()
                                         .anyRequest()
                                         .authenticated())
                 .addFilterAfter(
@@ -115,8 +128,9 @@ class SecurityConfiguration {
     }
 
     /**
-     * Only the {@code Authorization} header, never a query parameter or a form field. Refresh and
-     * logout ignore it: an old access token that the website still sends must not stop them.
+     * Only the {@code Authorization} header, never a query parameter or a form field. Refresh,
+     * logout and sign-up ignore it: an old access token that the website still sends must not stop
+     * them.
      */
     private static BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
@@ -171,7 +185,8 @@ class SecurityConfiguration {
 
     /**
      * Not a bean, because Spring Boot would then run it a second time outside the chain. Only the
-     * exact addresses of {@code WEB_ORIGIN}. Credentials (the cookie) only for refresh and logout.
+     * exact addresses of {@code WEB_ORIGIN}. Credentials (the cookie) only for refresh, logout and
+     * sign-up. Sign-up may also show {@code Retry-After}, for the timer of "Resend".
      */
     private CorsFilter corsFilter() {
         CorsConfiguration cors = new CorsConfiguration();
@@ -189,10 +204,14 @@ class SecurityConfiguration {
         withCookie.setAllowCredentials(true);
         withCookie.setMaxAge(Duration.ofHours(1));
 
+        CorsConfiguration signUp = new CorsConfiguration(withCookie);
+        signUp.setExposedHeaders(List.of(RequestIdFilter.HEADER, HttpHeaders.RETRY_AFTER));
+
         // The first pattern that matches wins.
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration(AuthController.REFRESH, withCookie);
         source.registerCorsConfiguration(AuthController.LOGOUT, withCookie);
+        source.registerCorsConfiguration(SignUpController.ALL, signUp);
         source.registerCorsConfiguration("/**", cors);
         CorsFilter filter = new CorsFilter(source);
         filter.setCorsProcessor(new ProblemCorsProcessor(problemWriter));

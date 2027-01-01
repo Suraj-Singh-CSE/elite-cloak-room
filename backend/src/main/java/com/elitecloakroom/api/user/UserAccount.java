@@ -57,6 +57,11 @@ public class UserAccount {
 
     private Instant passwordChangedAt;
 
+    private Instant termsAcceptedAt;
+
+    @Column(nullable = false)
+    private boolean whatsappUpdates;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -130,6 +135,16 @@ public class UserAccount {
         return passwordChangedAt;
     }
 
+    /** When the Terms of Use and the Privacy Policy were accepted, or {@code null}. */
+    public Instant getTermsAcceptedAt() {
+        return termsAcceptedAt;
+    }
+
+    /** Whether the person wants booking updates on WhatsApp. */
+    public boolean wantsWhatsappUpdates() {
+        return whatsappUpdates;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -169,6 +184,17 @@ public class UserAccount {
     public void changePasswordHash(String passwordHash, Instant now) {
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash");
         this.passwordChangedAt = Objects.requireNonNull(now, "now");
+        touch(now);
+    }
+
+    /** Records that the Terms of Use and the Privacy Policy were accepted now. */
+    public void acceptTerms(Instant now) {
+        this.termsAcceptedAt = Objects.requireNonNull(now, "now");
+        touch(now);
+    }
+
+    public void changeWhatsappUpdates(boolean wanted, Instant now) {
+        this.whatsappUpdates = wanted;
         touch(now);
     }
 

@@ -143,6 +143,25 @@ public class OtpService {
      * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
      */
     public OtpRequestResult request(PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {
+        return request(phone, purpose, clientIp, true);
+    }
+
+    /**
+     * Does everything that {@link #request} does, with the same limits, cooldown and answers, but
+     * makes no code, sends nothing and writes nothing to the audit log. For a phone that must not
+     * get a code, such as a sign-up for a number that already has an account: the caller then
+     * answers exactly as if a code had been sent, and the limits and the cooldown behave the same,
+     * so nobody can tell the two cases apart by asking twice.
+     *
+     * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
+     */
+    public OtpRequestResult requestWithoutSending(
+            PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {
+        return request(phone, purpose, clientIp, false);
+    }
+
+    private OtpRequestResult request(
+            PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp, boolean send) {
         Objects.requireNonNull(phone, "phone");
         Objects.requireNonNull(purpose, "purpose");
         Objects.requireNonNull(clientIp, "clientIp");
@@ -192,6 +211,11 @@ public class OtpService {
             return notSent(OtpRequestResult.Status.LIMITED, perPhone.retryAfter());
         }
 
+        Duration validFor = properties.validFor();
+        if (!send) {
+            return new OtpRequestResult(OtpRequestResult.Status.SENT, cooldown, validFor);
+        }
+
         // First the audit log: if it fails, the request fails before any code exists or is sent,
         // so a client that tries again does not cause more messages than the log shows. The
         // cooldown stays, so a broken database is not hammered. A row may stay for a code whose
@@ -201,7 +225,6 @@ public class OtpService {
         String code = newCode();
         String codeKey = redis.key("otp", "code", slot);
         String mac = codeMac(phone, purpose, code);
-        Duration validFor = properties.validFor();
         redis.script(STORE, List.of(codeKey), mac, Long.toString(validFor.toMillis()));
         try {
             sender.send(phone, purpose, code, validFor);
