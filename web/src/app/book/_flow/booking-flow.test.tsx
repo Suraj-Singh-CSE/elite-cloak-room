@@ -281,7 +281,7 @@ test("step 1: Continue saves draftStep 2 and opens step 2", async () => {
 
 // ---- Step 2 ----
 
-test("step 2: the bundle, the add-ons with their bounds, and Continue held until step 3 exists", async () => {
+test("step 2: the bundle, the add-ons with their bounds, and Continue to step 3", async () => {
   const user = userEvent.setup();
   bookingApi(draft({ draftStep: 2, addOns: { cycle: 20 } }));
   renderStep("2");
@@ -301,9 +301,7 @@ test("step 2: the bundle, the add-ons with their bounds, and Continue held until
   await user.click(within(cycle).getByRole("button", { name: "Remove one: Cycle" }));
   expect(within(cycle).getByRole("status")).toHaveTextContent("19");
 
-  const next = screen.getByRole("button", { name: "Continue" });
-  expect(next).toBeDisabled();
-  expect(next).toHaveAccessibleDescription("The next step is coming soon. Your booking is saved.");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
 });
 
 test("step 2: clicks are sent as one PATCH of the whole add-ons, with no price in it", async () => {
@@ -447,9 +445,9 @@ test("step 2: an add-on the API refuses is undone and explained", async () => {
 // ---- Steps that are not built, and bookings past the draft ----
 
 test("a step that is not built leads back to the nearest built one", async () => {
-  bookingApi(draft({ draftStep: 3 }));
-  renderStep("3");
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/2`));
+  bookingApi(draft({ draftStep: 5, pickup: priced().pickup }));
+  renderStep("5");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/4`));
   expect(screen.queryByText(/placeholder/)).not.toBeInTheDocument();
 });
 
