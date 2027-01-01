@@ -1,11 +1,13 @@
 # Pipeline
 
 GitHub Actions checks every pull request, and `main` and `develop` after every
-change. It only checks; nothing is published or deployed.
+change. These checks only check; nothing is published or deployed. Deploying to the staging server
+is a separate workflow that runs only when started by hand.
 
 | File | Contents |
 | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Build, lint and tests |
+| [`ci.yml`](../.github/workflows/ci.yml) | Build, lint and tests; the staging files and both container images |
+| [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml) | By hand only: builds the images for arm64 and deploys a commit of `develop` or `main` to the staging server ([deploying staging](deploy-staging.md)) |
 | [`security.yml`](../.github/workflows/security.yml) | Code, library and secret scans, also every Monday |
 | [`dependabot.yml`](../.github/dependabot.yml) | Weekly pull requests with new versions |
 
@@ -16,12 +18,17 @@ change. It only checks; nothing is published or deployed.
 | `Website` | A setting is not valid, lint or types have a problem, a test fails, or the website does not build |
 | `Backend` | The Java code gives a warning, a test fails, or the format is wrong |
 | `Local services` | PostgreSQL or Redis does not start, or `npm run services:check` finds a problem |
+| `Staging files` | A script of `deploy/staging` has a shellcheck warning, the compose file or the Caddyfile is not valid with the settings the deploy workflow writes, a port other than Caddy's 80 and 443 is published, or Docker's signing key has another fingerprint than `bootstrap.sh` expects |
+| `Image (api)`, `Image (web)` | An image does not build (amd64 here; the deploy workflow builds arm64), runs as root, the API starts without `APP_ENVIRONMENT`, or the website does not answer read-only with `noindex` |
 | `Code scan (javascript-typescript)` | CodeQL could not scan the website and the settings package |
 | `Code scan (java-kotlin)` | CodeQL could not scan the backend |
 | `Code scan (actions)` | CodeQL could not scan the pipeline itself |
 | `CodeQL` | A code scan found a **new** problem of high severity, or an error, in a pull request |
 | `Library scan` | A library has a known vulnerability, also a library of a library, or one used only for tests |
 | `Secret scan` | A commit of any branch, or a file, contains something that looks like a password or key |
+
+`Staging files` and the two `Image` checks are not required: they guard the staging deployment,
+and a red one is fixed before the next deployment.
 
 The `Code scan` checks are green when they have run, even if they found
 something. GitHub adds the `CodeQL` check with the findings by itself.
@@ -199,7 +206,9 @@ Dependabot does not update Node.js (`.nvmrc`), Java or Gitleaks (`security.yml`)
 - The checks can only read the repository. Only the code scan may also write, and
   only its findings.
 - They use no secrets, so they also work for pull requests from other people and
-  from Dependabot. The passwords of PostgreSQL and Redis are random in each run.
+  from Dependabot. Only `deploy-staging.yml` uses secrets, those of the Environment `staging`; it
+  never runs for pull requests and deploys only commits of `develop` or `main`. Its build job may
+  push packages, its deploy job only read them. The passwords of PostgreSQL and Redis are random in each run.
 - Every action is pinned to the full ID of a commit, with the version next to it.
   When you add one, take the ID from `git ls-remote --tags`. If there is a line with
   `^{}` for that version, use the ID on that line: the other one is not a commit.

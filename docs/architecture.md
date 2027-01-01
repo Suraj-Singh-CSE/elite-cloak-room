@@ -40,11 +40,14 @@ flowchart TD
 
 | Part | Service |
 | --- | --- |
-| Website, API and Redis | Oracle Cloud Always Free VM |
+| Website, API and Redis | Oracle Cloud Always Free VM (Ampere, arm64), in Docker behind Caddy |
 | PostgreSQL | Neon |
-| DNS, HTTPS and protection | Cloudflare |
+| HTTPS | Caddy with Let's Encrypt, on the VM |
+| DNS and protection | `sslip.io` for staging; Cloudflare and a domain of our own for production |
 
-This will be confirmed when staging is set up. On a developer's computer,
+The staging server is set up like this ([deploying staging](deploy-staging.md)): one origin for the
+website and the API (`/api/` goes to the API), only Caddy reachable from the internet. Cloudflare
+comes with production. On a developer's computer,
 PostgreSQL and Redis run in Docker, with the same PostgreSQL major version as Neon:
 see [local services](local-services.md). The API uses PostgreSQL since part 2.0 and Redis since
 part 2.2.

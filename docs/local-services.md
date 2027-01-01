@@ -89,6 +89,10 @@ With the `dev` profile you need none of them: the backend then uses `127.0.0.1`,
 - **The `dev` profile writes OTP codes to the log** instead of sending an SMS, with a warning when
   the backend starts. Look for `Development OTP for +91********10`.
 - `SPRING_DATA_REDIS_URL` is refused, so the password is never part of an address.
+- A Redis on another computer needs TLS. The one exception must be named: a Redis service on a
+  private Docker network of the same server, such as `redis` on the staging server, with
+  `APP_REDIS_PLAINTEXT_HOSTS=redis` (one word, never a host name with a dot or an IP address). The
+  API then logs a warning at start.
 - The backend waits 2 seconds for a connection and 1 second for an answer. It starts without Redis;
   an address that needs Redis then answers 503 until Redis is back.
 - Every key starts with `ecr:`. To see them: `docker compose exec redis redis-cli --scan --pattern 'ecr:*'`.
