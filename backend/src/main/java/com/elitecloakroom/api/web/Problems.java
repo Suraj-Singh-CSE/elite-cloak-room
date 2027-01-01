@@ -14,8 +14,16 @@ final class Problems {
     private Problems() {}
 
     static ProblemDetail create(HttpStatus status, HttpServletRequest request) {
+        return create(status, request, detail(status));
+    }
+
+    /**
+     * With a text written in the code for this answer, such as "The phone/email or password is
+     * wrong." Never put a value from the request, an exception message or a secret in it.
+     */
+    static ProblemDetail create(HttpStatus status, HttpServletRequest request, String detail) {
         String requestId = RequestIdFilter.requestId(request);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail(status));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(status.getReasonPhrase());
         // Spring would otherwise put the path of the request here.
         problem.setInstance(URI.create("urn:uuid:" + requestId));
