@@ -25,6 +25,10 @@ one of them.
    It prints every amount in rupees, so that you can see the new price. If
    something is wrong, it says where and what to write instead.
 4. Restart `npm run dev`, or build again, and look at the website.
+5. Update the expected amounts in [`pricing-cases.json`](pricing-cases.json),
+   the test vectors of the price shared by the backend and the website, and
+   run `npm test` and the backend tests. They fail until the cases match the
+   new price, on purpose: both sides must agree on it.
 
 Other values work the same way. Editors such as VS Code explain a value when
 you point at its name, and underline mistakes.

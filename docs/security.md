@@ -146,7 +146,7 @@ real PostgreSQL cover everything below.
   subtotal minus its discount, nothing is negative, only discount lines take money off, and a line
   is always its unit price times its quantity. A booking that was paid has `confirmed_at`, and the
   status list is the Java enum. `BookingStatus` refuses every change not in its table; CONFIRMED is
-  reachable only from AWAITING_PAYMENT. Working out the totals is part 3.1.
+  reachable only from AWAITING_PAYMENT. The totals are worked out in part 3.1 (below).
 - **Financial records stay.** A user with bookings and a booking with a payment cannot be deleted
   (`ON DELETE RESTRICT`). Addresses used by bookings are archived, and visits keep a copy of the
   address text.
@@ -156,6 +156,25 @@ real PostgreSQL cover everything below.
   of control characters; ids of settings must have the format of an id.
 - **The audit log** accepts booking, payment and address events since `V3`; its rows still cannot be
   changed.
+
+### Prices worked out by the server (part 3.1)
+
+- **The browser sends choices, never prices.** `PricingEngine` is the only code that works out an
+  amount: from the plan, the add-ons and their quantities, packing, extra weeks, the pick-up date
+  and the location, with the prices of settings.json. Part 3.3 must accept exactly these choices
+  and no amount, total or discount from a request.
+- **Every choice is checked:** only the Basic plan, only items that can be added (1 to 20 each),
+  known and live locations, extra weeks within `storage.maxExtraWeeks`, no date in the past and no
+  date too soon for a fee that allows it, and nothing a switch in `features` keeps off (packing,
+  same day, early bird, referral). A refused choice changes nothing.
+- **Whole paise, no overflow:** amounts are `long` paise, never `double`; sums and products use
+  `Math.addExact`/`multiplyExact`, and the only rounding (the early-bird percentage) is documented.
+  A discount never exceeds the subtotal.
+- **One transaction:** `QuoteService` locks the student's own booking, replaces its lines and items,
+  stores the totals with the SHA-256 of the settings used and an expiry (30 minutes), and audits
+  `BOOKING_QUOTED` with the booking ID and total only. A failure at any step rolls all of it back.
+- **The website agrees:** the estimate of the pricing page runs the same test vectors as the server
+  (`packages/config/pricing-cases.json`); a case it cannot show says why.
 
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
@@ -704,7 +723,10 @@ Accepted for now, each with the reason in its section above:
 ## Price or payment tampering
 
 - [ ] Totals calculated only on the server (since part 3.0 the database stores the server's price
-  as a snapshot and checks that it adds up; the pricing is part 3.1)
+  as a snapshot and checks that it adds up; since part 3.1 `PricingEngine` works out every amount
+  from the student's choices and settings.json, and `QuoteService` stores it, see
+  [Prices worked out by the server](#prices-worked-out-by-the-server-part-31); ticked in part 3.8,
+  once the booking addresses accept choices only and the attack tests pass)
 - [ ] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
   CONFIRMED only after AWAITING_PAYMENT, and `payment_webhook_events` makes webhooks idempotent;
   the signature check is part 3.4)

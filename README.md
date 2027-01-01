@@ -199,7 +199,9 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
 - [x] 3.0 Booking database: addresses, bookings with a random public Booking ID and a price
   snapshot, items, price lines, visits with a copy of the address, time-slot counters, payments and
   the webhook log; every student read takes the owner; `visits.slotCapacity` in the settings
-- [ ] 3.1 Pricing engine
+- [x] 3.1 Pricing engine: every amount worked out on the server from the student's choices and
+  settings.json, stored in one transaction with the settings version and a 30-minute expiry;
+  shared test vectors keep the pricing page's estimate in line
 - [x] 3.2 Dates and slots: which pick-up and return dates and time slots can be booked (Indian
   dates, notice rules, horizon, closed days, 2-hour lead time), places left as Available / Few left
   / Full from `GET /api/v1/availability`, and `SlotReservations` for the booking API

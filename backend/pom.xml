@@ -123,6 +123,8 @@
                 <directory>${shared-config.directory}</directory>
                 <includes>
                     <include>settings.schema.json</include>
+                    <!-- Test vectors shared with the website's price estimate. -->
+                    <include>pricing-cases.json</include>
                 </includes>
             </testResource>
         </testResources>
