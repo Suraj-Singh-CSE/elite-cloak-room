@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.elitecloakroom.api.booking.Booking;
 import com.elitecloakroom.api.booking.BookingRows;
 import com.elitecloakroom.api.booking.BookingStatus;
+import com.elitecloakroom.api.booking.StatusActor;
 import com.elitecloakroom.api.user.UserAccount;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -180,7 +181,7 @@ class PaymentEndpointsTest extends PaymentTestSupport {
     void refusesABookingThatDoesNotWaitForPayment() throws Exception {
         Booking draft = bookings.save(BookingRows.draft(student, clock.instant()));
         Booking expired = BookingRows.awaitingPayment(student, clock.instant());
-        expired.moveTo(BookingStatus.EXPIRED, clock.instant());
+        expired.moveTo(BookingStatus.EXPIRED, StatusActor.SYSTEM, clock.instant());
         expired = bookings.save(expired);
         String token = accessToken(student);
 
@@ -269,7 +270,7 @@ class PaymentEndpointsTest extends PaymentTestSupport {
         Payment payment = order(booking, 85_800);
         payment.markCaptured("pay_T4", PaymentMethod.CARD, clock.instant());
         payments.save(payment);
-        booking.moveTo(BookingStatus.CONFIRMED, clock.instant());
+        booking.moveTo(BookingStatus.CONFIRMED, StatusActor.SYSTEM, clock.instant());
         bookings.save(booking);
         String orderId = payment.getProviderOrderId();
 

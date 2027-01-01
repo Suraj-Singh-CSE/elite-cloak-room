@@ -28,7 +28,7 @@ public final class BookingRows {
     public static Booking awaitingPayment(UserAccount owner, Instant now) {
         Booking booking = draft(owner, now);
         booking.recordQuote(85_800, 0, SETTINGS_VERSION, now.plusSeconds(900), now);
-        booking.moveTo(BookingStatus.AWAITING_PAYMENT, now);
+        booking.moveTo(BookingStatus.AWAITING_PAYMENT, StatusActor.SYSTEM, now);
         return booking;
     }
 

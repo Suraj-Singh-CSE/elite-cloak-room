@@ -96,29 +96,29 @@ class BookingStatusTest {
 
         booking.recordQuote(85_800, 8_580, BookingRows.SETTINGS_VERSION, NOW.plusSeconds(600), NOW);
         assertThat(booking.getTotalPaise()).isEqualTo(77_220);
-        booking.moveTo(AWAITING_PAYMENT, NOW);
+        booking.moveTo(AWAITING_PAYMENT, StatusActor.SYSTEM, NOW);
         assertThat(booking.getConfirmedAt()).isNull();
 
         Instant paid = NOW.plusSeconds(60);
-        booking.moveTo(CONFIRMED, paid);
+        booking.moveTo(CONFIRMED, StatusActor.SYSTEM, paid);
         assertThat(booking.getConfirmedAt()).isEqualTo(paid);
-        booking.moveTo(PICKED_UP, paid);
-        booking.moveTo(IN_STORAGE, paid);
-        booking.moveTo(OUT_FOR_DELIVERY, paid);
-        booking.moveTo(IN_STORAGE, paid);
-        booking.moveTo(OUT_FOR_DELIVERY, paid);
-        booking.moveTo(DELIVERED, paid);
+        booking.moveTo(PICKED_UP, StatusActor.SYSTEM, paid);
+        booking.moveTo(IN_STORAGE, StatusActor.SYSTEM, paid);
+        booking.moveTo(OUT_FOR_DELIVERY, StatusActor.SYSTEM, paid);
+        booking.moveTo(IN_STORAGE, StatusActor.SYSTEM, paid);
+        booking.moveTo(OUT_FOR_DELIVERY, StatusActor.SYSTEM, paid);
+        booking.moveTo(DELIVERED, StatusActor.SYSTEM, paid);
         assertThat(booking.getStatus()).isEqualTo(DELIVERED);
         assertThat(booking.getUpdatedAt()).isEqualTo(paid);
 
-        assertThatThrownBy(() -> booking.cancel("too late", paid))
+        assertThatThrownBy(() -> booking.cancel("too late", StatusActor.SYSTEM, paid))
                 .isInstanceOf(BookingTransitionException.class);
     }
 
     @Test
     void waitsForPaymentOnlyWithAPrice() {
         Booking booking = BookingRows.draft(owner(), NOW);
-        assertThatThrownBy(() -> booking.moveTo(AWAITING_PAYMENT, NOW))
+        assertThatThrownBy(() -> booking.moveTo(AWAITING_PAYMENT, StatusActor.SYSTEM, NOW))
                 .isInstanceOf(BookingTransitionException.class)
                 .hasMessageContaining("without a price");
         assertThat(booking.getStatus()).isEqualTo(DRAFT);
@@ -140,10 +140,10 @@ class BookingStatusTest {
                                         NOW))
                 .isInstanceOf(BookingTransitionException.class);
 
-        booking.moveTo(DRAFT, NOW);
+        booking.moveTo(DRAFT, StatusActor.SYSTEM, NOW);
         assertThat(booking.getQuoteExpiresAt()).isNull();
         assertThat(booking.hasQuote()).isFalse();
-        assertThatThrownBy(() -> booking.moveTo(AWAITING_PAYMENT, NOW))
+        assertThatThrownBy(() -> booking.moveTo(AWAITING_PAYMENT, StatusActor.SYSTEM, NOW))
                 .isInstanceOf(BookingTransitionException.class);
         booking.changePacking(true, NOW);
         assertThat(booking.hasPacking()).isTrue();
@@ -152,13 +152,13 @@ class BookingStatusTest {
     @Test
     void cancelsOnlyThroughCancel() {
         Booking booking = BookingRows.draft(owner(), NOW);
-        assertThatThrownBy(() -> booking.moveTo(CANCELLED, NOW))
+        assertThatThrownBy(() -> booking.moveTo(CANCELLED, StatusActor.SYSTEM, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
-        booking.cancel("Changed my mind", NOW);
+        booking.cancel("Changed my mind", StatusActor.SYSTEM, NOW);
         assertThat(booking.getStatus()).isEqualTo(CANCELLED);
         assertThat(booking.getCancelledAt()).isEqualTo(NOW);
         assertThat(booking.getCancelReason()).isEqualTo("Changed my mind");
-        assertThatThrownBy(() -> booking.moveTo(DRAFT, NOW))
+        assertThatThrownBy(() -> booking.moveTo(DRAFT, StatusActor.SYSTEM, NOW))
                 .isInstanceOf(BookingTransitionException.class);
     }
 
@@ -195,6 +195,44 @@ class BookingStatusTest {
         assertThat(booking.toString())
                 .contains(booking.getId().toString(), "DRAFT")
                 .doesNotContain("4321", booking.getReference());
+    }
+
+    @Test
+    void everyChangeIsRecordedForTheTimelineAndARefusedOneIsNot() {
+        Booking booking = BookingRows.draft(owner(), NOW);
+        booking.recordQuote(85_800, 0, BookingRows.SETTINGS_VERSION, NOW.plusSeconds(600), NOW);
+        booking.moveTo(AWAITING_PAYMENT, StatusActor.STUDENT, NOW);
+        assertThatThrownBy(() -> booking.moveTo(PICKED_UP, StatusActor.STAFF, NOW))
+                .isInstanceOf(BookingTransitionException.class);
+        booking.moveTo(CONFIRMED, StatusActor.WEBHOOK, NOW.plusSeconds(5));
+
+        assertThat(booking.pendingStatusEvents())
+                .extracting(
+                        BookingStatusEvent::getBookingId,
+                        BookingStatusEvent::getFromStatus,
+                        BookingStatusEvent::getToStatus,
+                        BookingStatusEvent::getActor)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                booking.getId(), null, DRAFT, StatusActor.STUDENT),
+                        org.assertj.core.groups.Tuple.tuple(
+                                booking.getId(), DRAFT, AWAITING_PAYMENT, StatusActor.STUDENT),
+                        org.assertj.core.groups.Tuple.tuple(
+                                booking.getId(), AWAITING_PAYMENT, CONFIRMED, StatusActor.WEBHOOK));
+        assertThat(booking.takePendingStatusEvents()).hasSize(3);
+        assertThat(booking.pendingStatusEvents()).isEmpty();
+    }
+
+    @Test
+    void aRefusedNoteChangesNothing() {
+        Booking booking = BookingRows.draft(owner(), NOW);
+        booking.recordQuote(85_800, 0, BookingRows.SETTINGS_VERSION, NOW.plusSeconds(600), NOW);
+        booking.moveTo(AWAITING_PAYMENT, StatusActor.STUDENT, NOW);
+        assertThatThrownBy(() -> booking.moveTo(DRAFT, StatusActor.STAFF, "Line\nbreak", NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(booking.getStatus()).isEqualTo(AWAITING_PAYMENT);
+        assertThat(booking.getQuoteExpiresAt()).isNotNull();
+        assertThat(booking.pendingStatusEvents()).hasSize(2);
     }
 
     private static UserAccount owner() {

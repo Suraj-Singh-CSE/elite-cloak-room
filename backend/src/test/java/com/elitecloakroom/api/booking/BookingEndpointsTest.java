@@ -636,7 +636,7 @@ class BookingEndpointsTest extends BookingApiTestSupport {
     void aConfirmedBookingCannotBeChangedOrCancelledHere() throws Exception {
         JsonNode priced = awaitingPayment();
         Booking booking = reload(priced);
-        booking.moveTo(BookingStatus.CONFIRMED, clock.instant());
+        booking.moveTo(BookingStatus.CONFIRMED, StatusActor.SYSTEM, clock.instant());
         bookings.save(booking);
         JsonNode confirmed = ok(call("GET", "/api/v1/bookings/" + id(priced), null), 200);
 

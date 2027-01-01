@@ -410,7 +410,7 @@ public class BookingService {
             current = visitsOf(bookingId, userId);
         }
         if (before == BookingStatus.AWAITING_PAYMENT) {
-            booking.moveTo(BookingStatus.DRAFT, now);
+            booking.moveTo(BookingStatus.DRAFT, StatusActor.STUDENT, "Changed before payment", now);
         }
         if (body.packing() != null) {
             booking.changePacking(body.packing(), now);
@@ -514,7 +514,7 @@ public class BookingService {
         }
         // QuoteService cleared the persistence context: read the booking again (still locked).
         booking = lockOwned(userId, bookingId);
-        booking.moveTo(BookingStatus.AWAITING_PAYMENT, now);
+        booking.moveTo(BookingStatus.AWAITING_PAYMENT, StatusActor.STUDENT, now);
         bookings.save(booking);
         for (Visit visit : visitsOf(bookingId, userId).values()) {
             SlotRef after =
@@ -563,7 +563,7 @@ public class BookingService {
         requireChangeable(booking, userId, BookingErrors::notCancellable);
         Map<VisitKind, Visit> current = visitsOf(bookingId, userId);
         Map<VisitKind, SlotRef> held = held(before, current);
-        booking.cancel(CANCEL_REASON, now);
+        booking.cancel(CANCEL_REASON, StatusActor.STUDENT, now);
         bookings.save(booking);
         for (Visit visit : current.values()) {
             visit.changeStatus(VisitStatus.CANCELLED, now);

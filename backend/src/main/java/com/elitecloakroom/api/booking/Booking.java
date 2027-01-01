@@ -6,8 +6,11 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -17,7 +20,11 @@ import java.util.regex.Pattern;
  * {@link BookingRepository}.
  *
  * <p>The status changes only through {@link #moveTo} and {@link #cancel}, which follow the table of
- * {@link BookingStatus}. The details and the price can change only while the booking is a {@link
+ * {@link BookingStatus}. Every change, and the making of the booking, also records a {@link
+ * BookingStatusEvent} (the timeline of D2) that {@link BookingRepository#save} stores in the same
+ * transaction; a deferred trigger of the database refuses the commit if a status changed without
+ * its event, for instance when the booking was left to Hibernate's dirty checking instead of being
+ * saved. The details and the price can change only while the booking is a {@link
  * BookingStatus#DRAFT}; to change a booking that waits for payment, move it back to DRAFT and price
  * it again.
  *
@@ -99,11 +106,15 @@ public class Booking {
 
     private String cancelReason;
 
+    /** Status changes not stored yet; {@link BookingSavingImpl} takes them when it saves. */
+    @Transient private final List<BookingStatusEvent> pendingStatusEvents = new ArrayList<>();
+
     /** For Hibernate only. */
     protected Booking() {}
 
     /**
-     * A new {@link BookingStatus#DRAFT} without a price.
+     * A new {@link BookingStatus#DRAFT} without a price, made by the student. Its first timeline
+     * event (no status → DRAFT) is stored with it.
      *
      * @param reference from {@link BookingReferences#newReference()}
      * @param locationId an id of {@code locations} in settings.json, such as {@code lpu}
@@ -129,6 +140,7 @@ public class Booking {
         this.currency = CURRENCY;
         this.createdAt = Objects.requireNonNull(now, "now");
         this.updatedAt = now;
+        record(null, BookingStatus.DRAFT, StatusActor.STUDENT, null, now);
     }
 
     // --- Details, while a draft -----------------------------------------------------------------
@@ -222,27 +234,42 @@ public class Booking {
     /**
      * Changes the status along the table of {@link BookingStatus}. Going to {@link
      * BookingStatus#AWAITING_PAYMENT} needs a price; going back to {@link BookingStatus#DRAFT}
-     * drops its expiry, so it must be priced again. Use {@link #cancel} to cancel.
+     * drops its expiry, so it must be priced again. Use {@link #cancel} to cancel. Records the
+     * change for the timeline; save the booking with {@link BookingRepository#save} in the same
+     * transaction.
      *
+     * @param actor who makes the change
      * @throws BookingTransitionException if the table does not allow the change
      */
-    public void moveTo(BookingStatus target, Instant now) {
+    public void moveTo(BookingStatus target, StatusActor actor, Instant now) {
+        moveTo(target, actor, null, now);
+    }
+
+    /**
+     * The same, with a short note for the timeline.
+     *
+     * @param note a short text written in the code, such as {@code Price expired}, never personal
+     *     data; or {@code null}
+     */
+    public void moveTo(BookingStatus target, StatusActor actor, String note, Instant now) {
         Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(actor, "actor");
         if (target == BookingStatus.CANCELLED) {
-            throw new IllegalArgumentException("Use cancel(reason, now) to cancel a booking");
+            throw new IllegalArgumentException(
+                    "Use cancel(reason, actor, now) to cancel a booking");
         }
         status.checkMoveTo(target);
+        if (target == BookingStatus.AWAITING_PAYMENT && !hasQuote()) {
+            throw new BookingTransitionException(status, "wait for payment without a price");
+        }
+        // Made before anything changes: a refused note leaves the booking as it was.
+        BookingStatusEvent event = new BookingStatusEvent(id, status, target, actor, note, now);
         switch (target) {
-            case AWAITING_PAYMENT -> {
-                if (!hasQuote()) {
-                    throw new BookingTransitionException(
-                            status, "wait for payment without a price");
-                }
-            }
             case DRAFT -> this.quoteExpiresAt = null;
             case CONFIRMED -> this.confirmedAt = now;
             default -> {}
         }
+        pendingStatusEvents.add(event);
         this.status = target;
         touch(now);
     }
@@ -251,14 +278,34 @@ public class Booking {
      * Cancels the booking if the table allows it. Refunds are not done here.
      *
      * @param reason a short reason written in the code or by staff, or {@code null}
+     * @param actor who cancels
      * @throws BookingTransitionException if the booking cannot be cancelled any more
      */
-    public void cancel(String reason, Instant now) {
+    public void cancel(String reason, StatusActor actor, Instant now) {
+        Objects.requireNonNull(actor, "actor");
         status.checkMoveTo(BookingStatus.CANCELLED);
+        record(status, BookingStatus.CANCELLED, actor, null, Objects.requireNonNull(now, "now"));
         this.status = BookingStatus.CANCELLED;
         this.cancelledAt = Objects.requireNonNull(now, "now");
         this.cancelReason = reason;
         touch(now);
+    }
+
+    private void record(
+            BookingStatus from, BookingStatus to, StatusActor actor, String note, Instant now) {
+        pendingStatusEvents.add(new BookingStatusEvent(id, from, to, actor, note, now));
+    }
+
+    /** The status changes not stored yet, in order. */
+    List<BookingStatusEvent> pendingStatusEvents() {
+        return List.copyOf(pendingStatusEvents);
+    }
+
+    /** Hands the changes not stored yet to the caller, which stores them, and forgets them. */
+    List<BookingStatusEvent> takePendingStatusEvents() {
+        List<BookingStatusEvent> taken = List.copyOf(pendingStatusEvents);
+        pendingStatusEvents.clear();
+        return taken;
     }
 
     private void requireDraft(String what) {
