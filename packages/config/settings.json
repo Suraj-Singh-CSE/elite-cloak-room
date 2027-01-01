@@ -91,7 +91,8 @@
     "freeFromDaysAhead": 2,
     "shortNoticePaise": null,
     "sameDayPaise": 9900,
-    "freeRescheduleHours": 24
+    "freeRescheduleHours": 24,
+    "slotCapacity": 10
   },
 
   "discounts": {
@@ -147,6 +148,7 @@
     { "path": "visits.shortNoticePaise", "question": "What does a visit cost when it is booked exactly 1 day ahead? The design only gives same day, and 2 or more days ahead (free)." },
     { "path": "visits.sameDayPaise", "question": "Is the same-day price final?" },
     { "path": "visits.freeRescheduleHours", "question": "Can a slot be changed free of charge up to 24 hours before it starts?" },
+    { "path": "visits.slotCapacity", "question": "How many pick-ups (and how many returns) can the team do in one time slot? 10 is a placeholder." },
     { "path": "discounts.earlyBird", "question": "Is the early-bird discount final? Are the days counted back from the pick-up date or from the end of the semester? The design says both." },
     { "path": "discounts.referral", "question": "Do the friend and the referrer each get this amount?" },
     { "path": "cancellation.fullRefundDaysBefore", "question": "How many days before the pick-up must a student cancel to get a full refund?" },

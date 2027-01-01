@@ -196,7 +196,8 @@ public record BusinessSettings(
             @Min(1) int freeFromDaysAhead,
             @Min(0) Long shortNoticePaise,
             @Min(0) long sameDayPaise,
-            @Min(0) int freeRescheduleHours) {
+            @Min(0) int freeRescheduleHours,
+            @Min(1) @Max(1000) int slotCapacity) {
 
         public Visits {
             timeSlots = immutable(timeSlots);
