@@ -64,8 +64,11 @@ export function screenFor(
   return { kind: "closed" };
 }
 
-/** Continue of the summary card: disabled while the step lacks something or the next step is not built. */
-export function ContinueButton({ step }: { step: DraftStep }) {
+/**
+ * Continue of the summary card: disabled while the step lacks something or the next step is not built.
+ * `label` replaces "Continue", as C4's "Continue to review".
+ */
+export function ContinueButton({ step, label }: { step: DraftStep; label?: string }) {
   const { text } = useBookingSetup();
   const { booking, registry, saving, continueFrom } = useBookingFlow();
   const [busy, setBusy] = useState(false);
@@ -89,7 +92,7 @@ export function ContinueButton({ step }: { step: DraftStep }) {
           }
         }}
       >
-        {text.continue}
+        {label ?? text.continue}
       </Button>
       {!nextBuilt && (
         <p id="continue-note" className="text-label text-muted">

@@ -340,6 +340,83 @@ Tests: `_flow/booking-flow.test.tsx` (entry, resume, start over, errors, steps 1
 read-only views), `_flow/steps.test.ts`, `_flow/summary.test.ts`, `lib/api/booking-api.test.ts`;
 they use `src/test/booking-fixtures.tsx` and the fake API.
 
+### Step 3 and step 4
+
+| Step | Figma | What happens |
+| --- | --- | --- |
+| 3 · Pick-up | 2247:28 | "Pick-up address": the live campus ("LPU Campus, Phagwara" with "LIVE") and the saved addresses (`listAddresses`) as radio cards, the default chosen first, each with "Edit"; "Add a new address" opens D15. "Pick-up date": the month calendar of `getAvailability` (PICKUP); "Time slot": the slots of the chosen date. The pick-up is saved (`update({ pickup: { date, slotId, addressId } })`) as soon as all three are chosen, and again when one of them changes. "← Back to items" |
+| D15 · Add / edit address | 2327:654 | A `Modal` inside the flow: Hostel (hostel / block, room, landmark) or Home / Other (house / flat, street / area, city, state, PIN code, landmark), "Set as my default address" (checked for the first address, hidden for the default), Cancel and "Save address". Checked in the browser as the API checks (`visit/address-form.ts`: required fields, the database's lengths in characters, no control characters, a PIN code of 6 digits not starting with 0), then `createAddress` or `updateAddress`. Editing the chosen pick-up address saves the pick-up again, so the booking's copy has the new text |
+| 4 · Storage & return | 2247:385 | "Storage period": "60 days included" with the range from the pick-up date (`includedUntil` of the API; the pick-up date is day 1, as the backend counts), "Extra weeks" with − / + (0 to `storage.maxExtraWeeks`). "When should we bring your things back?": "Decide later (recommended)", chosen first, saved as `return: { decideLater: true, extraWeeks }` (the extra weeks 0.8 s after the last click), or "Pick a date now": the RETURN calendar (`getAvailability` with `pickupDate`), its slots and "Drop-off address" (the pick-up address, or another saved one, or a new one in D15), saved as `return: { date, slotId, addressId }` once all are chosen. "Continue to review" (the step's `Aside`) |
+
+**The calendar** (`_steps/visit/calendar.tsx`, used by both steps):
+
+- **Fetching:** one `GET /api/v1/availability` per month shown (the first to the last day: at
+  most 31 days, under the API's 62), by `useAvailability` (`visit/use-availability.ts`). Months
+  already loaded are kept for the visit; `reload()` forgets them all (after a `slot-*` refusal). A
+  month that is loading shows its dates disabled with "Loading dates…" (`aria-busy`); a failed one
+  says why with "Try again". The first month is that of the chosen date, otherwise the current one
+  (pick-up: the month of the first free date when nothing is left in the current one) or the month
+  of the last included day (return).
+- **Window:** ‹ and › page between the month of today and that of the API's `lastDate` (pick-up),
+  or from the day after the pick-up to `includedDays − 1 + maxExtraWeeks × 7` days after it
+  (return), as the backend's window.
+- **Day states** (from the API, never worked out in the browser): AVAILABLE, FEW_LEFT ("Few left"),
+  FULL ("Full", disabled), and PAST, CLOSED, TOO_SOON and OUTSIDE_WINDOW (disabled, grey). Step 3
+  writes "Free" under the chosen date (`notice` FREE), "+₹99" on a same-day date and "−10%" on
+  early-bird dates **only while** `features.sameDay` / `features.earlyBird` are on (early-bird from
+  `discounts.earlyBird.fromDaysAhead` days after the API's `today`); with today's settings neither
+  is shown, in the dates, the line under "Pick-up date" or the legend, because the server would
+  not give them. Step 4 marks the last included day ("Last day", coral) and the dates with extra
+  weeks ("+1 wk", from the API's `extraWeeks`).
+- **Accessibility:** an ARIA `grid` named by the month, with column headers; every date is a
+  button named by the date, its state and its line ("Saturday, 15 May 2027, available, free
+  pick-up"); dates that cannot be booked keep `aria-disabled` and stay readable; the chosen one has
+  `aria-selected` on its cell. One date is in the tab order; ← → move a day, ↑ ↓ a week, Home / End
+  to the week's start and end, Page Up / Page Down a month, also into the next or previous month
+  within the window. Time slots are buttons with `aria-pressed`; a full slot keeps
+  `aria-disabled`.
+
+**Errors:** a `slot-*` refusal of the visit (`error.visit`) shows the message under "Time slot"
+(C9; `slot-full` names the slot), forgets the chosen slot, loads the dates again and offers "Or try
+another date →" (focus to the calendar). `address-not-found` loads the addresses again and chooses
+the default. Other errors show `messageForError` above the cards; `booking-changed` reloads the
+booking (the flow's banner) and the step shows what the API has. An unfinished choice (a date
+without a slot, "Pick a date now" without a date) keeps Continue and "Back" on the step with a note
+saying what is missing (`registerFlush`). A change of a booking that waits for payment moves it
+back to DRAFT on the server; the flow shows the answer as it is.
+
+**Summary card** (`_flow/summary.ts`): the pick-up as "BH-4, Room 512 · Sat 15 May · 11 AM – 1
+PM" with "Free" on the right (booked `visits.freeFromDaysAhead` days ahead or more), storage as
+"60 days (15 May – 13 Jul) · 2 extra weeks · Drop-off: decide later" or "… · Drop-off: Wed 21 Jul ·
+2 – 4 PM" with the extra weeks' estimate on the right (or "Free"). The step's unsaved extra weeks
+go to the estimate at once (`setPreview({ extraWeeks })`); the server prices them at step 5.
+Slots are written "9 – 11 AM" when both ends share AM or PM, as in the design.
+
+**Steps 3–4 and the rest of the flow.** `pickup-step.tsx` has `canContinue: (b) => b.pickup !==
+null`. The API shows "Decide later" as `return: null`, the same as a return not chosen yet, so step
+4's `canContinue` asks for the pick-up only; an unsaved "Pick a date now" is held by the step's
+flush instead. Shared files changed additively in part 3.6: `_flow/config.ts` (`locationCity`,
+`visitRules`), `_flow/dates.ts` (new), `_flow/format.ts` (`formatShortAddress`,
+`formatVisitShort`, the shorter slot), `_flow/summary.ts` (the lines above), `ContinueButton`'s
+`label`, `src/content/booking.ts` (the C3, D15 and C4 text), `src/test/fake-api.ts` (`query` of a
+call) and the new `src/test/visit-fixtures.ts` and `visit-api.tsx`.
+
+Differences from the design: C3's address card has the saved addresses as radio cards with "Add a
+new address" (D15's pop-up) instead of the hostel and room fields in the card, because a pick-up
+needs a saved address (`addressId`); the campus is shown without a chevron, as there is one live
+campus. "Hostel / block" is a text field, not a list, until the hostels are known. The line under
+"Pick-up date" and the legend leave out same-day and early-bird while they are switched off (the
+design shows "Same-day +₹99 · 14+ days ahead −10%"). C4's "Drop-off address" card is shown with
+"Pick a date now" only: "Decide later" has no drop-off to save an address for (the dashboard asks
+for it later). C4's return calendar, its slots and the note on extra weeks are not drawn in C4;
+they follow C3 and the drop-off calendar of D15's page (the last included day with a coral line,
+"+1 wk" for dates with extra weeks). "Continue to review" stays disabled with "The next step is
+coming soon" until step 5 (part 3.7) is built.
+
+Tests: `_steps/pickup-step.test.tsx`, `_steps/storage-step.test.tsx`,
+`_steps/visit/address-form.test.ts`, `_flow/dates.test.ts`, `_flow/format.test.ts` and the
+additions to `_flow/summary.test.ts`, with the fake availability of `src/test/visit-fixtures.ts`.
+
 ## Prices, rules and contact details
 
 They come from [`packages/config`](../packages/config/README.md); never write them in a component.

@@ -23,22 +23,24 @@ test.each([
   expect(parseStep(value)).toBe(step);
 });
 
-test("in a production build only the built steps open; steps 3–5 lead back to step 2", () => {
+test("in a production build only the built steps open; step 4 needs the pick-up", () => {
   const booking = draft({ draftStep: 5 });
-  expect(canOpenStep(bookingSteps, booking, 1, false)).toBe(true);
-  expect(canOpenStep(bookingSteps, booking, 2, false)).toBe(true);
-  for (const step of [3, 4, 5] as const) {
-    expect(canOpenStep(bookingSteps, booking, step, false)).toBe(false);
-    expect(nearestOpenStep(bookingSteps, booking, step, false)).toBe(2);
-  }
-  expect(nextOpenStep(bookingSteps, booking, 1, false)).toBe(2);
-  expect(nextOpenStep(bookingSteps, booking, 2, false)).toBeNull();
-  expect(nextStepIsBuilt(bookingSteps, 2, false)).toBe(false);
+  for (const step of [1, 2, 3] as const) expect(canOpenStep(bookingSteps, booking, step, false)).toBe(true);
+  expect(canOpenStep(bookingSteps, booking, 4, false)).toBe(false);
+  expect(nearestOpenStep(bookingSteps, booking, 4, false)).toBe(3);
+  expect(nextOpenStep(bookingSteps, booking, 2, false)).toBe(3);
+  expect(nextOpenStep(bookingSteps, booking, 3, false)).toBeNull();
+
+  const withPickup = draft({ draftStep: 5, pickup: priced().pickup });
+  expect(canOpenStep(bookingSteps, withPickup, 4, false)).toBe(true);
+  expect(nextOpenStep(bookingSteps, withPickup, 3, false)).toBe(4);
+  expect(nextStepIsBuilt(bookingSteps, 3, false)).toBe(true);
 });
 
 test("next dev shows the placeholders of steps that are not built", () => {
-  expect(canOpenStep(bookingSteps, draft(), 4, true)).toBe(true);
-  expect(nextStepIsBuilt(bookingSteps, 2, true)).toBe(true);
+  const withPickup = draft({ pickup: priced().pickup });
+  expect(canOpenStep(bookingSteps, withPickup, 5, true)).toBe(true);
+  expect(nextStepIsBuilt(bookingSteps, 4, true)).toBe(true);
 });
 
 test("a step opens only when every step before it can continue", () => {
@@ -58,7 +60,7 @@ test("a step opens only when every step before it can continue", () => {
 
 test("each status gets its screen", () => {
   expect(screenFor(bookingSteps, draft(), 2, false)).toEqual({ kind: "step", step: 2 });
-  expect(screenFor(bookingSteps, draft(), 4, false)).toEqual({ kind: "redirect", step: 2 });
+  expect(screenFor(bookingSteps, draft(), 4, false)).toEqual({ kind: "redirect", step: 3 });
   // Step 5 is not built yet: a priced booking is shown read-only.
   expect(screenFor(bookingSteps, priced(), 1, false)).toEqual({ kind: "awaiting-payment" });
   expect(screenFor(bookingSteps, priced(), 1, true)).toEqual({ kind: "redirect", step: 5 });
