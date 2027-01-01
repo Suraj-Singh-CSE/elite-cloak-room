@@ -3,7 +3,9 @@
 Java 21 and Spring Boot 4.1. This service owns all business rules, prices,
 permissions and data. So far it has a health address, the security rules that
 every later part builds on, one error format, API documentation, the database
-tables for accounts, sessions and the audit log, and the OTP service and rate limits in Redis.
+tables for accounts, sessions and the audit log, the OTP service and rate limits in Redis,
+and the security core of login: password hashing, access tokens, rotating refresh tokens in
+a cookie, refresh and logout.
 
 ## Run it
 
@@ -47,10 +49,24 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 | `SPRING_DATA_REDIS_PASSWORD` | none (`dev`: `REDIS_PASSWORD`) | Redis password. Required |
 | `SPRING_DATA_REDIS_SSL_ENABLED` | `false` | TLS to Redis. Required when Redis is on another computer |
 | `APP_PEPPER` | none (`dev`: a fixed value) | Server secret for the hashes of OTP codes and rate-limit subjects, at least 32 characters |
+| `JWT_SECRET` | none (`dev`: a random key at every start) | Key that signs access tokens: base64 of at least 32 random bytes, from `openssl rand -base64 32`. The API does not start without it outside `dev`. Different on every server, never in a file of the repository |
+| `JWT_SECRET_PREVIOUS` | none | The key before the last change, still accepted. See below |
+| `ACCESS_TOKEN_LIFETIME` | `15m` | How long an access token is valid: 1 to 15 minutes |
+| `REFRESH_TOKEN_LIFETIME` | `30d` | How long a login lasts: 1 hour to 90 days. Refreshing does not make it longer |
 
 The backend reads real environment variables. It does not open the `.env` file.
 Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
-`SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS.
+`SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS. Outside `dev`, it does
+not start without `JWT_SECRET` either.
+
+### Change the signing key
+
+1. Set `JWT_SECRET_PREVIOUS` to the old key and `JWT_SECRET` to a new one, and restart.
+   Tokens signed with the old key keep working; new ones use the new key.
+2. After 15 minutes, every old token has run out: remove `JWT_SECRET_PREVIOUS` and restart.
+
+If a key may have leaked, skip the waiting: set only the new key. Everyone then needs a new
+access token, which the website gets by itself with the refresh cookie.
 
 The numbers of the OTP service (5 minutes, 5 tries, 30 seconds, 5 per hour, 10 per day, 20
 requests and 30 checks per address) are in `app.otp` in `application.yaml`. They belong to the
@@ -78,7 +94,16 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 ## Rules for new code
 
 - **Every address is closed** until `SecurityConfiguration` opens it. Without a
-  login, an unknown address therefore answers 401, not 404.
+  login, an unknown address therefore answers 401, not 404. Every address under
+  `/api` needs an access token in `Authorization: Bearer`, except the health check,
+  refresh and logout. Get the caller with `@AuthenticationPrincipal
+  AuthenticatedUser user` (user ID, session ID, role).
+- **Passwords** only through `PasswordPolicy` (the rules) and `PasswordHasher` (Argon2id).
+  Never log or return a password, a token or a hash.
+- **Sessions** only through `SessionService`: `create` after a login, `rotate`,
+  `logout`, `revoke`, `revokeAllForUser`. The refresh token goes only into the cookie
+  (`RefreshCookie`); an address that reads the cookie must be under `/api/v1/auth` and
+  get the Origin check of `SecurityConfiguration`.
 - **Errors** are always RFC 9457 JSON with a request ID. Throw an exception; do
   not build an error body. Messages of exceptions go to the log, never to the
   client. The ID is also in the `X-Request-Id` header and on the log lines of the
@@ -89,13 +114,13 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | Package | Contents |
 | --- | --- |
 | `health` | Health address |
-| `security` | Who may call what, CORS |
+| `security` | Who may call what, CORS, the Origin check, access tokens (`AccessTokens`, `JwtKeys`), passwords (`PasswordHasher`, `PasswordPolicy`) |
 | `web` | Error format, request ID, body limit, security headers |
 | `docs` | API documentation |
 | `settings` | Business settings |
 | `database` | Refuses a remote database address without TLS |
 | `user` | Accounts: `UserAccount` and its repository |
-| `auth` | Login sessions (refresh tokens): `LoginSession` and its repository |
+| `auth` | Login sessions (refresh tokens): `LoginSession`, `SessionService`, the cookie, refresh and logout (`AuthController`) |
 | `audit` | The audit log: `AuditLog` writes events |
 | `redis` | Refuses unsafe Redis settings; `RedisCommands` turns every Redis failure into 503 |
 | `secret` | `Pepper`: HMAC-SHA256 with the server secret |
@@ -155,11 +180,20 @@ hold: [Data](../docs/architecture.md#data).
 - **The tests get their database from `TestDatabase`,** through a Spring test customizer
   in `src/test/resources/META-INF/spring.factories`. It comes before every other setting,
   so a `SPRING_DATASOURCE_URL` of your own computer is never used by a test. `TestRedis` does
-  the same for Redis and the server secret.
+  the same for Redis and the server secret. Another customizer gives every test a random
+  `JWT_SECRET`, so the tests start the API as a server does, and no key is written in the
+  repository.
 - **Lettuce, the Redis client of Spring Boot,** refuses commands at once while the connection is
   down, instead of keeping them until it is back. A request then gets its 503 without waiting.
 - **No Redis health check.** The health address says only that the API answers, so it cannot be
   used to learn about Redis.
+- **Access tokens with Spring Security's resource server and Nimbus**
+  (`spring-boot-starter-security-oauth2-resource-server`), not a JWT parser of our own.
+  We sign the tokens ourselves; no other login server is involved. HS256: see
+  [decisions](../docs/decisions.md).
+- **Bouncy Castle** (`bcprov-jdk18on`) only because Spring Security's
+  `Argon2PasswordEncoder` needs it. Spring Boot does not manage its version, so
+  `pom.xml` does.
 
 See [`docs/security.md`](../docs/security.md) for the security rules, and for what
 must happen when login and the server are set up.

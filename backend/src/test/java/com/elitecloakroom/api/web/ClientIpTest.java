@@ -24,6 +24,17 @@ class ClientIpTest {
     }
 
     @Test
+    void ofOrNullGivesNullForAnUnknownAddress() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("2001:db8::1");
+        assertThat(ClientIp.ofOrNull(request)).isEqualTo(ClientIp.parse("2001:db8::1"));
+        for (String unknown : new String[] {null, "", "unknown", "example.com"}) {
+            request.setRemoteAddr(unknown);
+            assertThat(ClientIp.ofOrNull(request)).as(String.valueOf(unknown)).isNull();
+        }
+    }
+
+    @Test
     void anIpv4AddressIsItsOwnSubject() {
         assertThat(ClientIp.rateLimitSubject(ClientIp.parse("203.0.113.7")))
                 .isEqualTo("ip4:203.0.113.7");

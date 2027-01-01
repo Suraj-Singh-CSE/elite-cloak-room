@@ -87,6 +87,21 @@ app:
   web-origins: ${WEB_ORIGIN:}
   max-request-body: 64KB
   hsts: true
+  # Login: see AuthProperties and docs/security.md.
+  auth:
+    issuer: elite-cloak-room-api
+    audience: elite-cloak-room
+    # The key that signs access tokens: at least 32 random bytes in base64, only from the
+    # environment (openssl rand -base64 32). The API does not start without it.
+    jwt-secret: ${JWT_SECRET:}
+    # The key before the last change, accepted until its tokens run out. Remove it after 15 minutes.
+    jwt-secret-previous: ${JWT_SECRET_PREVIOUS:}
+    access-token-lifetime: ${ACCESS_TOKEN_LIFETIME:15m}
+    refresh-token-lifetime: ${REFRESH_TOKEN_LIFETIME:30d}
+    clock-skew: 30s
+    refresh-reuse-grace: 5s
+    password-hash-concurrency: 4
+    random-jwt-secret: false
   # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
   # At least 32 characters: openssl rand -hex 32. The API does not start without it.
   pepper: ${APP_PEPPER:}

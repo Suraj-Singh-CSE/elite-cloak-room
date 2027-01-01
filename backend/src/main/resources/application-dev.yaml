@@ -17,6 +17,9 @@ spring:
 app:
   web-origins: ${WEB_ORIGIN:http://localhost:3000}
   hsts: false
+  auth:
+    # Without JWT_SECRET, a new random key at every start. Logins end when the API restarts.
+    random-jwt-secret: true
   # Only for your own computer. A server must set its own APP_PEPPER.
   pepper: ${APP_PEPPER:dev-only-pepper-never-use-on-a-server-0000}
   otp:
