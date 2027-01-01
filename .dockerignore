@@ -1,0 +1,21 @@
+# What the image builds (backend/Dockerfile, web/Dockerfile) never need. Secrets first.
+.env
+.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/*.keystore
+.git
+.github
+**/node_modules
+**/.next
+**/target
+**/coverage
+**/*.log
+**/*.tsbuildinfo
+**/next-env.d.ts
+docs
+deploy
+scripts
+compose.yaml
