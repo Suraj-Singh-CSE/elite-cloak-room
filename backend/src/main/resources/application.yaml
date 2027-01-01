@@ -132,6 +132,10 @@ app:
     code-per-phone-per-hour: 5
     # Attempts to finish a sign-up per client address in any hour.
     complete-per-ip-per-hour: 20
+    # Every answer of start and resend takes at least this long, so a number with an account (no
+    # audit row, no SMS) answers no faster than a new one. Above what sending usually takes; a real
+    # SMS provider must send in the background (a queue) so the floor still covers it.
+    minimum-answer-time: 400ms
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:

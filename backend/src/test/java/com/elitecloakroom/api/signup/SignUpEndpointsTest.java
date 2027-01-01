@@ -126,6 +126,7 @@ class SignUpEndpointsTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private JsonMapper jsonMapper;
     @Autowired private Clock clock;
+    @Autowired private SignUpProperties properties;
 
     private UserAccount registered;
 
@@ -323,6 +324,27 @@ class SignUpEndpointsTest {
         }
         assertThat(sender.sent).hasSize(1);
         assertThat(output.toString()).doesNotContain("+919123456710", "9123456710");
+    }
+
+    @Test
+    void everyAnswerOfStartAndResendTakesAtLeastTheMinimumTime() throws Exception {
+        assertThat(properties.minimumAnswerTime()).isEqualTo(Duration.ofMillis(400));
+        Map<String, Map<String, Object>> requests = new LinkedHashMap<>();
+        requests.put("new number", startBody(NEW_PHONE, null));
+        requests.put("registered number", startBody(REGISTERED_PHONE, null));
+        requests.put("cooldown (429)", startBody(NEW_PHONE, null));
+        requests.put("invalid (400)", body("fullName", "", "phone", "1"));
+        for (var entry : requests.entrySet()) {
+            long start = System.nanoTime();
+            send(START, entry.getValue());
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .as(entry.getKey())
+                    .isGreaterThanOrEqualTo(Duration.ofMillis(400));
+        }
+        long start = System.nanoTime();
+        assertReason(send(RESEND, body("phone", REGISTERED_PHONE)), 429, "too-many-attempts");
+        assertThat(Duration.ofNanos(System.nanoTime() - start))
+                .isGreaterThanOrEqualTo(Duration.ofMillis(400));
     }
 
     @Test

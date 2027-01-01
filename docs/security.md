@@ -243,17 +243,20 @@ over real HTTP, with PostgreSQL and Redis.
   checks per address per hour (the OTP service); 20 attempts to finish per address per hour. A
   refused request gets `429` with `Retry-After` and `retryAfter` in the body.
 - **Nothing secret in answers or the log:** errors list the fields that are wrong with a fixed
-  message, never the value; a password is never repeated. The test checks the log, every key and
+  message, never the value (a phone number that is not valid gets `400` with a fixed text from
+  every address, never `500`); a password is never repeated. The test checks the log, every key and
   value in Redis and the audit log for the code, the ticket, the password, both tokens and the
   phone number.
 
 Known limits:
 
 - **Timing.** A new number costs one audit row and the call to the SMS provider more than a
-  registered one. Today the difference is a few milliseconds; a real SMS provider can add hundreds.
-  Before the provider is added, sending must not be waited for in the request (a queue), or the
-  answer of step 1 must be padded to a fixed time. The same holds for a provider that fails: a new
-  number then gets `503`, a registered one `202`.
+  registered one. So every answer of step 1 and "Resend", including a `429` or a `400`, takes at
+  least 400 ms (`app.sign-up.minimum-answer-time`, `MinimumAnswerTime`): only the rest of the
+  time is slept. The floor covers the log sender and a quick provider, not one that takes longer:
+  when a real SMS provider is added, it must send in the background (a queue), so the request never
+  waits for it. The same holds for a provider that fails: with a queue, a new number no longer gets
+  `503` where a registered one gets `202`.
 - **The owner of a registered number** gets no code and no message in step 2. The screen of step 2
   should say "Already have an account? Log in" (part 2.7); an SMS "you already have an account"
   would need a second message template under the DLT rules.

@@ -106,6 +106,10 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
   and get the Origin check of `SecurityConfiguration`.
 - **A step after an OTP code** (finishing a sign-up, a new password) takes a ticket from
   `VerifiedPhoneTickets`: `issue` after `VERIFIED`, `consume` right before the change.
+- **An answer that must not reveal which way it went** (an account exists or not): wrap the work
+  in `MinimumAnswerTime.atLeast(floor, work)`, which also covers exceptions.
+- **An invalid phone number** (`InvalidPhoneNumberException`) becomes `400` with a fixed text in
+  `ApiExceptionHandler`, wherever it is thrown; catch it yourself only to name the field.
 - **Errors with a text of their own** (a sign-up screen needs more than "The request is not
   valid."): start from `Problems.create` and set a fixed detail written in the code, as
   `SignUpController` does. Never put input or an exception message in it.
@@ -199,7 +203,12 @@ The limits are in `app.sign-up` in `application.yaml`: 10 code requests per clie
 phone in any hour (start and resend together), and 20 attempts to finish per address in any hour.
 The limits of `app.otp` apply as well: the 30-second cooldown, 5 codes per phone per hour and 10 per
 day, and 30 code checks per address per hour. The ticket lives 15 minutes
-(`app.verified-phone-tickets.valid-for`).
+(`app.verified-phone-tickets.valid-for`). Every answer of `start` and `resend` takes at least
+400 ms (`app.sign-up.minimum-answer-time`), so its time does not tell whether a code was sent.
+
+For the screens (part 2.7): never show the design's step-1 state "An account with this mobile number
+already exists" (D-B5, 4), because the API never reveals it; step 2 should offer "Already have an
+account? Log in" instead.
 
 Not built here: the referral code of step 3 belongs to pricing and checkout (Phase 4); "Passwords
 don't match" is checked by the screen; "Continue with Google" is not part of Phase 2.

@@ -10,6 +10,7 @@ import com.elitecloakroom.api.signup.SignUpException.FieldProblem;
 import com.elitecloakroom.api.signup.SignUpService.NewAccount;
 import com.elitecloakroom.api.user.PhoneNumber;
 import com.elitecloakroom.api.web.ClientIp;
+import com.elitecloakroom.api.web.MinimumAnswerTime;
 import com.elitecloakroom.api.web.Problems;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,11 +55,20 @@ public class SignUpController {
 
     private final SignUpService signUp;
     private final PasswordPolicy passwordPolicy;
+    private final MinimumAnswerTime minimumAnswerTime;
+    private final SignUpProperties properties;
     private final Clock clock;
 
-    SignUpController(SignUpService signUp, PasswordPolicy passwordPolicy, Clock clock) {
+    SignUpController(
+            SignUpService signUp,
+            PasswordPolicy passwordPolicy,
+            MinimumAnswerTime minimumAnswerTime,
+            SignUpProperties properties,
+            Clock clock) {
         this.signUp = signUp;
         this.passwordPolicy = passwordPolicy;
+        this.minimumAnswerTime = minimumAnswerTime;
+        this.properties = properties;
         this.clock = clock;
     }
 
@@ -136,19 +146,24 @@ public class SignUpController {
                     "Checks the details and sends a 6-digit code to the phone. Answers 202 with the"
                             + " same body whether or not the number already has an account; a"
                             + " number with an account gets no code. 429 with Retry-After when"
-                            + " a limit or the resend cooldown refuses it.")
+                            + " a limit or the resend cooldown refuses it. Every answer takes at"
+                            + " least app.sign-up.minimum-answer-time (400 ms).")
     @PostMapping(
             path = START,
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public CodeSentResponse start(@RequestBody StartRequest body, HttpServletRequest request) {
-        List<FieldProblem> problems = new ArrayList<>();
-        SignUpInput.fullName(body.fullName(), problems);
-        PhoneNumber phone = SignUpInput.phone(body.phone(), problems);
-        SignUpInput.email(body.email(), problems);
-        throwIfAny(problems);
-        return codeSent(phone, signUp.requestCode(phone, ClientIp.of(request)));
+        return minimumAnswerTime.atLeast(
+                properties.minimumAnswerTime(),
+                () -> {
+                    List<FieldProblem> problems = new ArrayList<>();
+                    SignUpInput.fullName(body.fullName(), problems);
+                    PhoneNumber phone = SignUpInput.phone(body.phone(), problems);
+                    SignUpInput.email(body.email(), problems);
+                    throwIfAny(problems);
+                    return codeSent(phone, signUp.requestCode(phone, ClientIp.of(request)));
+                });
     }
 
     @Operation(
@@ -160,10 +175,14 @@ public class SignUpController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     public CodeSentResponse resend(@RequestBody ResendRequest body, HttpServletRequest request) {
-        List<FieldProblem> problems = new ArrayList<>();
-        PhoneNumber phone = SignUpInput.phone(body.phone(), problems);
-        throwIfAny(problems);
-        return codeSent(phone, signUp.requestCode(phone, ClientIp.of(request)));
+        return minimumAnswerTime.atLeast(
+                properties.minimumAnswerTime(),
+                () -> {
+                    List<FieldProblem> problems = new ArrayList<>();
+                    PhoneNumber phone = SignUpInput.phone(body.phone(), problems);
+                    throwIfAny(problems);
+                    return codeSent(phone, signUp.requestCode(phone, ClientIp.of(request)));
+                });
     }
 
     @Operation(
