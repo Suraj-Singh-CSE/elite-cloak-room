@@ -7,6 +7,8 @@ import { vi } from "vitest";
 
 export type RecordedCall = {
   path: string;
+  /** The query, such as `kind=PICKUP&from=…` (handlers are still chosen by method and path). */
+  query: URLSearchParams;
   method: string;
   authorization: string | null;
   credentials: RequestCredentials | undefined;
@@ -62,6 +64,7 @@ export function fakeApi(handlers: Record<string, Handler>) {
     const headers = new Headers(init.headers);
     const call: RecordedCall = {
       path: url.pathname,
+      query: url.searchParams,
       method: init.method ?? "GET",
       authorization: headers.get("Authorization"),
       credentials: init.credentials,
