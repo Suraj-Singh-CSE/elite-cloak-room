@@ -1,2 +1,3 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
-com.elitecloakroom.api.settings.InvalidSettingsFailureAnalyzer
+com.elitecloakroom.api.settings.InvalidSettingsFailureAnalyzer,\
+com.elitecloakroom.api.database.InsecureDatabaseUrlFailureAnalyzer
