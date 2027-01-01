@@ -194,9 +194,12 @@ The three scans also run every Monday. What to do when a check fails is in
 
 ## What's next
 
-Phase 3: booking and payments. Bookings whose totals the server works out, Razorpay in test mode
-with a booking confirmed only by its signed webhook, and every booking checked against its owner.
-The open items of the [security checklist](docs/security.md) that wait for it are noted there.
+- **Phase 3: booking and payments.** The booking flow on the website (screens C1–C9), the backend
+  behind it with totals worked out on the server and every booking checked against its owner, and
+  Razorpay in test mode, with a booking confirmed only by its signed webhook.
+- **Phase 4: the student dashboard** (D1–D16).
+
+The open items of the [security checklist](docs/security.md) that wait for them are noted there.
 
 ## Working rules
 

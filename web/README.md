@@ -176,7 +176,7 @@ and the fields have no `name`.
   banner.
 - **Not built:** "Remember me" (every login lasts up to 30 days, the refresh token's life) and
   "Continue with Google" (`googleLogin` is off and not part of Phase 2). The plan named in the
-  design's banner ("Your plan (Basic · ₹559) is saved") comes with the booking flow (Phase 4).
+  design's banner ("Your plan (Basic · ₹559) is saved") comes with the booking flow (Phase 3).
 
 ### Forgot password
 

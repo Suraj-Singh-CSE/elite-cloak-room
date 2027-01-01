@@ -24,7 +24,7 @@ export const loginText = {
   title: "Welcome back",
   subtitle: "Login to manage your bookings.",
   subtitleBooking: "Login to continue booking.",
-  /** D-B2 "from Book Now": the plan is not known yet, so it is not named (Phase 4). */
+  /** D-B2 "from Book Now": the plan is not known yet, so it is not named (Phase 3). */
   bookingBanner: "Login or sign up to continue your booking.",
   tabsLabel: "How to log in",
   passwordTab: "Password",
