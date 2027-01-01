@@ -29,7 +29,11 @@ test("the 404 page links to the home page, booking and popular pages", () => {
   const main = within(screen.getByRole("main"));
 
   expect(main.getByRole("link", { name: "Go to homepage" })).toHaveAttribute("href", routes.home);
-  expect(main.getByRole("link", { name: "Book a pick-up" })).toHaveAttribute("href", routes.book);
+  // Visitors log in first, then continue to the booking.
+  expect(main.getByRole("link", { name: "Book a pick-up" })).toHaveAttribute(
+    "href",
+    `${routes.login}?next=${routes.book}`,
+  );
 
   const popular = within(main.getByRole("navigation", { name: "Popular:" }));
   expect(

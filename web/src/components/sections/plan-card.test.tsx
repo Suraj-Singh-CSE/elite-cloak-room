@@ -48,9 +48,10 @@ test("the plan name is a heading, the features a list and the action a link", ()
   expect(screen.getByRole("heading", { level: 3, name: "Group Plan" })).toBeInTheDocument();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
   expect(screen.getByText("Save 10%")).toBeInTheDocument();
+  // A visitor goes to the login first, then continues to /book.
   expect(screen.getByRole("link", { name: "Book with roommates" })).toHaveAttribute(
     "href",
-    "/book",
+    "/login?next=/book",
   );
 });
 

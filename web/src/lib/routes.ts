@@ -10,6 +10,8 @@ export const routes = {
   refundPolicy: "/refund-policy",
   itemsWeCantStore: "/items-we-cant-store",
   login: "/login",
+  signUp: "/sign-up",
+  forgotPassword: "/forgot-password",
   book: "/book",
   dashboard: "/dashboard",
   bookings: "/dashboard/bookings",
@@ -30,7 +32,7 @@ export const mainNavigation = [
 /**
  * The pages that exist. The sitemap lists them, and links to them are preloaded. When a page is
  * built, add its address here; until then, links to it are not preloaded, because that would only
- * load a 404.
+ * load a 404. The login, sign-up and "Forgot password" pages come with parts 2.7 and 2.8.
  */
 export const builtRoutes: ReadonlySet<string> = new Set([
   routes.home,

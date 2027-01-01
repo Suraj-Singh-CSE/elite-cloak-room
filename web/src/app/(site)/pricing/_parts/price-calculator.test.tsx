@@ -28,7 +28,7 @@ test("starts with the Basic bundle at the Basic price", () => {
   expect(total()).toBe(formatRupees(settings.plans.basic.pricePaise));
   expect(
     screen.getByRole("link", { name: `Book with ${settings.plans.basic.name}` }),
-  ).toHaveAttribute("href", "/book");
+  ).toHaveAttribute("href", "/login?next=/book"); // visitors log in first
 });
 
 test("adding a bulky item and extra weeks changes the estimate", async () => {
