@@ -38,9 +38,13 @@ export function formatTime(value: string): string {
   return minutes === "00" ? `${hour12} ${suffix}` : `${hour12}:${minutes} ${suffix}`;
 }
 
-/** "11 AM – 1 PM". */
+/** "11 AM – 1 PM"; "9 – 11 AM" when both ends are in the same half of the day, as in C3. */
 export function formatSlot(start: string, end: string): string {
-  return `${formatTime(start)} – ${formatTime(end)}`;
+  const from = formatTime(start);
+  const to = formatTime(end);
+  const sameHalf = / (AM|PM)$/.exec(from)?.[1];
+  if (sameHalf && to.endsWith(` ${sameHalf}`)) return `${from.slice(0, -3)} – ${to}`;
+  return `${from} – ${to}`;
 }
 
 /** "BH-4, Room 512, LPU Campus" or "12 MG Road, Sector 5, Phagwara". */
@@ -50,6 +54,22 @@ export function formatAddress(address: VisitAddress, locationName: string): stri
       ? [address.hostel, address.room && `Room ${address.room}`, locationName]
       : [address.house, address.street, address.city];
   return parts.filter(Boolean).join(", ");
+}
+
+/** "BH-4, Room 512" or "12 MG Road, Sector 5": the summary card and C4's "Same as pick-up". */
+export function formatShortAddress(address: Pick<VisitAddress, "kind" | "hostel" | "room" | "house" | "street">): string {
+  const parts =
+    address.kind === "HOSTEL"
+      ? [address.hostel, address.room && `Room ${address.room}`]
+      : [address.house, address.street];
+  return parts.filter(Boolean).join(", ");
+}
+
+/** "BH-4, Room 512 · Sat 15 May · 11 AM – 1 PM", as the summary card of C3–C5 shows a visit. */
+export function formatVisitShort(visit: BookingVisit): string {
+  return [formatShortAddress(visit.address), formatVisitDate(visit.date), formatSlot(visit.start, visit.end)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** "BH-4, Room 512, LPU Campus · Sat 15 May · 11 AM – 1 PM". */
