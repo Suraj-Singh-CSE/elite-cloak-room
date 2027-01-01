@@ -196,6 +196,50 @@ public class OtpService {
         return sentResult();
     }
 
+    /**
+     * Counts a request for a code against the limit per client address, as {@link #request} does
+     * first, when there is no phone to send to: "Forgot password" for an email address without an
+     * account. An email address with an account reaches {@link #request} through the phone of the
+     * account and counts there; without this, the next request from the same address would show
+     * which of the two it was.
+     *
+     * @return whether the limit allowed it; the caller answers the same either way
+     * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
+     */
+    public boolean countRequestWithoutPhone(InetAddress clientIp) {
+        Objects.requireNonNull(clientIp, "clientIp");
+        return rateLimiter
+                .check(
+                        "otp-ip-hour",
+                        ClientIp.rateLimitSubject(clientIp),
+                        properties.perIpPerHour(),
+                        HOUR)
+                .allowed();
+    }
+
+    /**
+     * Counts a check of a code against the limit per client address, as {@link #verify} does first,
+     * when there is no phone to check: "Forgot password" for an email address without an account.
+     * Writes {@code OTP_FAILED} as {@link #verify} does when there is no code.
+     *
+     * @return {@code LIMITED} or {@code NEW_CODE_NEEDED}, as {@link #verify} would answer
+     * @throws com.elitecloakroom.api.redis.RedisUnavailableException if Redis is down
+     */
+    public OtpVerifyResult verifyWithoutPhone(OtpPurpose purpose, InetAddress clientIp) {
+        Objects.requireNonNull(purpose, "purpose");
+        Objects.requireNonNull(clientIp, "clientIp");
+        RateLimitDecision ip =
+                rateLimiter.check(
+                        "otp-verify-ip-hour",
+                        ClientIp.rateLimitSubject(clientIp),
+                        properties.verifyPerIpPerHour(),
+                        HOUR);
+        if (!ip.allowed()) {
+            return new OtpVerifyResult(OtpVerifyResult.Status.LIMITED, 0, ip.retryAfter());
+        }
+        return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
+    }
+
     /** The limits and the cooldown of a request: {@code null} if a code may be sent now. */
     private OtpRequestResult takeLimits(
             PhoneNumber phone, OtpPurpose purpose, InetAddress clientIp) {

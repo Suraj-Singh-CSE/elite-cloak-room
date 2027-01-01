@@ -90,12 +90,13 @@ another way, described in the [security checklist](security.md#csrf).
 1. Check that the alert points to `SecurityConfiguration.java`, and that it is the
    only one of this kind.
 2. Choose **Dismiss alert → Won't fix**, with the comment "CSRF tokens are not
-   needed: the access token is sent in the Authorization header, and refresh and
-   logout, the only addresses that read the refresh cookie, refuse any Origin that
-   is not in WEB_ORIGIN. The cookie is SameSite=Strict. See CSRF in
-   docs/security.md".
+   needed: the access token is sent in the Authorization header, and every address
+   under /api/v1/auth, the only path the refresh cookie is sent to or set from,
+   refuses any Origin that is not in WEB_ORIGIN. The cookie is SameSite=Strict.
+   AttackScenariosTest checks it. See CSRF in docs/security.md".
 3. Open it again if another cookie ever logs a user in, or if an address that reads
-   the refresh cookie is added without the Origin check.
+   or sets the refresh cookie is added outside `/api/v1/auth`, where the Origin check
+   does not reach.
 
 Until part 2.1 the alert was dismissed with the comment "No cookie logs a user in";
 that reason no longer holds, so it is dismissed again with the one above.

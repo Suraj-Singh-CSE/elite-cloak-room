@@ -121,6 +121,8 @@ class ForgotPasswordService {
         Optional<UserAccount> account = activeAccount(identifier);
         if (account.isPresent()) {
             send(PhoneNumber.parse(account.get().getPhone()), ip, account.get());
+        } else {
+            countWithoutSending(identifier, ip);
         }
         return new CodeRequested(
                 identifier.isPhone() ? identifier.phone().masked() : null,
@@ -154,6 +156,9 @@ class ForgotPasswordService {
                         : activeAccount(identifier)
                                 .map(account -> PhoneNumber.parse(account.getPhone()));
         if (phone.isEmpty()) {
+            // An email address with an account is checked with the OTP service, which counts the
+            // check per client address; so is one without, or the next check would tell them apart.
+            otpService.verifyWithoutPhone(PURPOSE, ip);
             throw AccountException.codeRejected();
         }
         OtpVerifyResult result = otpService.verify(phone.get(), PURPOSE, code, ip);
@@ -227,6 +232,25 @@ class ForgotPasswordService {
             }
         } catch (OtpDeliveryException failed) {
             log.warn("Reset code could not be delivered. user={}", account.getId());
+        }
+    }
+
+    /**
+     * For a number or email address without an active account: the limits of the OTP service count
+     * exactly as {@link #send} counts them for an account, without a code. Those limits are shared
+     * with login and sign-up, so a request that counted only for accounts would show in the next
+     * login or sign-up from the same address or for the same number.
+     */
+    private void countWithoutSending(Identifier identifier, InetAddress ip) {
+        if (!identifier.isPhone()) {
+            otpService.countRequestWithoutPhone(ip);
+            return;
+        }
+        try {
+            otpService.requestWithoutSending(identifier.phone(), PURPOSE, ip);
+        } catch (OtpDeliveryException noSender) {
+            // No SMS provider is set up: the same as for an account, which is logged in send().
+            log.debug("No OTP sender for a reset request without an account");
         }
     }
 

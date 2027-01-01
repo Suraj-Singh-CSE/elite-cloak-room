@@ -4,6 +4,15 @@ Taken from the "04 · Tech & Security" design board. An item is ticked only
 when it is built and tested for the whole product. A note says what exists so
 far.
 
+**Where Phase 2 leaves it:** Phase 2 (login and security) fully delivers the cool-down after 5
+attempts, the 5-minute OTP expiry, Argon2 password hashes, 15-minute access tokens, rotating refresh
+tokens with reuse detection, secure cookies on the web and CSRF protection (issue #3). The Content
+Security Policy and the scans were ticked before. Everything else stays open: rate limits and
+request timeouts until the proxy and the booking addresses exist, HTTPS and Cloudflare with the
+server (Phase 6), the phone apps, bookings and payments, the admin panel, secrets on servers and
+backups. [Attack scenarios](#attack-scenarios) lists what part 2.9 attacked, and
+[Known limits after Phase 2](#known-limits-after-phase-2) what is accepted for now.
+
 ## The API today
 
 Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
@@ -53,7 +62,8 @@ rule for each.
    prove that requests from
    other websites, from the API's own address, with two `Origin` headers or without one are
    refused on every one of these addresses, and that they neither log in, send a code, make an
-   account, rotate nor end a session.
+   account, rotate nor end a session. `AttackScenariosTest` (part 2.9) adds `null` and look-alike
+   origins and preflights from other websites, for all of them in one place.
 
 The three "Forgot password" addresses (part 2.5) read no cookie, but they are public and send
 SMS, so the same rule under `/api/v1/auth/` covers them. Changing the password
@@ -309,6 +319,12 @@ HTTP, against a real PostgreSQL and Redis.
   202: a 429 or 503 that only known numbers can get would reveal them. Asking and checking take
   at least 400 ms (`app.account.minimum-answer-time`), so the extra work for a known number does
   not show in the time.
+- **The shared limits count alike** (since part 2.9). The limits of the OTP service are shared
+  with login and sign-up, so a request or check that counted only for accounts would show in the
+  next login from the same address, or for the same number. A number without an account takes the
+  same limits and cooldown without a code (`OtpService.requestWithoutSending`), and an email
+  address without one counts in the limits per client address (`countRequestWithoutPhone`,
+  `verifyWithoutPhone`).
 - **An email address** leads to the phone of its account; the code goes to the phone. An email
   is never a way to receive a code.
 - **Checking:** 30 per client address and 10 per identifier per hour, before anything else, plus
@@ -501,6 +517,80 @@ Known limits:
 - A page that is open when the access token is stolen by a script keeps working for the attacker
   for at most 15 minutes, like every bearer token.
 
+## Attack scenarios
+
+Part 2.9 attacked the whole login system like a tester would. The attacks are kept as tests, so
+they run on every pull request:
+
+- **Backend:** [`AttackScenariosTest`](../backend/src/test/java/com/elitecloakroom/api/security/AttackScenariosTest.java),
+  over real HTTP against PostgreSQL and Redis with the settings of production (the 400 ms floors
+  included). One test per attack, named after it:
+  - **OTP guessing** (sign-up, login, "Forgot password"): 5 wrong codes kill the code and the right
+    code afterwards fails; every answer is the same, word for word, with no tries left; 30 checks
+    per client address stop guessing across many phones and all three flows.
+  - **Account enumeration:** a registered and an unregistered number (and email) get the same
+    status, body, headers and `Retry-After` from sign-up start and resend, password login, the code
+    request and check of login, and "Forgot password" request and check; the floored answers take
+    at least 400 ms for both. Also through the limits that are shared between flows (see the finding
+    below).
+  - **Password guessing:** the fifth wrong password pauses password login, for unknown numbers
+    alike; nothing is counted during the pause; OTP login still works and an existing login still
+    refreshes.
+  - **Stolen refresh token:** a rotated token used after the 5-second grace ends the whole login
+    (`REFRESH_TOKEN_REUSED`), so neither the thief nor the victim can refresh; "log out on all
+    devices", a password change (all other logins) and a reset (all logins) end stolen sessions.
+  - **CSRF:** every address under `/api/v1/auth` refuses a missing, foreign, `null` or look-alike
+    `Origin` (other scheme, port, subdomain, suffix, case, trailing slash, two headers) with 403,
+    sets no cookie and changes nothing; a preflight from another website gets no permission.
+  - **Token tampering:** `alg: none`, another key, expired, not yet valid, another audience,
+    issuer or type, a changed payload, a cut signature, the refresh token as an access token and
+    the other way round all get 401.
+  - **Secrets hygiene:** a whole sign-up, logins, a password change and a reset, with mistakes on
+    the way; no password, code, ticket, token, whole phone number or email address is in the log,
+    an error body, a Redis key or value, or the audit log.
+  - **Mass assignment:** `role`, `status`, `id`, `phoneVerifiedAt`, `passwordHash` and other extra
+    fields on sign-up, login and the account addresses are ignored; the account is a `STUDENT`.
+- **Website:** `web/src/test/auth-secrets.test.tsx` (no token, password, code or ticket written to
+  storage, a cookie, the history, the console or a message between tabs in any flow; no password
+  left in a field after it was sent), `next-path-pages.test.tsx` (the pages that read `?next=`
+  refuse open redirects) and `content-security.test.ts` (every login page gets the policy with a
+  nonce; the code has no inline script or event handler).
+- **By hand, once:** sign-up, log out, password login with `next` (and a hostile `next`), 5 wrong
+  passwords, OTP login, change and reset of the password, and "log out on all devices" with a second
+  browser, in Chrome against a production build and the real backend: all as expected, the cookie
+  `HttpOnly`, `Secure`, `SameSite=Strict`, nothing secret readable by scripts, no CSP violation.
+
+**Finding (fixed in part 2.9):** "Forgot password" counted in the limits of the OTP service only for
+a number or email with an account. Those limits are shared with login and sign-up, so after about
+20 requests from one address the next login code request answered 429 only if the identifier had an
+account. Now both count alike; see
+[Changing and resetting a password today](#changing-and-resetting-a-password-today).
+
+## Known limits after Phase 2
+
+Accepted for now, each with the reason in its section above:
+
+- **Access tokens are not checked against the session.** After a logout, "log out on all devices",
+  a password change or a reset, an access token works until it runs out, at most 15 minutes.
+- **One refresh call per page view,** also for visitors who never logged in (a 401 in the console).
+- **The 400 ms floor covers the log sender only.** A real SMS provider must send through a queue,
+  so the request never waits for it and a failing provider never answers differently for real
+  accounts.
+- **A campus network behind one address** shares the per-address limits (20 password logins per
+  15 minutes, 20 code requests and 30 code checks per hour). Raise them if students on the same
+  Wi-Fi hit them, and pass the real address through the proxy (`ClientIp`, Phase 6).
+- **Accounts without a password** (OTP only, not made by sign-up, which needs one) log in with a
+  code; changing the password answers 409 and sends them to "Forgot password".
+- **The code check of login and sign-up has no floor.** A phone with a waiting code costs one more
+  Redis call than one without, a difference of well under a millisecond next to the network.
+- **Pairs can be tested, single accounts cannot.** Someone who already knows a number and an email
+  address can learn whether they belong together: from the pause after wrong passwords, or from the
+  per-phone code limits that a reset by email takes for the phone of its account.
+- **An email address in use** is told (409) at sign-up step 3, only to someone who has just verified
+  a phone, at most 20 times per address per hour.
+- **The per-phone code limits are shared by all purposes,** so login codes can delay a reset code;
+  the owner sees the same 202 as everyone else.
+
 ## Man-in-the-middle
 
 - [ ] HTTPS everywhere, TLS 1.2 or newer, with HSTS
@@ -513,7 +603,9 @@ Known limits:
 - [ ] Rate limits per IP and per user (the limiter is built in part 2.2, with OTP requests limited
   per phone and per IP; sign-up has its limits since part 2.3; password login per IP and per
   phone or email since part 2.4; since part 2.5, changing the password is limited per user and
-  "Forgot password" per client address and per number or email)
+  "Forgot password" per client address and per number or email. Every login address of Phase 2
+  is limited; open until the API behind the proxy sees the real client address and the booking
+  addresses have theirs)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
@@ -535,6 +627,10 @@ Known limits:
 - [x] Secure cookies on web (since part 2.1: `HttpOnly`, `Secure`, `SameSite=Strict`, one path;
   since part 2.6 the website keeps the access token in memory only and sends cookies only to the
   login addresses, see [Login on the website today](#login-on-the-website-today))
+- [x] No cross-site requests with the refresh cookie (CSRF, issue #3; added to the board's list in
+  part 2.9): `SameSite=Strict`, the exact `Origin` on every address under `/api/v1/auth` and CORS
+  with credentials only there (since parts 2.1 and 2.4, see [CSRF](#csrf); attacked in
+  [Attack scenarios](#attack-scenarios))
 - [ ] Keychain or Keystore on phones
 
 ## Viewing other people's bookings
@@ -550,9 +646,11 @@ Known limits:
 
 ## SQL injection and XSS
 
-- [ ] Parameterised queries (the queries of part 2.0 are; there is no input from users yet)
-- [ ] Input validation and output escaping (the API has the error format for it; the sign-up
-  addresses check every field since part 2.3)
+- [ ] Parameterised queries (every query of Phase 2 is: Spring Data, `JdbcClient` with named
+  parameters, and Lua scripts in Redis with keys and arguments; open for the booking queries)
+- [ ] Input validation and output escaping (the API has the error format for it; every address of
+  Phase 2 checks its fields and never repeats a value, and extra fields are ignored; React escapes
+  the pages. Open for the booking addresses)
 - [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
   [The website today](#the-website-today). The admin panel must use the same policy when it is
   built)

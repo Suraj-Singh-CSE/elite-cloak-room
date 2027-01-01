@@ -10,16 +10,13 @@ brought back when they return.
 The service starts at LPU, Phagwara, and is designed to expand to more
 campuses and cities.
 
-> **Status:** Phase 1 (public website) is finished. The website has all its
-> public pages, a sitemap and a strict Content Security Policy; login, booking
-> and the student dashboard come next. Phase 2 (login and security) has started:
-> the backend has its database tables for accounts, sessions and the audit log, the OTP
-> service and rate limits in Redis, and the security core of login (password hashing,
-> access tokens, rotating refresh tokens, refresh and logout), the sign-up addresses and the
-> login addresses (password and OTP login, log out on all devices, who am I). It needs
-> PostgreSQL, Redis and `JWT_SECRET` to start. The website has the login plumbing (API client,
-> login state, protected pages, logged-in navbar), the sign-up screens, the login and "Forgot
-> password" screens, and the change-password and log-out pop-ups.
+> **Status:** Phase 2 done. Phase 1 gave the public website: all its pages, a sitemap and a
+> strict Content Security Policy. Phase 2 added login and security: sign-up with a phone code,
+> password and OTP login with a cool-down after wrong passwords, rotating refresh tokens in a
+> secure cookie, log out on all devices, and changing and resetting a password, in the backend and
+> on the website, with the whole login system attacked and the attacks kept as tests
+> ([Attack scenarios](docs/security.md#attack-scenarios)). The backend needs PostgreSQL, Redis and
+> `JWT_SECRET` to start. Booking and payments come next.
 
 ## Tech stack
 
@@ -191,7 +188,18 @@ The three scans also run every Monday. What to do when a check fails is in
   continue booking after login)
 - [x] 2.7 Sign-up screens (B1 steps 1–3, B7 welcome, B5 states), kept out of search engines
 - [x] 2.8 Login and forgot-password screens (B2, B4, D17 change password, D18 log out)
-- [ ] 2.9 Security check and finish
+- [x] 2.9 Security check and finish: the login system attacked end to end (OTP and password
+  guessing, account enumeration, stolen tokens, CSRF, token tampering, secrets, extra fields), one
+  leak fixed, the attacks kept as tests
+
+## What's next
+
+- **Phase 3: booking and payments.** The booking flow on the website (screens C1–C9), the backend
+  behind it with totals worked out on the server and every booking checked against its owner, and
+  Razorpay in test mode, with a booking confirmed only by its signed webhook.
+- **Phase 4: the student dashboard** (D1–D16).
+
+The open items of the [security checklist](docs/security.md) that wait for them are noted there.
 
 ## Working rules
 

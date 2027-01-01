@@ -7,7 +7,7 @@ tables for accounts, sessions and the audit log, the OTP service and rate limits
 the security core of login (password hashing, access tokens, rotating refresh tokens in
 a cookie, refresh and logout), sign-up, the login addresses (password and OTP login with a
 cool-down after wrong passwords, "log out on all devices" and "who am I"), and changing and
-resetting a password.
+resetting a password. Part 2.9 attacked all of it; the attacks are tests (`AttackScenariosTest`).
 
 ## Run it
 
@@ -168,7 +168,12 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
   client sends only the ticket, read the phone with `peekPhone` and use it up with `consumePhone`.
 - **An answer that reveals an account** is a bug: a phone or email without an account must get
   the same status, body, headers, limits and time as one with an account. See `SignUpService`,
-  `PasswordLoginService`, `OtpLoginService` and "Forgot password".
+  `PasswordLoginService`, `OtpLoginService` and "Forgot password". That includes the limits that
+  other addresses share: a request that counts in a limit of the OTP service for an account must
+  count in it without one, or the next request elsewhere tells them apart.
+- **A new attack, or a new address under `/api/v1/auth`:** add it to `AttackScenariosTest`
+  (`security` package), the list of attacks that [Attack scenarios](../docs/security.md#attack-scenarios)
+  points to.
 - **An answer that must not reveal which way it went** (an account exists or not): wrap the work
   in `MinimumAnswerTime.atLeast(floor, work)`, which also covers exceptions.
 - **An invalid phone number** (`InvalidPhoneNumberException`) becomes `400` with a fixed text and
@@ -292,7 +297,9 @@ those of `app.otp`. Why: [security](../docs/security.md#changing-and-resetting-a
 - **Limits:** change 5 per user per 15 minutes. Request: 1 per number or email per 30 seconds,
   5 per hour, 10 per day, 20 per client address per hour. Verify: 10 per number or email and 30
   per client address per hour. Reset: 20 per client address per hour. Asking and checking take at
-  least 400 ms (`MinimumAnswerTime`, `app.account.minimum-answer-time`).
+  least 400 ms (`MinimumAnswerTime`, `app.account.minimum-answer-time`). A number or email address
+  without an account counts in the limits of the OTP service too, which login and sign-up share
+  (`OtpService.requestWithoutSending`, `countRequestWithoutPhone`, `verifyWithoutPhone`).
 - **The forgot addresses** need the `Origin` of the website, like refresh and logout, and ignore
   an `Authorization` header.
 - **Reset tickets** come from the shared `VerifiedPhoneTickets`, with a life of 10 minutes
