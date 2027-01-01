@@ -1,7 +1,9 @@
 package com.elitecloakroom.api.security;
 
 import com.elitecloakroom.api.auth.AuthController;
+import com.elitecloakroom.api.auth.RefreshCookie;
 import com.elitecloakroom.api.health.HealthController;
+import com.elitecloakroom.api.login.LoginController;
 import com.elitecloakroom.api.web.ApiProperties;
 import com.elitecloakroom.api.web.ProblemWriter;
 import com.elitecloakroom.api.web.RequestBodyLimitFilter;
@@ -38,19 +40,40 @@ import org.springframework.web.filter.CorsFilter;
 
 /**
  * Everything is closed unless it is opened here. Every address under {@code /api} needs a valid
- * access token in {@code Authorization: Bearer}, except the health check and the two addresses that
- * use the refresh cookie instead. Method security is on so that a rule such as
- * {@code @PreAuthorize} is never ignored without notice.
+ * access token in {@code Authorization: Bearer}, except the health check, refresh and logout (which
+ * use the refresh cookie instead) and the login addresses. Method security is on so that a rule
+ * such as {@code @PreAuthorize} is never ignored without notice.
+ *
+ * <p>Every address under {@code /api/v1/auth} gets the refresh cookie from the browser or sets it,
+ * so all of them are protected against CSRF: {@code OriginCheckFilter} and the CORS rule with
+ * credentials cover the whole path, including the addresses that later parts add there.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 class SecurityConfiguration {
 
-    /** Refresh and logout: they read the refresh cookie, so they are protected against CSRF. */
+    /**
+     * Every address that the refresh cookie is sent to ({@code Path=/api/v1/auth}), or that sets
+     * it: refresh, logout, login, and sign-up and a new password in later parts. All are protected
+     * against CSRF, whatever the method.
+     */
+    static final String COOKIE_PATHS = RefreshCookie.PATH + "/**";
+
     private static final RequestMatcher COOKIE_REQUESTS =
+            PathPatternRequestMatcher.pathPattern(COOKIE_PATHS);
+
+    /**
+     * Addresses that anyone may call without an access token. An access token sent to them is
+     * ignored: an old one that the website still sends must not stop a refresh, a logout or a
+     * login.
+     */
+    private static final RequestMatcher WITHOUT_ACCESS_TOKEN =
             new OrRequestMatcher(
-                    PathPatternRequestMatcher.pathPattern(AuthController.REFRESH),
-                    PathPatternRequestMatcher.pathPattern(AuthController.LOGOUT));
+                    post(AuthController.REFRESH),
+                    post(AuthController.LOGOUT),
+                    post(LoginController.PASSWORD),
+                    post(LoginController.OTP_REQUEST),
+                    post(LoginController.OTP_VERIFY));
 
     private final ApiProperties properties;
     private final ProblemWriter problemWriter;
@@ -89,9 +112,7 @@ class SecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(HttpMethod.HEAD, HealthController.PATH)
                                         .permitAll()
-                                        .requestMatchers(HttpMethod.POST, AuthController.REFRESH)
-                                        .permitAll()
-                                        .requestMatchers(HttpMethod.POST, AuthController.LOGOUT)
+                                        .requestMatchers(WITHOUT_ACCESS_TOKEN)
                                         .permitAll()
                                         .anyRequest()
                                         .authenticated())
@@ -115,12 +136,16 @@ class SecurityConfiguration {
     }
 
     /**
-     * Only the {@code Authorization} header, never a query parameter or a form field. Refresh and
-     * logout ignore it: an old access token that the website still sends must not stop them.
+     * Only the {@code Authorization} header, never a query parameter or a form field. The addresses
+     * of {@link #WITHOUT_ACCESS_TOKEN} ignore it.
      */
     private static BearerTokenResolver bearerTokenResolver() {
         DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
-        return request -> COOKIE_REQUESTS.matches(request) ? null : header.resolve(request);
+        return request -> WITHOUT_ACCESS_TOKEN.matches(request) ? null : header.resolve(request);
+    }
+
+    private static RequestMatcher post(String path) {
+        return PathPatternRequestMatcher.pathPattern(HttpMethod.POST, path);
     }
 
     /** Requests that Spring Security refuses before the filter chains, such as odd addresses. */
@@ -171,28 +196,30 @@ class SecurityConfiguration {
 
     /**
      * Not a bean, because Spring Boot would then run it a second time outside the chain. Only the
-     * exact addresses of {@code WEB_ORIGIN}. Credentials (the cookie) only for refresh and logout.
+     * exact addresses of {@code WEB_ORIGIN}. Credentials (the cookie) only under {@code
+     * /api/v1/auth}, and only for {@code POST}. {@code Retry-After} is readable, for the timers of
+     * the login pages.
      */
     private CorsFilter corsFilter() {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.webOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
-        cors.setExposedHeaders(List.of(RequestIdFilter.HEADER));
+        cors.setExposedHeaders(List.of(RequestIdFilter.HEADER, HttpHeaders.RETRY_AFTER));
         cors.setMaxAge(Duration.ofHours(1));
 
         CorsConfiguration withCookie = new CorsConfiguration();
         withCookie.setAllowedOrigins(properties.webOrigins());
         withCookie.setAllowedMethods(List.of("POST"));
-        withCookie.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE));
-        withCookie.setExposedHeaders(List.of(RequestIdFilter.HEADER));
+        // Authorization for "log out on all devices", which needs an access token too.
+        withCookie.setAllowedHeaders(List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.AUTHORIZATION));
+        withCookie.setExposedHeaders(List.of(RequestIdFilter.HEADER, HttpHeaders.RETRY_AFTER));
         withCookie.setAllowCredentials(true);
         withCookie.setMaxAge(Duration.ofHours(1));
 
         // The first pattern that matches wins.
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration(AuthController.REFRESH, withCookie);
-        source.registerCorsConfiguration(AuthController.LOGOUT, withCookie);
+        source.registerCorsConfiguration(COOKIE_PATHS, withCookie);
         source.registerCorsConfiguration("/**", cors);
         CorsFilter filter = new CorsFilter(source);
         filter.setCorsProcessor(new ProblemCorsProcessor(problemWriter));
