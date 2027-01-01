@@ -45,7 +45,15 @@ class ApiDocsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("Elite Cloak Room API"))
                 .andExpect(jsonPath("$.info.version").value("v1"))
-                .andExpect(jsonPath("$.paths.length()").value(3))
+                // Presence, not a count: every part adds addresses.
+                .andExpect(jsonPath("$.paths['/api/v1/health'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/refresh'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/account/password'].post").exists())
+                .andExpect(
+                        jsonPath("$.paths['/api/v1/auth/password/forgot/request'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/password/forgot/verify'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/password/forgot/reset'].post").exists())
                 .andExpect(
                         jsonPath(health + ".default.$ref").value("#/components/responses/Problem"))
                 .andExpect(jsonPath("$.components.schemas.Problem.properties.requestId").exists());
