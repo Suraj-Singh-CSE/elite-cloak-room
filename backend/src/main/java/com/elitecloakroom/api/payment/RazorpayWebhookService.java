@@ -231,10 +231,10 @@ public class RazorpayWebhookService {
                 return WebhookOutcome.PROCESSED;
             }
             booking.moveTo(BookingStatus.CONFIRMED, now);
-            // TODO(3.3): the booking keeps the time slots it reserved when it was priced; nothing
-            // to
-            // reserve or release here. If 3.3 reserves slots only at confirmation, do it here, in
-            // this transaction, and refund when the slot is full.
+            // Slots: the booking keeps the places it reserved when it was priced (part 3.2,
+            // SlotReservations.HOLDING_STATUSES has AWAITING_PAYMENT and CONFIRMED alike), so
+            // nothing to reserve or release here. TODO(3.3): keep it so if the booking API
+            // changes when places are taken.
             audit.record(
                     AuditEventType.BOOKING_CONFIRMED,
                     booking.getUserId(),
@@ -252,8 +252,10 @@ public class RazorpayWebhookService {
             refundInFull(data, RefundReason.DUPLICATE_PAYMENT, payment, booking);
             return WebhookOutcome.PROCESSED;
         }
-        // EXPIRED, CANCELLED or back to DRAFT. TODO(3.3): an expired or cancelled booking released
-        // its time slots already; a late payment must not take them back, so it is refunded.
+        // EXPIRED, CANCELLED or back to DRAFT: the booking released its places already
+        // (SlotReservations.sync when it expired, was cancelled or priced again), and a late
+        // payment must not take them back, so it is refunded. TODO(3.3): the expiry job must move
+        // the booking to EXPIRED under findForSystemByIdForUpdate before releasing its places.
         refundInFull(data, RefundReason.BOOKING_NOT_PAYABLE, payment, booking);
         return WebhookOutcome.PROCESSED;
     }

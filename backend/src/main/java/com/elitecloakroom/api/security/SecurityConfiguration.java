@@ -3,6 +3,7 @@ package com.elitecloakroom.api.security;
 import com.elitecloakroom.api.account.ForgotPasswordController;
 import com.elitecloakroom.api.auth.AuthController;
 import com.elitecloakroom.api.auth.RefreshCookie;
+import com.elitecloakroom.api.availability.AvailabilityController;
 import com.elitecloakroom.api.health.HealthController;
 import com.elitecloakroom.api.login.LoginController;
 import com.elitecloakroom.api.payment.RazorpayWebhookController;
@@ -131,6 +132,11 @@ class SecurityConfiguration {
                                         .permitAll()
                                         .requestMatchers(WITHOUT_ACCESS_TOKEN)
                                         .permitAll()
+                                        // The booking calendar: any logged-in user, never
+                                        // anonymous (it would show how busy the business is).
+                                        .requestMatchers(
+                                                HttpMethod.GET, AvailabilityController.PATH)
+                                        .authenticated()
                                         .anyRequest()
                                         .authenticated())
                 .addFilterAfter(
