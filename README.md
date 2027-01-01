@@ -212,7 +212,9 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
 - [x] 3.4 Payments (Razorpay test mode): orders for the server's total, the checkout's answer
   checked but never trusted, the signed webhook as the only confirmation, refunds for late or
   wrong payments; see [payments](docs/payments.md)
-- [ ] 3.5 Booking flow shell + steps 1–2
+- [x] 3.5 Booking flow shell + steps 1–2: `/book` resumes or starts a draft, the booking's id in
+  the address, the step registry for steps 3–5, the summary with an estimate until the server's
+  price, the plan and the items and add-ons; see [the booking flow](web/README.md#booking-flow)
 - [ ] 3.6 Steps 3–4
 - [ ] 3.7 Step 5 + confirmation
 - [ ] 3.8 Security check and finish

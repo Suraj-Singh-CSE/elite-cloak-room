@@ -107,6 +107,7 @@ export const radiusClasses = [
   "rounded-md",
   "rounded-lg",
   "rounded-xl",
+  "rounded-option",
   "rounded-2xl",
   "rounded-3xl",
   "rounded-4xl",

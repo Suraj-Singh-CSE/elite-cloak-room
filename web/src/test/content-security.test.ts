@@ -20,7 +20,15 @@ function sourceFiles(folder: string): string[] {
   });
 }
 
-test.each(["/login", "/sign-up", "/forgot-password", "/account/password", "/welcome"])(
+test.each([
+  "/login",
+  "/sign-up",
+  "/forgot-password",
+  "/account/password",
+  "/welcome",
+  "/book",
+  "/book/3f2b8c1e-0000-4000-8000-00000000b001/2",
+])(
   "%s gets the policy with a nonce for scripts",
   (path) => {
     const response = proxy(new NextRequest(`http://localhost:3000${path}`));

@@ -152,6 +152,7 @@
   --radius-md: 0.75rem; /* 12px: buttons and inputs */
   --radius-lg: 0.875rem; /* 14px: payment options, banners */
   --radius-xl: 1rem; /* 16px: small cards */
+  --radius-option: 1.125rem; /* 18px: plan options of the booking flow (C1), its state cards (C9) */
   --radius-2xl: 1.25rem; /* 20px: cards */
   --radius-3xl: 1.5rem; /* 24px: large panels and pop-ups */
   --radius-4xl: 1.75rem; /* 28px: illustration panels on public pages */
