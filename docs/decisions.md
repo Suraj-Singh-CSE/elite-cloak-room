@@ -59,6 +59,11 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Group and Custom plans are in the database lists (`plan`) but not built | Phase 3b can add them with new columns or tables, without changing a stored row |
 | 2027-01-01 | Repositories for bookings, addresses and payments have no `findById`; student reads take the owner, unscoped reads are named `...ForSystem...` | The next parts cannot read another student's booking by mistake; an unscoped read stands out in review |
 | 2027-01-01 | Only verified webhooks are stored, one row per Razorpay event id, with the SHA-256 of the body instead of the body | Idempotency needs the event id; the body has the student's personal data and is not needed after it was handled |
+| 2027-01-01 | Phase 3 uses Razorpay in test mode only: a live key (`rzp_live_...`) stops the start unless `app.payments.allow-live-keys=true` | No real money moves before the whole flow has been attacked (part 3.8) and the client has confirmed cancellation and tax. A live key put in by mistake fails loudly |
+| 2027-01-01 | Payments are captured automatically (Razorpay Dashboard setting), not by the API | One call and one failure mode less. An explicit capture would need a job and a retry for a call that Razorpay already makes itself; `payment.authorized` is only noted. If automatic capture were off, payments would stay authorised, the booking unconfirmed, and Razorpay would give the money back after a few days |
+| 2027-01-01 | A captured payment that cannot confirm its booking (expired, cancelled, priced again, paid already, or another amount) is refunded in full at once, never used to revive the booking | The slots of an expired booking may be gone, and a second payment is never wanted. The refund is asked for in the webhook's transaction with an idempotency key: if Razorpay fails, the webhook answers 500 and is sent again |
+| 2027-01-01 | The checkout's answer only records the payment id and answers "processing"; only the signed webhook confirms | A browser can send anything; the webhook comes from Razorpay, signed with a secret the browser never sees |
+| 2027-01-01 | A wrong checkout signature is audited as `WEBHOOK_REJECTED` with `source: checkout` | A new audit type needs a migration, and part 3.4 adds none; the detail tells the two apart |
 
 ## Open
 

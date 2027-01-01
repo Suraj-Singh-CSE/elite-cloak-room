@@ -19,7 +19,8 @@ Built in part 0.8. The tests in `backend` cover all of it except the 10 seconds
 and `X-Forwarded-*`, which were tried by hand:
 
 - Every address except the health check, refresh, logout, the four sign-up addresses, the three
-  login addresses and the three "Forgot password" addresses answers 401 without a valid access
+  login addresses, the three "Forgot password" addresses and Razorpay's webhook (part 3.4, signed
+  instead, see [Payments today](#payments-today)) answers 401 without a valid access
   token (since part 2.1, see [Login today](#login-today); sign-up since part 2.3, see
   [Sign-up today](#sign-up-today); login since part 2.4, see
   [The login addresses today](#the-login-addresses-today); "Forgot password" since part 2.5).
@@ -159,6 +160,51 @@ real PostgreSQL cover everything below.
 
 Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
 same user runs the migrations and uses the tables.
+
+## Payments today
+
+Part 3.4, Razorpay in **test mode only**. Tests against a fake Razorpay server (`FakeRazorpay`), a
+real PostgreSQL and Redis cover everything below (`PaymentEndpointsTest`, `RazorpayWebhookTest`,
+`RazorpayCredentialsTest`, `RazorpayClientTest`, `RazorpaySignaturesTest`). Setup:
+[payments](payments.md).
+
+- **Only the signed webhook confirms a booking.** `RazorpayWebhookService` is the one place that
+  moves a booking to CONFIRMED. The checkout's answer (`.../payments/verify`) checks its signature
+  and records the payment id, but never changes a status, so a forged or replayed browser request
+  confirms nothing.
+- **The webhook is a server-to-server call, not a browser call.** It has no access token (one that
+  is sent is ignored), no `Origin` check (it is not under `/api/v1/auth`) and no CORS: its CORS rule
+  allows no website, so a browser request with `Origin` gets 403. What protects it is the
+  signature.
+- **Signature first.** `X-Razorpay-Signature` must be the HMAC-SHA256 (hex) of the raw body bytes
+  with `RAZORPAY_WEBHOOK_SECRET`, compared in constant time (`MessageDigest.isEqual`), before the
+  body is parsed as JSON. Missing, repeated, badly formed or wrong: 400 with no detail, the audit
+  event `WEBHOOK_REJECTED` (reason and client address only), nothing stored. The body is limited to
+  64 KB like every request, and webhooks to 600 per minute per address.
+- **Idempotent.** `recordIfNew(X-Razorpay-Event-Id, type, sha256(body))` runs first in the
+  transaction; a repeat answers 200 and does nothing. Then the payment row is locked by its order
+  id and the booking row after it, so copies of one event, or `payment.captured` and `order.paid`
+  together, confirm once (tested with 8 threads).
+- **Amounts from the server only.** An order is made for exactly the booking's `total_paise`; the
+  request has no amount. The webhook confirms only when the captured amount equals the order and
+  the booking total, in INR. A mismatch, an expired, cancelled or re-priced booking, or a second
+  payment is refunded in full (idempotency key `X-Refund-Idempotency`) and never confirmed.
+- **Ownership.** Both student addresses read the booking with the owner's user ID; another
+  student's booking answers 404 like a missing one. A checkout answer for an order of another
+  booking is refused. Starting is limited to 20 and checking to 30 per user per 15 minutes.
+- **Secrets.** The three Razorpay values come only from the environment. With
+  `features.onlinePayment` on, the API does not start without them; it never starts with a live key
+  (`rzp_live_...`) unless `app.payments.allow-live-keys=true`; the messages name variables, never
+  values. Tests make their keys at run time. Nothing logs or stores a key, a signature, a Razorpay
+  answer or a webhook body: only its SHA-256, our ids, the kind of method (`UPI`, `CARD`, ...) and a
+  failure reason of letters only. Calls to Razorpay have timeouts (5 s to connect, 10 s to answer)
+  and follow no redirects; a `POST` is never repeated by itself.
+- **A bad checkout answer** is audited as `WEBHOOK_REJECTED` with `source: checkout` (no new audit
+  type, which would need a migration).
+
+Open, for part 3.8: the booking addresses (3.3) and the screens (3.5–3.7) use these addresses, then
+the whole flow is attacked end to end and "Bookings confirmed only by Razorpay's signed webhook"
+is ticked. A reconciliation job (`RazorpayClient.fetchPayment`) for webhooks that never arrive.
 
 ## OTP codes and rate limits today
 
@@ -687,7 +733,9 @@ Accepted for now, each with the reason in its section above:
   as a snapshot and checks that it adds up; the pricing is part 3.1)
 - [ ] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
   CONFIRMED only after AWAITING_PAYMENT, and `payment_webhook_events` makes webhooks idempotent;
-  the signature check is part 3.4)
+  since part 3.4 only the webhook with a valid signature confirms, the checkout's answer never does,
+  and wrong amounts or late payments are refunded, see [Payments today](#payments-today); ticked
+  after the end-to-end check of part 3.8)
 
 ## SQL injection and XSS
 
