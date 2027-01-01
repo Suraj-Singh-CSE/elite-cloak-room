@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { loginHref, safeNextPath } from "./safe-next-path";
+import { loginHref, loginLink, safeNextPath, signUpHref, withNextPath } from "./safe-next-path";
 
 test.each([
   ["/book", "/book"],
@@ -93,4 +93,14 @@ test("loginHref encodes next and keeps slashes readable", () => {
   // Reading it back gives the same path.
   const next = new URL(loginHref("/book?plan=basic"), "https://x.test").searchParams.get("next");
   expect(safeNextPath(next)).toBe("/book?plan=basic");
+});
+
+test("links between the account pages keep a safe next and drop a refused one", () => {
+  expect(loginLink()).toBe("/login");
+  expect(loginLink("/book")).toBe("/login?next=/book");
+  expect(signUpHref("/book?plan=basic")).toBe("/sign-up?next=/book%3Fplan%3Dbasic");
+  expect(signUpHref("//evil.example")).toBe("/sign-up");
+  expect(loginLink("https://evil.example/book")).toBe("/login");
+  expect(withNextPath("/welcome", "/sign-up")).toBe("/welcome");
+  expect(withNextPath("/welcome", undefined)).toBe("/welcome");
 });
