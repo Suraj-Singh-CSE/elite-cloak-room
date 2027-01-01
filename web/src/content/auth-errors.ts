@@ -17,7 +17,7 @@ export const reasonMessages: Record<ErrorReason, string> = {
   "resend-cooldown": "We just sent you a code. Wait a moment before asking for a new one.",
   "code-not-accepted": "That code didn't work. Check it or request a new one.",
   "verification-expired": "Your phone check has expired. Verify your number again.",
-  "phone-not-available": "This number already has an account. Log in instead.",
+  "phone-not-available": "This number can't be used to sign up. Try logging in.",
   "email-not-available": "This email address is already in use. Use another one.",
   "wrong-credentials": "Incorrect mobile number, email or password. Try again or reset it.",
   "password-login-paused":
