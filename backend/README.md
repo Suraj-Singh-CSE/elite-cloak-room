@@ -82,6 +82,7 @@ with `business.timeZone` (Asia/Kolkata), never with the time zone of the server.
 | `web` | Error format, request ID, body limit, security headers |
 | `docs` | API documentation |
 | `settings` | Business settings |
+| `database` | Refuses a remote database address without TLS |
 | `user` | Accounts: `UserAccount` and its repository |
 | `auth` | Login sessions (refresh tokens): `LoginSession` and its repository |
 | `audit` | The audit log: `AuditLog` writes events |

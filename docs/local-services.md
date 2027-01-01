@@ -81,6 +81,8 @@ not start if they do not.
   run, and the backend does not start when one has changed. For a file that is only on your
   own branch, delete the local data (below) and start again.
 - Write SQL that works on PostgreSQL 16 and newer.
+- Flyway 12.4 logs "Using PostgreSQL 19.0 which is newer than the version Flyway has been
+  verified with". It is harmless; look again when a Flyway release verifies PostgreSQL 19.
 
 ### On a server
 
@@ -88,14 +90,16 @@ not start if they do not.
   `postgresql://user:password@host/db?sslmode=require`; for the backend, write it as
   `jdbc:postgresql://host/db?sslmode=require` and put the user and the password in their own
   variables.
-- The address must have `sslmode=require` or stronger, so the connection is encrypted.
+- The address must have `sslmode=require` or stronger, so the connection is encrypted. The
+  API refuses to start without it, unless the database is on the same computer.
   `verify-full`, with the certificate of Neon's authority, also checks the server; decide it
   when staging is set up.
 - The pool has at most 5 connections and keeps none open while nobody uses the API, so the
   free plans of Neon can sleep. It waits 10 seconds for a connection and 30 seconds for an
   answer. The settings are in `backend/src/main/resources/application.yaml`.
 - For now the same database user creates the tables and uses them. A server should have a
-  user for migrations and one with fewer rights for the API.
+  user for migrations and one with fewer rights for the API; that is planned for Phase 6
+  (deployment).
 
 ## Database tests
 

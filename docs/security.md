@@ -72,15 +72,18 @@ PostgreSQL cover everything below. See [Data](architecture.md#data).
   `user_id` is cleared when a user is deleted. `AuditLog` refuses detail keys that sound like a
   password, OTP, token or key, long texts and values other than text, numbers, booleans and
   UUIDs.
-- **The connection:** the address and password come from environment variables only. On a server
-  the address must have `sslmode=require` or stronger; nothing checks this yet.
+- **The connection:** the address and password come from environment variables only. The API
+  does not start when the database is on another computer and the address lacks
+  `sslmode=require`, `verify-ca` or `verify-full` (`DatabaseUrlCheck`, checked before the first
+  connection). Only `localhost`, `127.0.0.1` and `::1` may do without. The error names the host,
+  never the rest of the address.
 - **Transactions:** open session in view is off, so a connection is held only inside a transaction.
   Hibernate never changes the tables; Flyway does, and the API does not start if a migration was
   edited after it ran.
 - **The tests** delete rows only in a database whose name ends with `_test`.
 
-Not done yet: a database user with fewer rights for the API (the same user runs the
-migrations), and checking `sslmode` when the API starts.
+Open, for Phase 6 (deployment): a database user with fewer rights for the API. For now the
+same user runs the migrations and uses the tables.
 
 ## The website today
 
