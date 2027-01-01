@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { BookingView, DraftStep } from "@/lib/api/booking-api";
 
 /*
@@ -34,6 +34,11 @@ export type StepDefinition = {
    * Without it the shell shows `BookingSummary` with its Continue button.
    */
   Aside?: ComponentType<StepProps>;
+  /**
+   * Wraps the step's column and its `Aside` together, for state they share (C5: the terms box is in
+   * the column, "Pay" in the card). Leave it out when they share nothing.
+   */
+  Provider?: ComponentType<StepProps & { children: ReactNode }>;
 };
 
 /** The confirmation after payment (C6), built in part 3.7. */
@@ -126,4 +131,11 @@ export function isEditable(booking: BookingView): boolean {
 
 export function bookingPath(bookingId: string, step?: DraftStep): string {
   return step === undefined ? `/book/${bookingId}` : `/book/${bookingId}/${step}`;
+}
+
+/** The last part of the confirmation's address, /book/<id>/confirmed (C6, part 3.7). */
+export const confirmedSegment = "confirmed";
+
+export function confirmedPath(bookingId: string): string {
+  return `/book/${bookingId}/${confirmedSegment}`;
 }

@@ -193,8 +193,8 @@ export function StepScreen({ step }: { step: DraftStep }) {
     return <ReadOnlyView screen={screen} />;
   }
 
-  const { Component, Aside } = definitionOf(registry, screen.step);
-  return (
+  const { Component, Aside, Provider } = definitionOf(registry, screen.step);
+  const body = (
     <FlowBody
       aside={
         Aside ? (
@@ -208,4 +208,5 @@ export function StepScreen({ step }: { step: DraftStep }) {
       <Component step={screen.step} />
     </FlowBody>
   );
+  return Provider ? <Provider step={screen.step}>{body}</Provider> : body;
 }
