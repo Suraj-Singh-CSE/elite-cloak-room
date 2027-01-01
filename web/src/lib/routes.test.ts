@@ -25,6 +25,9 @@ test.each([
   ["/how-it-works?from=home", "auto"],
   ["/terms", "auto"],
   ["/items-we-cant-store", "auto"],
+  ["/sign-up", "auto"],
+  ["/sign-up?next=/book", "auto"],
+  ["/welcome", "auto"],
   ["/login", false],
   ["/book", false],
   ["/dashboard", false],
@@ -55,6 +58,10 @@ test("the login, booking and dashboard pages do not count as built yet", () => {
   }
 });
 
-test("every page in the sitemap is built", () => {
+test("every page in the sitemap is built, but sign-up and welcome stay out of the sitemap", () => {
   for (const href of sitemapRoutes) expect(builtRoutes.has(href)).toBe(true);
+  for (const href of [routes.signUp, routes.welcome]) {
+    expect(builtRoutes.has(href)).toBe(true);
+    expect(sitemapRoutes.has(href)).toBe(false);
+  }
 });
