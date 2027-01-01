@@ -205,7 +205,10 @@ Booking and payment, for the Basic plan. Group and Custom plans: Phase 3b.
 - [x] 3.2 Dates and slots: which pick-up and return dates and time slots can be booked (Indian
   dates, notice rules, horizon, closed days, 2-hour lead time), places left as Available / Few left
   / Full from `GET /api/v1/availability`, and `SlotReservations` for the booking API
-- [ ] 3.3 Booking API
+- [x] 3.3 Booking API: drafts, changes, the price on the server and the places held in one step
+  (the only way to AWAITING_PAYMENT), cancelling before payment, saved addresses, every request
+  checked against its owner, and a job that moves unpaid prices back to DRAFT after a 15-minute
+  grace and expires old drafts; see [backend](backend/README.md#bookings-api-part-33)
 - [x] 3.4 Payments (Razorpay test mode): orders for the server's total, the checkout's answer
   checked but never trusted, the signed webhook as the only confirmation, refunds for late or
   wrong payments; see [payments](docs/payments.md)

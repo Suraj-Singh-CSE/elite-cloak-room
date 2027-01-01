@@ -184,6 +184,25 @@ public final class PricingEngine {
     }
 
     /**
+     * What a booking of this plan stores with these add-ons, checked with the same rules as {@link
+     * #quote}, without a date and without working out a total: the items of the plan (price 0) and
+     * the add-ons in the order of settings.json, each with the price of one now. The booking API
+     * stores them while the student fills in a draft; {@link #quote} replaces them when the booking
+     * is priced.
+     *
+     * @throws PricingException {@code PLAN_NOT_AVAILABLE}, {@code UNKNOWN_ITEM}, {@code
+     *     NOT_AN_ADD_ON} or {@code QUANTITY_OUT_OF_RANGE}
+     */
+    public List<Quote.Item> itemsFor(BookingPlan plan, Map<String, Integer> addOns) {
+        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(addOns, "addOns");
+        if (plan != BookingPlan.BASIC) {
+            throw new PricingException(PricingFailure.PLAN_NOT_AVAILABLE);
+        }
+        return items(checkedAddOns(addOns));
+    }
+
+    /**
      * The early-bird percentage of the base, rounded to whole paise, half up: an amount that ends
      * in exactly half a paisa gives the student the larger discount. {@code percent} is 0 to 100,
      * so the discount is never above the base.

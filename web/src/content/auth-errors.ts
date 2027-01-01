@@ -5,7 +5,7 @@ import type {
 } from "@/lib/api/error-reasons";
 
 /*
- * What the login, sign-up and account screens say when the API refuses. Chosen by `reason`
+ * What the login, sign-up, account and booking screens say when the API refuses. Chosen by `reason`
  * (backend/README.md, "Error reasons"), never by the API's `detail`. error-reasons.test.ts fails when
  * the backend has a reason without a message here.
  *
@@ -51,6 +51,30 @@ export const reasonMessages: Record<ErrorReason, string> = {
     "A payment for this booking is already being processed. Please wait.",
   "payment-not-verified":
     "We couldn't verify this payment. Check your booking again in a minute.",
+  // Bookings and addresses (part 3.3)
+  "booking-changed":
+    "This booking was changed in another tab. We've loaded the latest version.",
+  "booking-not-editable": "This booking can't be changed any more.",
+  "booking-not-cancellable":
+    "This booking can't be cancelled here. Contact support for help.",
+  "plan-not-available":
+    "This plan isn't available yet. Choose the Basic plan.",
+  "location-not-available": "We don't serve this place yet.",
+  "too-many-drafts":
+    "You have too many unfinished bookings. Finish or cancel one first.",
+  "too-many-addresses":
+    "You've saved the most addresses allowed. Remove one first.",
+  "address-not-found":
+    "That address isn't in your saved addresses. Choose another one.",
+  "add-on-not-available": "One of the add-ons isn't available. Remove it.",
+  "packing-not-available": "The packing service isn't available right now.",
+  "pickup-required": "Choose your pick-up date, time slot and address first.",
+  "slot-full":
+    "Sorry, this time slot just got full. Please pick another slot — your other details are saved.",
+  "slot-past": "This date or time slot has passed. Choose another one.",
+  "slot-outside-window": "This date can't be booked. Choose another one.",
+  "slot-closed": "We don't visit on this date. Choose another one.",
+  "slot-too-soon": "This date or time slot is too soon. Choose a later one.",
 };
 
 /** One line per broken password rule, as in the D17 checklist. */

@@ -125,14 +125,16 @@ Which dates and slots may be booked is worked out by `VisitCalendar` from settin
 Whether a place is left comes from `visit_slot_counters`. The website reads both from
 `GET /api/v1/availability`, which shows places only as `AVAILABLE`, `FEW_LEFT` or `FULL`.
 
-A visit holds one place in its counter while its booking holds slots; the booking API (part 3.3)
-changes the counter only through `SlotReservations`, in the transaction that saves the booking:
+A visit holds one place in its counter while its booking holds slots; the booking API (part 3.3,
+`BookingService` and the expiry job `BookingExpiry`) changes the counter only through
+`SlotReservations`, in the transaction that saves the booking. See
+[Bookings API](../backend/README.md#bookings-api-part-33):
 
 ```mermaid
 stateDiagram-v2
     [*] --> NotHeld: DRAFT (date and slot chosen, nothing reserved)
     NotHeld --> Held: priced, DRAFT → AWAITING_PAYMENT (reserve, or refuse when FULL)
-    Held --> NotHeld: priced again (→ DRAFT), EXPIRED, CANCELLED (release)
+    Held --> NotHeld: changed (→ DRAFT), price expired + grace (→ DRAFT), CANCELLED (release)
     Held --> Held: CONFIRMED, PICKED_UP, IN_STORAGE, OUT_FOR_DELIVERY (keep); new date or slot (move)
     Held --> Done: visit DONE, MISSED or CANCELLED (the counter of a past slot stays as history)
     Done --> [*]

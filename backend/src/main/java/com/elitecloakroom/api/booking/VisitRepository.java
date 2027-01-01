@@ -1,5 +1,6 @@
 package com.elitecloakroom.api.booking;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +15,12 @@ public interface VisitRepository extends Repository<Visit, UUID> {
 
     Visit save(Visit visit);
 
+    /**
+     * Deletes a visit, such as the return of a draft whose student chose "Decide later" again. Load
+     * it with an owner-scoped method first; a held place must be released in the same transaction.
+     */
+    void delete(Visit visit);
+
     /** The pick-up and the return of a booking of this user, the pick-up first. */
     @Query(
             "select v from Visit v where v.bookingId = :bookingId and exists"
@@ -21,6 +28,14 @@ public interface VisitRepository extends Repository<Visit, UUID> {
                     + " order by v.kind")
     List<Visit> findByBookingIdForOwner(
             @Param("bookingId") UUID bookingId, @Param("userId") UUID userId);
+
+    /** The visits of several bookings of this user, for a list; none of another user. */
+    @Query(
+            "select v from Visit v where v.bookingId in :bookingIds and exists"
+                    + " (select 1 from Booking b where b.id = v.bookingId and b.userId = :userId)"
+                    + " order by v.bookingId, v.kind")
+    List<Visit> findByBookingIdsForOwner(
+            @Param("bookingIds") Collection<UUID> bookingIds, @Param("userId") UUID userId);
 
     /** Without an owner check: for the server and staff only, never with input from a student. */
     @Query("select v from Visit v where v.bookingId = :bookingId order by v.kind")

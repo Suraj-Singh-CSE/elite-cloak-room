@@ -233,8 +233,8 @@ public class RazorpayWebhookService {
             booking.moveTo(BookingStatus.CONFIRMED, now);
             // Slots: the booking keeps the places it reserved when it was priced (part 3.2,
             // SlotReservations.HOLDING_STATUSES has AWAITING_PAYMENT and CONFIRMED alike), so
-            // nothing to reserve or release here. TODO(3.3): keep it so if the booking API
-            // changes when places are taken.
+            // nothing to reserve or release here. The booking API (part 3.3) reserves them only
+            // when it moves a booking to AWAITING_PAYMENT (BookingService.quote).
             audit.record(
                     AuditEventType.BOOKING_CONFIRMED,
                     booking.getUserId(),
@@ -253,9 +253,10 @@ public class RazorpayWebhookService {
             return WebhookOutcome.PROCESSED;
         }
         // EXPIRED, CANCELLED or back to DRAFT: the booking released its places already
-        // (SlotReservations.sync when it expired, was cancelled or priced again), and a late
-        // payment must not take them back, so it is refunded. TODO(3.3): the expiry job must move
-        // the booking to EXPIRED under findForSystemByIdForUpdate before releasing its places.
+        // (SlotReservations.sync when it was changed, cancelled or its price expired), and a late
+        // payment must not take them back, so it is refunded. The expiry job (BookingExpiry)
+        // moves an unpaid booking back to DRAFT under findForSystemByIdForUpdate, the lock taken
+        // here too, before it releases the places, so the two never cross.
         refundInFull(data, RefundReason.BOOKING_NOT_PAYABLE, payment, booking);
         return WebhookOutcome.PROCESSED;
     }

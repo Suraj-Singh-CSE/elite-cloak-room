@@ -143,6 +143,19 @@ public class Visit {
         touch(now);
     }
 
+    /**
+     * Plans the visit at another saved address: a new copy of its text, kind and location. The
+     * booking API calls it only while the booking is a draft.
+     */
+    public void changeAddress(Address saved, Instant now) {
+        requireScheduled();
+        this.addressId = saved.getId();
+        this.addressKind = saved.getKind();
+        this.locationId = saved.getLocationId();
+        this.address = saved.getLines();
+        touch(now);
+    }
+
     public void changeStatus(VisitStatus status, Instant now) {
         requireScheduled();
         this.status = Objects.requireNonNull(status, "status");

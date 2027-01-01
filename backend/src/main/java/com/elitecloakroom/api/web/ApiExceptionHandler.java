@@ -60,6 +60,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 exception, problem, headers, HttpStatus.BAD_REQUEST, request);
     }
 
+    /**
+     * An expected refusal ({@link ApiRefusal}): its status, reason, fixed detail and properties.
+     * Not logged as an error: it is an answer, not a failure.
+     */
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> handleRefusal(ApiRefusal refused, WebRequest request) {
+        return Problems.answer(refused, ((ServletWebRequest) request).getRequest());
+    }
+
     @ExceptionHandler
     ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
         return handleExceptionInternal(

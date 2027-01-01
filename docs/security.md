@@ -130,8 +130,9 @@ real PostgreSQL cover everything below.
   `findAll`. A student's read always includes the user ID (`findByIdAndUserId`,
   `findByReferenceAndUserId`, `...ForOwner(bookingId, userId)`), so another student's booking is
   never found and looks like one that does not exist. Reads without an owner are named
-  `...ForSystem...` and must never get an ID from a student's request. The addresses of part 3.3
-  still have to use them; until then "Every request checks ownership" stays open.
+  `...ForSystem...` and must never get an ID from a student's request. Since part 3.3 the booking
+  and address addresses use only the owner-scoped ones; see
+  [Bookings and addresses today](#bookings-and-addresses-today-part-33).
 - **Booking IDs cannot be guessed.** Internal IDs are random UUIDs; the public Booking ID is
   `ECR-` and 8 characters from `SecureRandom` (40 bits), not a counting number, so it reveals
   neither other bookings nor how many exist.
@@ -199,6 +200,60 @@ same user runs the migrations and uses the tables.
   20 moves racing for the last 2. A move takes the new place before giving back the old one.
 - **Dates are Indian dates,** worked out from the server clock in Asia/Kolkata; tested around
   midnight in India (18:30 UTC).
+
+### Bookings and addresses today (part 3.3)
+
+`BookingController` / `BookingService` and `AddressController` / `AddressService`. Tests over real
+HTTP with PostgreSQL and Redis cover everything below (`BookingEndpointsTest`,
+`AddressEndpointsTest`, `BookingExpiryTest`, and `BookingPaymentFlowTest` with the fake Razorpay).
+The addresses: [backend/README.md](../backend/README.md#bookings-api-part-33).
+
+- **Logged-in users only.** Every address under `/api/v1/bookings` and `/api/v1/addresses` needs a
+  valid access token (named in `SecurityConfiguration`); none is open.
+- **Ownership on every request.** Each read and change takes the caller's user ID and uses only the
+  owner-scoped repository methods (`findByIdAndUserId`, `findByIdAndUserIdForUpdate`,
+  `...ForOwner`). Another student's booking or address answers 404 with exactly the body of a
+  missing one, for reading, changing, pricing and cancelling; the list and its `before` cursor never
+  show or accept another student's bookings. A pick-up or return at another student's saved address
+  (or an archived one) answers 404 `address-not-found`, the same for a missing id, and nothing of
+  that address is copied. Tested for every address.
+- **Choices only, never amounts.** A change accepts add-ons, packing, the note, WhatsApp, the step
+  and the visits; an extra `totalPaise`, `status`, `priceLines` or `discountPaise` is ignored, and
+  the total is always what `PricingEngine` worked out (tested). A draft shows no price at all.
+- **Only the quote reaches AWAITING_PAYMENT**, in one transaction with the price and the slot
+  reservations; a full slot or a refused date rolls everything back. A change of a booking that
+  waits for payment moves it back to DRAFT and releases its places in the same transaction, so a
+  payment is always for the price the student saw. CONFIRMED stays reachable only from the webhook.
+- **No lost updates.** Change, quote and cancel need the `version` the client last read (409
+  `booking-changed` otherwise) and lock the row; 6 changes with the same version at once change it
+  once. Nothing can be changed, priced again or cancelled while a payment is authorised or captured
+  (409 `payment-in-progress`).
+- **Limits that cannot be raced:** 3 open bookings and 10 saved addresses per student, checked under
+  a lock of the student's `users` row (tested with 8 and 6 requests at once); at most one default
+  address, also with 5 switches at once.
+- **Rate limits per user:** 60 changes and 120 reads per minute, bookings and addresses together,
+  refused requests included (`StudentRateLimits`); 429 `too-many-attempts` with `Retry-After`.
+- **Input checked like the database:** dates as `YYYY-MM-DD` within 730 days, then the calendar
+  (past, window, closed, too soon, each with its reason and the visit it is about); texts trimmed,
+  with their lengths and without control characters; a 6-digit PIN code; known ids of items, slots
+  and locations. Errors name the field, never the value.
+- **Expiry cannot cross a payment.** The job claims each booking with `for update skip locked` and
+  locks it with `findForSystemByIdForUpdate` before moving it back to DRAFT and releasing its places;
+  the webhook takes the same lock. A capture after that is refunded in full. A booking with a payment
+  authorised or captured is never expired. Tested with 4 jobs at once and with the job and the webhook
+  at the same moment.
+- **Nothing personal in logs or the audit log.** Logs have ids only; requests and answers that hold
+  an address or a note print as `[hidden]`. The audit events (`BOOKING_CREATED`, `BOOKING_UPDATED`,
+  `BOOKING_QUOTED`, `BOOKING_STATUS_CHANGED`, `BOOKING_CANCELLED`, `BOOKING_EXPIRED`,
+  `ADDRESS_CREATED`, `ADDRESS_UPDATED`, `ADDRESS_ARCHIVED`) hold ids, statuses and totals only.
+  Tested by capturing the log.
+- **Answers show nothing internal:** no Razorpay ids, signatures or keys in a booking, only the
+  status, the kind of method and the amounts of its newest payment.
+
+Known limits: a payment captured for an old price (refunded by the webhook as `total-changed`) stays
+CAPTURED until Razorpay's `refund.processed` arrives, and until then blocks changes, a new payment
+and the expiry of that booking, as part 3.4 already does for a new payment. Part 3.8 attacks the
+whole flow end to end.
 
 ## Payments today
 
@@ -727,8 +782,8 @@ Accepted for now, each with the reason in its section above:
   per phone and per IP; sign-up has its limits since part 2.3; password login per IP and per
   phone or email since part 2.4; since part 2.5, changing the password is limited per user and
   "Forgot password" per client address and per number or email. Every login address of Phase 2
-  is limited; open until the API behind the proxy sees the real client address and the booking
-  addresses have theirs)
+  is limited; since part 3.3 the booking and address addresses are limited per user (60 changes
+  and 120 reads a minute). Open until the API behind the proxy sees the real client address)
 - [ ] Request timeouts (the API closes silent connections; slow uploads are open)
 
 ## OTP and password guessing
@@ -758,13 +813,17 @@ Accepted for now, each with the reason in its section above:
 
 ## Viewing other people's bookings
 
-- [ ] Every request checks ownership (since part 3.0 every read of a booking, address, item, price
+- [x] Every request checks ownership (since part 3.0 every read of a booking, address, item, price
   line, visit or payment for a student takes the owner's user ID, see
-  [Bookings and payments in the database](#bookings-and-payments-in-the-database-part-30); open
-  until the booking addresses of part 3.3 use them)
-- [ ] Random internal IDs instead of counting numbers (users and sessions since part 2.0;
-  bookings, addresses, visits and payments since part 3.0, with a random public Booking ID; open
-  until the booking addresses exist and show only these)
+  [Bookings and payments in the database](#bookings-and-payments-in-the-database-part-30); since
+  part 3.3 every student address that touches a booking, address or payment uses only those reads,
+  and another student's booking or address answers like a missing one, tested for each, see
+  [Bookings and addresses today](#bookings-and-addresses-today-part-33). The dashboard of Phase 4
+  and the staff tools must keep this rule)
+- [x] Random internal IDs instead of counting numbers (users and sessions since part 2.0;
+  bookings, addresses, visits and payments since part 3.0, with a random public Booking ID; since
+  part 3.3 the booking and address addresses show only these. The only counting ids, of the audit
+  log and the webhook log, never leave the server)
 
 ## Price or payment tampering
 
@@ -772,7 +831,8 @@ Accepted for now, each with the reason in its section above:
   as a snapshot and checks that it adds up; since part 3.1 `PricingEngine` works out every amount
   from the student's choices and settings.json, and `QuoteService` stores it, see
   [Prices worked out by the server](#prices-worked-out-by-the-server-part-31); ticked in part 3.8,
-  once the booking addresses accept choices only and the attack tests pass)
+  once the booking addresses accept choices only and the attack tests pass; since part 3.3 they
+  accept choices only and ignore any amount sent, tested in `BookingEndpointsTest`)
 - [ ] Bookings confirmed only by Razorpay's signed webhook (since part 3.0 `BookingStatus` allows
   CONFIRMED only after AWAITING_PAYMENT, and `payment_webhook_events` makes webhooks idempotent;
   since part 3.4 only the webhook with a valid signature confirms, the checkout's answer never does,
@@ -783,10 +843,12 @@ Accepted for now, each with the reason in its section above:
 
 - [ ] Parameterised queries (every query of Phase 2 is: Spring Data, `JdbcClient` with named
   parameters, and Lua scripts in Redis with keys and arguments; the booking repositories of part
-  3.0 are too, including their native statements; open for the booking addresses)
+  3.0 are too, including their native statements, and so are the booking and address addresses
+  of part 3.3; checked end to end in part 3.8)
 - [ ] Input validation and output escaping (the API has the error format for it; every address of
   Phase 2 checks its fields and never repeats a value, and extra fields are ignored; React escapes
-  the pages. Open for the booking addresses)
+  the pages. The booking and address addresses of part 3.3 check every field like the database
+  and never repeat a value; the booking screens (3.5–3.7) remain)
 - [x] Content Security Policy (the API since part 0.8; the website since part 1.9, see
   [The website today](#the-website-today). The admin panel must use the same policy when it is
   built)
@@ -813,4 +875,4 @@ Accepted for now, each with the reason in its section above:
 - [ ] Audit log of every change (`audit_events` and `AuditLog` exist since part 2.0, for
   accounts and sessions only; since part 2.1 sessions write logins, logouts, reused tokens and
   ended sessions; since part 3.0 the log accepts booking, payment and address events, which the
-  booking addresses must write)
+  booking and address addresses write since part 3.3, and payments since part 3.4)

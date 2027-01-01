@@ -204,6 +204,23 @@ app:
     # Pricing (part 3.1), see BookingQuoteProperties: how long a price worked out by the server may
     # be paid; then the booking is priced again.
     quote-valid-for: 30m
+    # The booking addresses (part 3.3), see BookingApiProperties and docs/decisions.md.
+    # Bookings in DRAFT or AWAITING_PAYMENT a student may have at once.
+    max-open-bookings: 3
+    # Saved addresses (not archived) per student.
+    max-addresses: 10
+    # A booking waiting for payment keeps its places this long after its price expired, so a UPI
+    # payment started just before the expiry can still be confirmed; then it goes back to DRAFT.
+    payment-grace: 15m
+    # A draft untouched this long becomes EXPIRED.
+    draft-expires-after: 30d
+    # Per user in any minute, bookings and addresses together.
+    writes-per-user-per-minute: 60
+    reads-per-user-per-minute: 120
+    expiry-job:
+      enabled: true
+      every: 1m
+      batch: 200
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:
