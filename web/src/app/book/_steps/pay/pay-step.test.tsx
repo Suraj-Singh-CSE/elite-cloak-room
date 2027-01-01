@@ -207,7 +207,7 @@ test("the review lists the booking's details and the Booking ID fits", async () 
   ).toBeInTheDocument();
   expect(within(details).getByText("Mattress is double-size")).toBeInTheDocument();
   expect(within(details).getAllByRole("button", { name: /^Edit / })).toHaveLength(5);
-  expect(within(details).getByText(/Editing a step releases this price/)).toBeInTheDocument();
+  expect(within(details).getByText(/Changing something in a step releases this price/)).toBeInTheDocument();
 });
 
 test.each([
@@ -559,14 +559,17 @@ test("Razorpay down or no network: said beside Pay, which can be pressed again",
   await waitFor(() => expect(FakeRazorpay.instances).toHaveLength(1));
 });
 
-test("Edit of a priced booking moves it back to a draft on the server, then opens the step", async () => {
+test("Edit opens the step as it is; the price and places stay until something is changed", async () => {
   const user = userEvent.setup();
   const api = payApi(priced({ version: 6, quoteExpiresAt: inMinutes(30) }));
-  renderPay(allBuilt);
-  await user.click(await screen.findByRole("button", { name: "Edit Items" }));
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/book/${bookingId}/2`));
-  expect(api.callsTo(PATCH)[0]?.body).toEqual({ version: 6, draftStep: 2 });
+  renderPay();
+  await user.click(await screen.findByRole("button", { name: "Edit Pick-up" }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/book/${bookingId}/3`));
+  // No change is sent: the API moves the booking back to DRAFT only with the first real change.
+  expect(api.callsTo(PATCH)).toHaveLength(0);
   expect(api.callsTo(QUOTE)).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "← Back to storage & return" }));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/book/${bookingId}/4`));
 });
 
 test("every section has Edit; the contact has none (the profile comes in Phase 4)", async () => {

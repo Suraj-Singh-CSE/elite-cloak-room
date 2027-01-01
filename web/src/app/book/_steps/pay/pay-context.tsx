@@ -104,7 +104,7 @@ type PayValue = {
   /** After "waiting": reads the booking again and waits some more. */
   checkAgain: () => void;
   dismiss: () => void;
-  /** Edit of a section: moves a priced booking back to DRAFT on the server, then opens the step. */
+  /** Edit of a section: opens the step (a change there moves a priced booking back to DRAFT). */
   edit: (step: DraftStep) => Promise<void>;
   canEdit: (step: DraftStep) => boolean;
 };
@@ -119,7 +119,7 @@ export function usePay(): PayValue {
 
 export function PayProvider({ children }: { step: DraftStep; children: ReactNode }) {
   const { text } = useBookingSetup();
-  const { booking, registry, refresh, update, goTo } = useBookingFlow();
+  const { booking, registry, refresh, goTo } = useBookingFlow();
   const [quote, setQuote] = useState<QuoteState>({ kind: "ready" });
   const [phase, setPhase] = useState<PayPhase>(() =>
     paymentOnItsWay(booking) ? { kind: "confirming" } : { kind: "idle" },
@@ -137,8 +137,6 @@ export function PayProvider({ children }: { step: DraftStep; children: ReactNode
   const quotedVersion = useRef<number | null>(null);
   const quoteConflicts = useRef(0);
   const failure = useRef<FailureCategory | null>(null);
-  /** true while Edit moves the booking back to a draft: it must not be priced again on the way out. */
-  const leaving = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -180,7 +178,7 @@ export function PayProvider({ children }: { step: DraftStep; children: ReactNode
 
   // A draft that reaches step 5 is priced at once: that holds its time slots for 30 minutes.
   useEffect(() => {
-    if (booking.status !== "DRAFT" || leaving.current) return;
+    if (booking.status !== "DRAFT") return;
     if (quotedVersion.current === booking.version) return;
     quotedVersion.current = booking.version;
     void runQuote();
@@ -333,36 +331,11 @@ export function PayProvider({ children }: { step: DraftStep; children: ReactNode
   const edit = useCallback(
     async (step: DraftStep) => {
       if (busy.current || !canEdit(step)) return;
-      busy.current = true;
-      leaving.current = true;
-      setError(null);
-      let left = false;
-      try {
-        if (bookingRef.current.status === "AWAITING_PAYMENT") {
-          // Any change moves a priced booking back to DRAFT and releases its slots (the API).
-          try {
-            await update({ draftStep: step });
-          } catch (caught) {
-            const apiError = asApiError(caught);
-            if (apiError.reason === "payment-in-progress") setPhase({ kind: "confirming" });
-            else setError(apiError);
-            return;
-          }
-        }
-        left = await goTo(step);
-      } finally {
-        busy.current = false;
-        if (!left) {
-          leaving.current = false;
-          // Still here, but a draft now: price it again.
-          if (bookingRef.current.status === "DRAFT") {
-            quotedVersion.current = bookingRef.current.version;
-            void runQuote();
-          }
-        }
-      }
+      // The step opens as it is; a change there moves a priced booking back to DRAFT (the API)
+      // and releases its price and places, and coming back here prices it again.
+      await goTo(step);
     },
-    [canEdit, goTo, runQuote, update],
+    [canEdit, goTo],
   );
 
   const value = useMemo<PayValue>(

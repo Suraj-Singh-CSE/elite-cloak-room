@@ -22,7 +22,7 @@ export const bookingPayText = {
   lead: "Check your booking details, then pay securely.",
   detailsTitle: "Your booking details",
   editNote:
-    "Editing a step releases this price and your held time slot; we work out the price again when you come back here.",
+    "Changing something in a step releases this price and your held time slot; we work out the price again when you come back here.",
   edit: "Edit",
   editLabel: "Edit {section}",
   rowPlan: "Plan",

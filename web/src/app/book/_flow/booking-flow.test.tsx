@@ -454,8 +454,20 @@ test("a step whose earlier steps are not done leads back to the nearest one that
   expect(screen.queryByText(/placeholder/)).not.toBeInTheDocument();
 });
 
-test("a booking waiting for payment opens step 5 from any step", async () => {
-  bookingApi(priced());
+test("a booking waiting for payment opens an earlier step by address, without a change", async () => {
+  const api = bookingApi(priced());
+  renderStep("2");
+  expect(await screen.findByRole("heading", { level: 1, name: "Your items & add-ons" })).toBeInTheDocument();
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(api.callsTo(PATCH)).toHaveLength(0);
+});
+
+test("a booking with a payment on its way opens step 5 from any step", async () => {
+  bookingApi(
+    priced({
+      payment: { status: "CAPTURED", method: "UPI", amountPaise: 85700, refundedPaise: 0, capturedAt: null },
+    }),
+  );
   renderStep("2");
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/5`));
   expect(screen.queryByRole("button", { name: /Add one/ })).not.toBeInTheDocument();

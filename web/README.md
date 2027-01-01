@@ -308,7 +308,9 @@ in the sitemap, and in `builtRoutes`, so "Book Now" links are preloaded.
 - 3.7 (built): `_steps/pay-step.tsx` (C5, with an `Aside` and a `Provider`) and
   `_steps/confirmation.tsx` (C6), see [Step 5 · Review & pay](#step-5--review--pay).
 
-**What each booking shows** (`screenFor`): a DRAFT shows its steps; AWAITING_PAYMENT goes to step 5;
+**What each booking shows** (`screenFor`): a DRAFT shows its steps; AWAITING_PAYMENT shows step 5,
+or an earlier step opened by address (C5's Edit; a change there makes it a DRAFT again), and step 5
+only while a payment is on its way;
 CONFIRMED and later the confirmation (`/book/<id>/confirmed`); CANCELLED and EXPIRED say so and offer
 a new booking. (The read-only "waiting for payment" and "confirmed" cards of `step-screen.tsx` remain
 for a registry whose step 5 or confirmation is not built.)
@@ -456,9 +458,10 @@ startPayment errors: payments-unavailable ──► unavailable · payment-in-pr
   does nothing; a second `startPayment` gives back the same open order. Opening step 5 while the
   booking has a payment AUTHORIZED or CAPTURED (a reload during the wait) goes straight to
   "Confirming…".
-- **Edit** of a priced booking sends `update({ draftStep })`: the API moves it back to DRAFT and
-  releases its time slots (the card says so), then the step opens. It is not priced again on the way
-  out; coming back to step 5 prices it again. Edit shows only for steps that can be opened.
+- **Edit** opens the step as it is (no change is sent). A priced booking (AWAITING_PAYMENT) may open
+  its earlier steps by address (`screenFor`), unless a payment is on its way; the first change there
+  moves it back to DRAFT on the server and releases its price and time slots (the card says so), and
+  coming back to step 5 prices it again. Edit shows only for steps that can be opened.
 - **Pricing errors** (C9): `slot-full` and the other `slot-*` errors say why, with "Choose another
   time slot" to step 3 (`error.visit` PICKUP) or step 4 (RETURN); `pickup-required` to step 3;
   `booking-changed` loads the booking and prices the new version (at most twice); others offer
@@ -489,7 +492,7 @@ Differences from the design, and why:
   `cancellation.refundWorkingDays` is confirmed.
 - **The contact row** shows the masked number from `/me` and has no Edit (the profile is Phase 4).
   The review also lists the note for the team, with Edit to step 2.
-- **A note under "Your booking details"** says that Edit releases the price and the time slot.
+- **A note under "Your booking details"** says that a change releases the price and the time slot.
 - **The countdown** ("Price and time slot held for …") and the expired state are not in the design.
 - **C6**: "We've sent the details to your WhatsApp and email" and "We'll remind you a day before"
   are not shown, because no messages are sent yet; "Keep your Booking ID handy" and "Be there at your
