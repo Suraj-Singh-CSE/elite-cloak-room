@@ -460,10 +460,10 @@ test("a booking waiting for payment opens step 5 from any step", async () => {
   expect(screen.queryByRole("button", { name: /Add one/ })).not.toBeInTheDocument();
 });
 
-test("a confirmed booking says so; a cancelled one offers a new booking", async () => {
+test("a confirmed booking goes to its confirmation; a cancelled one offers a new booking", async () => {
   const api = bookingApi(priced({ status: "CONFIRMED" }));
   const { unmount } = renderStep("5");
-  expect(await screen.findByRole("heading", { name: "This booking is confirmed" })).toBeInTheDocument();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/book/${bookingId}/confirmed`));
   unmount();
   api.stored = draft({ status: "CANCELLED" });
   renderStep("1");
