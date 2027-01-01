@@ -1,3 +1,4 @@
-# Gives every Spring test a PostgreSQL database: see TestDatabase.
+# Gives every Spring test a PostgreSQL database (see TestDatabase) and a random JWT_SECRET.
 org.springframework.test.context.ContextCustomizerFactory=\
-com.elitecloakroom.api.database.TestDatabaseContextCustomizerFactory
+com.elitecloakroom.api.database.TestDatabaseContextCustomizerFactory,\
+com.elitecloakroom.api.security.TestJwtSecretContextCustomizerFactory

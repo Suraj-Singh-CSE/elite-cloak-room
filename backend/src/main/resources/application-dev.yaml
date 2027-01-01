@@ -10,6 +10,9 @@ spring:
 app:
   web-origins: ${WEB_ORIGIN:http://localhost:3000}
   hsts: false
+  auth:
+    # Without JWT_SECRET, a new random key at every start. Logins end when the API restarts.
+    random-jwt-secret: true
 
 springdoc:
   api-docs:
