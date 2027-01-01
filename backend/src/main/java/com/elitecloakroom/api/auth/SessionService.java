@@ -34,9 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       requests with the same token exactly one wins. The other comes within {@code
  *       app.auth.refresh-reuse-grace} (5 seconds) of the rotation and is refused without ending the
  *       family, which would log out the winner, too.
- *   <li><b>Accounts.</b> A refresh is refused while the account is not {@code ACTIVE} or is locked
- *       until a time in the future. A {@code LOCKED} or {@code DISABLED} account also loses the
- *       family; a lock that runs out by itself does not end it.
+ *   <li><b>Accounts.</b> A refresh is refused when the account is not {@code ACTIVE}; a {@code
+ *       LOCKED} or {@code DISABLED} account also loses the family. {@code locked_until} (the
+ *       cool-down after wrong passwords) is ignored here: it only stops new password logins, which
+ *       the login addresses check. Otherwise anyone who types wrong passwords for a phone number
+ *       could log its owner out of the devices they are already logged in on.
  * </ul>
  */
 @Service
@@ -71,13 +73,14 @@ public class SessionService {
      *
      * @param userAgent the User-Agent header, or {@code null}
      * @param ip the address of the client, or {@code null}
-     * @throws IllegalStateException if the account may not log in; check that before
+     * @throws IllegalStateException if the account is not {@code ACTIVE}. A cool-down ({@code
+     *     locked_until}) is for the login address to check, for the method it applies to
      */
     @Transactional
     public IssuedTokens create(UserAccount user, String userAgent, InetAddress ip) {
         Objects.requireNonNull(user, "user");
         Instant now = clock.instant();
-        if (!mayLogIn(user, now)) {
+        if (!isActive(user)) {
             throw new IllegalStateException("The account may not log in");
         }
         String token = RefreshTokens.generate();
@@ -123,8 +126,8 @@ public class SessionService {
             throw new RefreshTokenRejectedException(Reason.EXPIRED);
         }
         Optional<UserAccount> found = users.findById(current.getUserId());
-        if (found.isEmpty() || !mayLogIn(found.get(), now)) {
-            if (found.isPresent() && found.get().getStatus() != UserStatus.ACTIVE) {
+        if (found.isEmpty() || !isActive(found.get())) {
+            if (found.isPresent()) {
                 endFamily(current, RevokeReason.ACCOUNT_LOCKED, userAgent, ip);
             }
             throw new RefreshTokenRejectedException(Reason.ACCOUNT_NOT_ACTIVE);
@@ -223,10 +226,9 @@ public class SessionService {
         return ended;
     }
 
-    /** Active and not locked until a time in the future. */
-    private static boolean mayLogIn(UserAccount user, Instant now) {
-        return user.getStatus() == UserStatus.ACTIVE
-                && (user.getLockedUntil() == null || !user.getLockedUntil().isAfter(now));
+    /** {@code ACTIVE}. {@code locked_until} does not count: see the class comment. */
+    private static boolean isActive(UserAccount user) {
+        return user.getStatus() == UserStatus.ACTIVE;
     }
 
     private RefreshTokenRejectedException refuseEnded(

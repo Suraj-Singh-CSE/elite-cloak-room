@@ -17,7 +17,9 @@ import com.elitecloakroom.api.user.UserAccountRepository;
 import com.elitecloakroom.api.user.UserRole;
 import com.elitecloakroom.api.user.UserStatus;
 import java.net.InetAddress;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -281,19 +283,16 @@ class SessionServiceTest {
     }
 
     @Test
-    void aTemporaryLockRefusesRefreshUntilItRunsOut() {
+    void aCoolDownAfterWrongPasswordsDoesNotEndOrBlockSessions() {
         IssuedTokens tokens = service.create(user, AGENT, ip);
-        jdbc.sql("update users set locked_until = ? where id = ?")
-                .param(java.sql.Timestamp.from(clock.instant().plus(Duration.ofMinutes(15))))
-                .param(user.getId())
-                .update();
+        lockUntil(clock.instant().plus(Duration.ofMinutes(15)));
 
-        assertRejected(
-                () -> service.rotate(tokens.refreshToken(), AGENT, ip), Reason.ACCOUNT_NOT_ACTIVE);
-        assertThat(sessions.findById(tokens.sessionId()).orElseThrow().getRevokedAt()).isNull();
+        IssuedTokens next = service.rotate(tokens.refreshToken(), AGENT, ip);
+        assertThat(sessions.findById(next.sessionId()).orElseThrow().getRevokedAt()).isNull();
 
-        clock.advance(Duration.ofMinutes(15));
-        assertThat(service.rotate(tokens.refreshToken(), AGENT, ip)).isNotNull();
+        // A login method that was checked may still start a session; the login address decides.
+        UserAccount coolingDown = users.findById(user.getId()).orElseThrow();
+        assertThat(service.create(coolingDown, AGENT, ip)).isNotNull();
     }
 
     @Test
@@ -375,6 +374,13 @@ class SessionServiceTest {
         List<AuditEvent> events =
                 audit.findByUserIdOrderByCreatedAtDescIdDesc(user.getId(), Limit.of(1));
         assertThat(events.getFirst().getDetail()).contains("PASSWORD_CHANGED", "\"count\": 2");
+    }
+
+    private void lockUntil(Instant until) {
+        jdbc.sql("update users set locked_until = ? where id = ?")
+                .param(Timestamp.from(until))
+                .param(user.getId())
+                .update();
     }
 
     private void setStatus(UserStatus status) {

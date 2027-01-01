@@ -32,6 +32,7 @@ Newest entries go at the bottom of each table.
 | 2027-01-01 | Access tokens are signed with HS256 (one shared key), not RS256 or EdDSA | The API both signs and checks its tokens; no other service checks them. One secret is simpler to keep and to change (`JWT_SECRET_PREVIOUS` and `kid`), and asymmetric keys would add a key pair and a JWKS address for nothing. Change to an asymmetric key when another service must check tokens without being able to make them |
 | 2027-01-01 | CSRF: the refresh cookie is checked by `Origin` and `SameSite=Strict`, not by Spring's CSRF tokens | Only two addresses read the cookie, and browsers always send `Origin` with a `POST`. Tokens would need another cookie and a header on every call of the website |
 | 2027-01-01 | Rotating a refresh token keeps the end of the login (30 days) | A stolen token cannot be kept alive forever by refreshing it; students log in again once a month |
+| 2027-01-01 | The cool-down after wrong passwords (`locked_until`) stops only new password logins, never a refresh or an existing session | Anyone can type wrong passwords for someone's phone number; that must not log the owner out. Status `LOCKED` or `DISABLED` does end every session |
 | 2027-01-01 | A rotated refresh token that comes back within 5 seconds is refused without ending the login | Two tabs refreshing at once would otherwise log the user out. A thief gains nothing in those seconds: the token is refused either way |
 
 ## Open

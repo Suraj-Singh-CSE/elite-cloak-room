@@ -128,8 +128,10 @@ themselves (parts 2.3 and 2.4), OTP codes and rate limits (part 2.2). Tests cove
   requests with the same token exactly one wins; the other arrives within 5 seconds of the
   rotation and is refused without ending the login, so two tabs that refresh at once do not log
   the user out. Unknown, expired and ended tokens get the same 401.
-- **Accounts:** a refresh is refused while the account is not `ACTIVE` or `locked_until` is in
-  the future. `LOCKED` and `DISABLED` also end the login; a lock that runs out by itself does not.
+- **Accounts:** a refresh is refused when the account is not `ACTIVE`; `LOCKED` and `DISABLED`
+  also end the login. `locked_until`, the cool-down after wrong passwords, does not stop a
+  refresh: it only stops new password logins (part 2.5). Otherwise anyone could type wrong
+  passwords for a phone number and log its owner out of every device.
 - **The cookie** and CSRF: see [CSRF](#csrf). The refresh token is never in a response body, an
   error or the log; tests capture the log to check it.
 - **Logout** ends the login of the cookie and deletes the cookie. It answers 204 every time.
