@@ -33,6 +33,19 @@ public final class ClientIp {
     }
 
     /**
+     * The same, for records that may do without an address, such as a session or an audit row.
+     *
+     * @return the address, or {@code null} if the server does not know it
+     */
+    public static InetAddress ofOrNull(HttpServletRequest request) {
+        try {
+            return of(request);
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
+    }
+
+    /**
      * @throws IllegalArgumentException if the text is not an IP address
      */
     public static InetAddress parse(String address) {

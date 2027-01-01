@@ -1,6 +1,6 @@
 package com.elitecloakroom.api.auth;
 
-import com.elitecloakroom.api.web.ClientAddress;
+import com.elitecloakroom.api.web.ClientIp;
 import com.elitecloakroom.api.web.ProblemWriter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -67,7 +67,7 @@ public class AuthController {
                 sessions.rotate(
                         RefreshCookie.read(request),
                         request.getHeader(HttpHeaders.USER_AGENT),
-                        ClientAddress.of(request));
+                        ClientIp.ofOrNull(request));
         RefreshCookie.set(
                 response,
                 tokens.refreshToken(),
@@ -86,7 +86,7 @@ public class AuthController {
         sessions.logout(
                 RefreshCookie.read(request),
                 request.getHeader(HttpHeaders.USER_AGENT),
-                ClientAddress.of(request));
+                ClientIp.ofOrNull(request));
         RefreshCookie.clear(response);
         return ResponseEntity.noContent().build();
     }
