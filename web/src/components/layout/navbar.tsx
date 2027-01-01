@@ -15,6 +15,11 @@ export type NavbarProps = {
   socialLinks: ReactNode;
   /** The logged-in student and what Logout does. Leave it out to show "Login / Sign up". */
   account?: AccountProps;
+  /**
+   * The login is still being checked: "Login / Sign up" keeps its place but is hidden, so a
+   * logged-in student does not see it flash before the account menu.
+   */
+  accountPending?: boolean;
   /** Shows the bell. The number is hidden at 0. */
   notificationCount?: number;
   /** Default: site. dashboard has a white background and a line under it. */
@@ -24,6 +29,7 @@ export type NavbarProps = {
 export function Navbar({
   socialLinks,
   account,
+  accountPending = false,
   notificationCount,
   variant = "site",
 }: NavbarProps) {
@@ -52,7 +58,10 @@ export function Navbar({
               <NotificationLink count={notificationCount} />
             </div>
           )}
-          <div className="max-lg:hidden">
+          <div
+            className={cn("max-lg:hidden", accountPending && !account && "invisible")}
+            aria-hidden={(accountPending && !account) || undefined}
+          >
             {account ? (
               <AccountMenu {...account} />
             ) : (

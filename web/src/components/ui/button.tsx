@@ -1,5 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import NextLink from "next/link";
+import { AuthAwareLink } from "@/components/auth/auth-aware-link";
+import { needsLogin } from "@/lib/auth-links";
 import { cn } from "@/lib/cn";
 import { linkTarget } from "@/lib/link-target";
 import { prefetchFor } from "@/lib/routes";
@@ -183,7 +185,8 @@ export function Button({
 
 /**
  * A link that looks like a button. Use it to go to a page; use Button to do something. Without
- * `prefetch`, it preloads only pages that are built; see `prefetchFor`.
+ * `prefetch`, it preloads only pages that are built; see `prefetchFor`. A link to a page that needs a
+ * login, such as /book, takes visitors to `/login?next=/book` (see `needsLogin`).
  */
 export function ButtonLink({
   variant,
@@ -195,8 +198,10 @@ export function ButtonLink({
   children,
   ...props
 }: ButtonLinkProps) {
+  // "Book Now" and other pages that need a login go through /login for visitors.
+  const LinkComponent = needsLogin(props.href) ? AuthAwareLink : NextLink;
   return (
-    <NextLink
+    <LinkComponent
       {...props}
       prefetch={props.prefetch === undefined ? prefetchFor(props.href) : props.prefetch}
       {...linkTarget(props)}
@@ -205,6 +210,6 @@ export function ButtonLink({
       <ButtonLabel size={size} leadingIcon={leadingIcon} trailingIcon={trailingIcon}>
         {children}
       </ButtonLabel>
-    </NextLink>
+    </LinkComponent>
   );
 }
