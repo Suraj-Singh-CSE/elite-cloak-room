@@ -122,6 +122,19 @@ app:
     sender: disabled
     allow-log-sender: false
 
+  # Changing and resetting a password. See AccountProperties and docs/security.md. Asking for a reset
+  # code uses the limits of app.otp above, for known and unknown numbers alike.
+  account:
+    change-per-user: 5
+    change-window: 15m
+    verify-per-ip-per-hour: 30
+    verify-per-identifier-per-hour: 10
+    reset-per-ip-per-hour: 20
+    ticket-valid-for: 10m
+    # Asking for and checking a reset code take at least this long, so the extra work for a known
+    # number does not show in the time of the answer.
+    minimum-answer-time: 400ms
+
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:
   api-docs:
