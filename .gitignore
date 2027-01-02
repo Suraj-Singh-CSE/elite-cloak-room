@@ -27,6 +27,9 @@ hs_err_pid*
 .data/
 *.dump
 
+# Written by the deploy workflow, never committed
+deploy/staging/auth.caddy
+
 # Infrastructure state
 .terraform/
 *.tfstate

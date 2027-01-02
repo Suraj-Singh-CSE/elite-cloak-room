@@ -38,6 +38,10 @@ class BusinessSettingsReaderTest {
         assertThat(settings.business().timeZone()).hasToString("Asia/Kolkata");
         assertThat(settings.items()).isNotEmpty();
         assertThat(settings.visits().timeSlots().getFirst().start()).isInstanceOf(LocalTime.class);
+        assertThat(settings.visits().slotCapacity()).isEqualTo(10);
+        assertThat(settings.unconfirmed())
+                .extracting(BusinessSettings.Unconfirmed::path)
+                .contains("visits.slotCapacity");
         assertThatExceptionOfType(UnsupportedOperationException.class)
                 .isThrownBy(() -> settings.items().clear());
     }
@@ -68,6 +72,9 @@ class BusinessSettingsReaderTest {
                     "size": "standard"      | "size": "huge"           | items[0].size: Cannot deserialize
                     "start": "09:00"        | "start": "9 AM"          | visits.timeSlots[0].start: Cannot deserialize
                     "packing": false        | "packing": "false"       | features.packing: Cannot coerce String
+                    "slotCapacity": \\d+    | "slotCapacity": 0        | visits.slotCapacity: must be greater than or equal to 1
+                    "slotCapacity": \\d+    | "slotCapacity": 1001     | visits.slotCapacity: must be less than or equal to 1000
+                    ,\\s+"slotCapacity": \\d+ |                        | visits.slotCapacity: Missing creator property 'slotCapacity'
                     "currency": "INR"       | "currency": "USD"        | business.currency: Cannot deserialize
                     Asia/Kolkata            | UTC                      | business: Cannot construct
                     """)

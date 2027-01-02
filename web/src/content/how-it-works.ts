@@ -43,7 +43,8 @@ function choosePlan(): string {
 }
 
 export type StepText = {
-  id: string;
+  /** The same four steps as on the home page; also picks the illustration. */
+  id: "book" | "pick-up" | "store" | "drop-off";
   title: string;
   description: string;
   points: string[];
@@ -94,9 +95,6 @@ export const steps: StepText[] = [
     illustration: "A delivery rider bringing a parcel back to the hostel",
   },
 ];
-
-/** Shown in place of each illustration until the artwork is licensed for this repository. */
-export const illustrationPlaceholder = "Illustration";
 
 export const whatWeStore = {
   title: "What we",

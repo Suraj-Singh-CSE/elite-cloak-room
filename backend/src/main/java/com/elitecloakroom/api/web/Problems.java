@@ -2,8 +2,11 @@ package com.elitecloakroom.api.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 
 /**
  * Builds the body of every error answer (RFC 9457). The text depends only on the status, so an
@@ -23,6 +26,28 @@ public final class Problems {
         problem.setInstance(URI.create("urn:uuid:" + requestId));
         problem.setProperty("requestId", requestId);
         return problem;
+    }
+
+    /** The answer of an {@link ApiRefusal}: its status, reason, detail, properties and wait. */
+    public static ResponseEntity<ProblemDetail> answer(
+            ApiRefusal refused, HttpServletRequest request) {
+        ProblemDetail problem = create(refused.status(), request);
+        if (refused.detail() != null) {
+            problem.setDetail(refused.detail());
+        }
+        if (refused.reason() != null) {
+            problem.setProperty("reason", refused.reason().key());
+        }
+        refused.properties().forEach(problem::setProperty);
+        ResponseEntity.BodyBuilder answer =
+                ResponseEntity.status(refused.status())
+                        .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (refused.retryAfter() != null) {
+            long seconds = Math.max(1, refused.retryAfter().toSeconds());
+            problem.setProperty("retryAfter", seconds);
+            answer.header(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+        }
+        return answer.body(problem);
     }
 
     private static String detail(HttpStatus status) {

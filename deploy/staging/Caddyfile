@@ -1,0 +1,59 @@
+# Caddy on the staging server: the one public address, https://{$STAGING_HOST}/.
+#
+#   https://<host>/api/...  -> the API (container api, port 8080)
+#   https://<host>/...      -> the website (container web, port 3000)
+#
+# One origin for both, so the refresh cookie (SameSite=Strict) and the Origin check of the API work
+# on a free address such as <ip>.sslip.io. Caddy gets the certificate from Let's Encrypt by itself
+# and redirects HTTP to HTTPS. How to deploy: docs/deploy-staging.md.
+
+{
+	# Nobody changes the configuration at run time; a new one comes with a new deployment.
+	admin off
+	servers {
+		# HTTP/3 would need UDP 443 in every firewall. HTTP/1.1 and HTTP/2 are enough here.
+		protocols h1 h2
+		# A client that sends slowly is cut off here, not in the API (docs/security.md).
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+		# No trusted_proxies: nothing is in front of Caddy, so the client address is the address of
+		# the connection, and an X-Forwarded-For sent by a client is replaced, never passed on.
+	}
+}
+
+{$STAGING_HOST} {
+	encode zstd gzip
+
+	# The API refuses more than 64 KB itself; the website takes no uploads.
+	request_body {
+		max_size 1MB
+	}
+
+	header {
+		# After the answer of the website or the API, so these win over theirs.
+		defer
+		# One day only and without preload: staging may move to another address.
+		Strict-Transport-Security "max-age=86400"
+		# Never in search results, for every file (the pages also say so, see web/src/lib/staging.ts).
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# An optional password for the whole site, written by the deploy workflow: empty unless
+	# STAGING_BASIC_AUTH_HASH is set. Razorpay's webhook and the health check stay open.
+	import /etc/caddy/auth.caddy
+
+	# The API ignores X-Forwarded-* (docs/security.md). Caddy sets its own X-Forwarded-For, -Proto and
+	# -Host and drops those that a client sent. Nothing is cached: every page has its own CSP nonce.
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

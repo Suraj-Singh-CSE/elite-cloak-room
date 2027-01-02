@@ -62,6 +62,17 @@ public class UserAccount {
     @Column(nullable = false)
     private boolean whatsappUpdates;
 
+    @Column(nullable = false)
+    private boolean emailReceipts = true;
+
+    @Column(nullable = false)
+    private boolean smsReminders;
+
+    @Column(nullable = false)
+    private boolean offersAndReferrals;
+
+    private Instant preferencesUpdatedAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -145,6 +156,17 @@ public class UserAccount {
         return whatsappUpdates;
     }
 
+    /** The four notification toggles of D7. */
+    public NotificationPreferences getNotificationPreferences() {
+        return new NotificationPreferences(
+                whatsappUpdates, emailReceipts, smsReminders, offersAndReferrals);
+    }
+
+    /** When a notification toggle was last changed, or {@code null} if never since sign-up. */
+    public Instant getPreferencesUpdatedAt() {
+        return preferencesUpdatedAt;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -193,9 +215,29 @@ public class UserAccount {
         touch(now);
     }
 
+    /** At sign-up: the box of step 3. Later changes go through {@link #changePreferences}. */
     public void changeWhatsappUpdates(boolean wanted, Instant now) {
         this.whatsappUpdates = wanted;
         touch(now);
+    }
+
+    /**
+     * Sets the notification toggles of D7 (all four at once) and records when they changed, also in
+     * {@code updated_at}.
+     *
+     * @return whether anything changed; if not, nothing is touched
+     */
+    public boolean changePreferences(NotificationPreferences preferences, Instant now) {
+        if (preferences.equals(getNotificationPreferences())) {
+            return false;
+        }
+        this.whatsappUpdates = preferences.whatsappUpdates();
+        this.emailReceipts = preferences.emailReceipts();
+        this.smsReminders = preferences.smsReminders();
+        this.offersAndReferrals = preferences.offersAndReferrals();
+        this.preferencesUpdatedAt = Objects.requireNonNull(now, "now");
+        touch(now);
+        return true;
     }
 
     /**

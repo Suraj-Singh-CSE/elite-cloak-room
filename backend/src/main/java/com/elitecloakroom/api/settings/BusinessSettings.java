@@ -54,6 +54,27 @@ public record BusinessSettings(
         unconfirmed = immutable(unconfirmed);
     }
 
+    /** The same settings with other feature switches, for the staging overrides (Deployment). */
+    public BusinessSettings withFeatures(Features newFeatures) {
+        return new BusinessSettings(
+                business,
+                contact,
+                support,
+                locations,
+                itemPrices,
+                items,
+                plans,
+                packing,
+                storage,
+                visits,
+                discounts,
+                cancellation,
+                tax,
+                damageCover,
+                newFeatures,
+                unconfirmed);
+    }
+
     /** Unlike List.copyOf, lets null through, so that validation can say where it is. */
     private static <T> List<T> immutable(List<T> list) {
         return list == null ? null : Collections.unmodifiableList(new ArrayList<>(list));
@@ -196,7 +217,8 @@ public record BusinessSettings(
             @Min(1) int freeFromDaysAhead,
             @Min(0) Long shortNoticePaise,
             @Min(0) long sameDayPaise,
-            @Min(0) int freeRescheduleHours) {
+            @Min(0) int freeRescheduleHours,
+            @Min(1) @Max(1000) int slotCapacity) {
 
         public Visits {
             timeSlots = immutable(timeSlots);

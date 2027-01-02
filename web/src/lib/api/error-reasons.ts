@@ -22,6 +22,30 @@ export const errorReasons = [
   "account-not-active",
   "login-ended",
   "password-rules",
+  // Payments (part 3.4)
+  "payments-unavailable",
+  "payment-provider-unavailable",
+  "booking-not-payable",
+  "quote-expired",
+  "payment-in-progress",
+  "payment-not-verified",
+  // Bookings and addresses (part 3.3)
+  "booking-changed",
+  "booking-not-editable",
+  "booking-not-cancellable",
+  "plan-not-available",
+  "location-not-available",
+  "too-many-drafts",
+  "too-many-addresses",
+  "address-not-found",
+  "add-on-not-available",
+  "packing-not-available",
+  "pickup-required",
+  "slot-full",
+  "slot-past",
+  "slot-outside-window",
+  "slot-closed",
+  "slot-too-soon",
 ] as const;
 
 export type ErrorReason = (typeof errorReasons)[number];

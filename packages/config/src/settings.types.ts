@@ -150,6 +150,8 @@ export type Settings = {
     sameDayPaise: number;
     /** A slot can be changed free of charge until this many hours before it starts. */
     freeRescheduleHours: number;
+    /** How many pick-ups, and separately how many returns, the team can do in one time slot on one day. A slot is full when this many are booked. */
+    slotCapacity: number;
   };
   /** Ways to pay less. */
   discounts: {

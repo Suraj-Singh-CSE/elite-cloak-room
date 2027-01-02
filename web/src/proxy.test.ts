@@ -35,3 +35,21 @@ test("the policy lets pages call the API of NEXT_PUBLIC_API_URL (default: localh
   );
   expect(policy).toContain("connect-src 'self' http://localhost:8080;");
 });
+
+test("step 5 and the confirmation get Razorpay's checkout origins, with the nonce kept", () => {
+  for (const path of [
+    "/book/3f2b8c1e-0000-4000-8000-00000000b001/5",
+    "/book/3f2b8c1e-0000-4000-8000-00000000b001/confirmed",
+  ]) {
+    const policy = proxy(new NextRequest(`http://localhost:3000${path}`)).headers.get(
+      "content-security-policy",
+    );
+    expect(policy).toMatch(
+      /script-src 'self' 'nonce-[A-Za-z0-9+/]{22}==' 'strict-dynamic' https:\/\/checkout\.razorpay\.com;/,
+    );
+    expect(policy).toContain(
+      "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com;",
+    );
+    expect(policy).not.toContain("'unsafe-inline' https://checkout");
+  }
+});

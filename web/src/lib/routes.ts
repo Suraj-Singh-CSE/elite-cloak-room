@@ -52,7 +52,8 @@ export const sitemapRoutes: ReadonlySet<string> = new Set([
  * The pages that exist, so links to them are preloaded. When a page is built, add its address here;
  * until then, links to it are not preloaded, because that would only load a 404. A page that should
  * not be found in search engines (with `noindex` in `pageMetadata`) goes only here, not in
- * `sitemapRoutes`, like sign-up, "Welcome", the login and "Forgot password".
+ * `sitemapRoutes`, like sign-up, "Welcome", the login, "Forgot password" and the booking flow (/book;
+ * the addresses below it hold a booking's id and are never linked to from the public pages).
  */
 export const builtRoutes: ReadonlySet<string> = new Set([
   ...sitemapRoutes,
@@ -61,6 +62,7 @@ export const builtRoutes: ReadonlySet<string> = new Set([
   routes.login,
   routes.forgotPassword,
   routes.accountPassword,
+  routes.book,
 ]);
 
 /** The page address of a link on this site, without "?" and "#": "/pricing#faq" is "/pricing". */

@@ -99,3 +99,196 @@ jobs:
       - name: Stop them and delete the data
         if: always()
         run: docker compose down --volumes
+
+  # Not required checks: they guard the staging deployment (docs/deploy-staging.md), which the
+  # Deploy staging workflow builds for arm64. Here on amd64, without pushing anything.
+  staging-files:
+    name: Staging files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the scripts
+        run: |
+          command -v shellcheck > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          for script in deploy/staging/*.sh backend/docker/*.sh; do
+            bash -n "$script"
+            shellcheck "$script"
+          done
+      - name: Check the compose file with the settings the workflow writes
+        env:
+          # Obviously fake values, made in this run: only the shape is checked.
+          STAGING_HOST: staging.example.org
+          IMAGE_PREFIX: ghcr.io/example/elite-cloak-room
+          IMAGE_TAG: "0000000000000000000000000000000000000000"
+          SPRING_DATASOURCE_URL: jdbc:postgresql://db.example.org/app?sslmode=require
+          SPRING_DATASOURCE_USERNAME: app
+          APP_STAGING_FEATURE_OVERRIDES: onlinePayment
+        run: |
+          umask 077
+          for name in SPRING_DATASOURCE_PASSWORD REDIS_PASSWORD APP_PEPPER; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+          done
+          JWT_SECRET="$(openssl rand -base64 32)"
+          echo "::add-mask::$JWT_SECRET"
+          export JWT_SECRET
+          bash deploy/staging/write-env.sh > "$RUNNER_TEMP/staging.env"
+          bash deploy/staging/write-auth.sh > deploy/staging/auth.caddy
+          docker compose --env-file "$RUNNER_TEMP/staging.env" --file deploy/staging/compose.staging.yaml config --quiet
+          # Only Caddy publishes ports, and only 80 and 443.
+          published="$(docker compose --env-file "$RUNNER_TEMP/staging.env" --file deploy/staging/compose.staging.yaml config --format json \
+            | jq -c '[.services | to_entries[] | select(.value.ports) | {(.key): [.value.ports[].published]}]')"
+          echo "Published: $published"
+          test "$published" = '[{"caddy":["80","443"]}]'
+          # A value that could break out of its line is refused.
+          if SPRING_DATASOURCE_PASSWORD="a'b" bash deploy/staging/write-env.sh > /dev/null 2>&1; then
+            echo "::error::write-env.sh accepted a single quote."
+            exit 1
+          fi
+          if RAZORPAY_KEY_ID=rzp_live_example bash deploy/staging/write-env.sh > /dev/null 2>&1; then
+            echo "::error::write-env.sh accepted a live Razorpay key."
+            exit 1
+          fi
+      - name: Check the Caddyfile, with and without the site password
+        env:
+          CADDY_IMAGE: caddy:2.11.9-alpine
+        run: |
+          validate() {
+            docker run --rm --env STAGING_HOST=staging.example.org \
+              --volume "$PWD/deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro" \
+              --volume "$PWD/deploy/staging/auth.caddy:/etc/caddy/auth.caddy:ro" \
+              "$CADDY_IMAGE" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          }
+          bash deploy/staging/write-auth.sh > deploy/staging/auth.caddy
+          validate
+          password="$(openssl rand -hex 16)"
+          STAGING_BASIC_AUTH_HASH="$(docker run --rm "$CADDY_IMAGE" caddy hash-password --plaintext "$password")"
+          export STAGING_BASIC_AUTH_HASH
+          bash deploy/staging/write-auth.sh > deploy/staging/auth.caddy
+          validate
+      - name: Check the fingerprint of Docker's key that bootstrap.sh expects
+        run: |
+          expected="$(sed -n 's/^docker_fingerprint=//p' deploy/staging/bootstrap.sh)"
+          curl -fsSL --proto '=https' https://download.docker.com/linux/ubuntu/gpg -o "$RUNNER_TEMP/docker.asc"
+          grep -q "^fpr:::::::::${expected}:" <<< "$(gpg --show-keys --with-colons "$RUNNER_TEMP/docker.asc")"
+
+  images:
+    name: Image (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, web]
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the API image
+        if: matrix.image == 'api'
+        run: docker build --file backend/Dockerfile --tag ecr-api:ci .
+      - name: Check that the API image runs as its own user and stops without APP_ENVIRONMENT
+        if: matrix.image == 'api'
+        run: |
+          test "$(docker run --rm --entrypoint id ecr-api:ci -u)" = 10001
+          # Read-only, like on the server. It must stop at once, with the reason, before it connects.
+          if docker run --rm --read-only --tmpfs /tmp --cap-drop ALL ecr-api:ci > "$RUNNER_TEMP/api.log" 2>&1; then
+            echo "::error::The API started without APP_ENVIRONMENT."
+            exit 1
+          fi
+          grep -q 'APP_ENVIRONMENT (app.environment) is not set' "$RUNNER_TEMP/api.log"
+      - name: Check the JVM settings of the API image for 512 MB and for 1.5 GB
+        if: matrix.image == 'api'
+        run: |
+          # start.sh adds JAVA_OPTS last; -version makes the JVM print its flags and stop.
+          flags() {
+            docker run --rm "$@" --env JAVA_OPTS='-XX:+PrintFlagsFinal -version' ecr-api:ci 2> /dev/null \
+              | awk '$2 == "UseSerialGC" || $2 == "MaxHeapSize" || $2 == "TieredStopAtLevel" {print $2 "=" $4}' | sort | tr '\n' ' '
+          }
+          small="$(flags --memory 512m)"
+          told="$(flags --env JVM_MEMORY_LIMIT_MB=512)"
+          large="$(flags --memory 1536m)"
+          echo "512 MB (cgroup): $small"
+          echo "512 MB (JVM_MEMORY_LIMIT_MB): $told"
+          echo "1.5 GB (cgroup): $large"
+          # Heap at half of 512 MB, the Serial collector and the quick compiler only.
+          test "$small" = 'MaxHeapSize=268435456 TieredStopAtLevel=1 UseSerialGC=true '
+          test "$told" = "$small"
+          # The Oracle VM (mem_limit 1536m): 65 % of the memory, as before, with the full compiler.
+          [[ $large == *'TieredStopAtLevel=4 '* ]]
+          heap="$(sed -n 's/.*MaxHeapSize=\([0-9]*\).*/\1/p' <<< "$large")"
+          test "$heap" -ge $((900 * 1024 * 1024))
+      - name: Build the website image
+        if: matrix.image == 'web'
+        run: |
+          docker build --file web/Dockerfile \
+            --build-arg SITE_URL=https://staging.example.org \
+            --build-arg NEXT_PUBLIC_API_URL=https://staging.example.org \
+            --build-arg STAGING=true \
+            --tag ecr-web:ci .
+      - name: Check that the website image serves pages, read-only and kept out of search engines
+        if: matrix.image == 'web'
+        run: |
+          test "$(docker run --rm --entrypoint id ecr-web:ci -un)" = node
+          docker run --detach --name web --read-only --tmpfs /tmp --tmpfs /app/web/.next/cache \
+            --cap-drop ALL --security-opt no-new-privileges:true --publish 127.0.0.1:3000:3000 ecr-web:ci
+          for attempt in $(seq 1 30); do
+            [[ "$(docker inspect --format '{{.State.Health.Status}}' web)" == healthy ]] && break
+            [[ $attempt == 30 ]] && { docker logs web; exit 1; }
+            sleep 2
+          done
+          curl --silent --fail --dump-header "$RUNNER_TEMP/headers" --output "$RUNNER_TEMP/home.html" http://127.0.0.1:3000/
+          grep -qi '^x-robots-tag: noindex, nofollow' "$RUNNER_TEMP/headers"
+          grep -qi '^content-security-policy: .*connect-src .self. https://staging.example.org' "$RUNNER_TEMP/headers"
+          grep -q '<meta name="robots" content="noindex, nofollow"/>' "$RUNNER_TEMP/home.html"
+          grep -q '^Disallow: /$' <<< "$(curl --silent --fail http://127.0.0.1:3000/robots.txt)"
+          # Without API_UPSTREAM_URL (the Oracle VM), /api/ is not the website's.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/v1/health)" = 404
+      - name: Check that the website image forwards /api/ only when API_UPSTREAM_URL is set, and refuses a bad one
+        if: matrix.image == 'web'
+        run: |
+          # An address that never answers: the website must try it (502/504), not answer 404 itself.
+          docker run --detach --name web-forward --read-only --tmpfs /tmp --tmpfs /app/web/.next/cache \
+            --cap-drop ALL --security-opt no-new-privileges:true --publish 127.0.0.1:3001:3000 \
+            --env API_UPSTREAM_URL=https://api.invalid ecr-web:ci
+          for attempt in $(seq 1 30); do
+            curl --silent --fail --output /dev/null http://127.0.0.1:3001/robots.txt && break
+            [[ $attempt == 30 ]] && { docker logs web-forward; exit 1; }
+            sleep 2
+          done
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3001/api/v1/health)"
+          echo "Forwarded to a missing API: $status"
+          [[ $status == 502 || $status == 504 ]]
+          # http:// to another computer is refused when the server starts.
+          if timeout 60 docker run --rm --env API_UPSTREAM_URL=http://api.example.org ecr-web:ci > "$RUNNER_TEMP/web.log" 2>&1; then
+            echo "::error::The website started with an http:// API_UPSTREAM_URL."
+            exit 1
+          fi
+          grep -q 'API_UPSTREAM_URL must use https://' "$RUNNER_TEMP/web.log"
+      - name: Stop the website
+        if: always() && matrix.image == 'web'
+        run: docker rm --force web web-forward > /dev/null 2>&1 || true
+
+  # Not a required check: the Render Blueprint (docs/deploy-render.md) against Render's published
+  # JSON schema. Nothing is sent to Render. (`render blueprints validate` of Render's CLI would also
+  # check the references between resources, but it needs a logged-in Render workspace, so it is run
+  # by hand only: docs/deploy-render.md.)
+  render-blueprint:
+    name: Render Blueprint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Blueprint against Render's schema
+        run: |
+          pipx run --spec 'check-jsonschema==0.40.0' check-jsonschema \
+            --schemafile https://render.com/schema/render.yaml.json deploy/render/render.yaml

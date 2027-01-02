@@ -41,3 +41,11 @@ test("an unsafe next is dropped", async () => {
   expect(screen.getByRole("link", { name: "Back to login" })).toHaveAttribute("href", "/login");
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 });
+
+test("the illustration side shows the login picture", async () => {
+  await renderPage({});
+  expect(screen.getByRole("img", { name: /riding a bicycle/ })).toHaveAttribute(
+    "src",
+    "/illustrations/account-login.webp",
+  );
+});

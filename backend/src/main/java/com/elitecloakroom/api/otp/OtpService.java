@@ -12,10 +12,12 @@ import com.elitecloakroom.api.web.ClientIp;
 import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -42,6 +44,9 @@ import org.springframework.stereotype.Service;
  *       fails, nothing is sent and no code is stored.
  *   <li>If Redis is down, every call fails with 503 ({@link
  *       com.elitecloakroom.api.redis.RedisUnavailableException}). Nothing is sent or accepted.
+ *   <li>Staging and development only: for the test numbers of {@code app.otp.test-numbers} ({@link
+ *       OtpTestNumbers}) the code is always {@value OtpTestNumbers#FIXED_CODE} and nothing is sent.
+ *       Everything else is as for any number, and the audit rows get {@code testNumber: true}.
  * </ul>
  *
  * <p>The service does not know about accounts, so its answers cannot reveal whether a phone has
@@ -119,6 +124,7 @@ public class OtpService {
     private final OtpSender sender;
     private final AuditLog auditLog;
     private final OtpProperties properties;
+    private final Set<PhoneNumber> testNumbers;
     private final SecureRandom random = new SecureRandom();
 
     OtpService(
@@ -134,6 +140,8 @@ public class OtpService {
         this.sender = sender;
         this.auditLog = auditLog;
         this.properties = properties;
+        // Already checked by Deployment before the API started; parsed again for this service.
+        this.testNumbers = OtpTestNumbers.parse(properties.testNumbers());
     }
 
     /**
@@ -152,13 +160,18 @@ public class OtpService {
         // so a client that tries again does not cause more messages than the log shows. The
         // cooldown stays, so a broken database is not hammered. A row may stay for a code whose
         // delivery fails below: it records the attempt.
-        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, Map.of("purpose", purpose));
+        boolean test = testNumbers.contains(phone);
+        auditLog.record(AuditEventType.OTP_SENT, null, clientIp, null, detail(test, purpose));
 
-        String code = newCode();
+        // A test number gets the fixed code, stored as the same HMAC, and no message.
+        String code = test ? OtpTestNumbers.FIXED_CODE : newCode();
         String codeKey = redis.key("otp", "code", slot(phone, purpose));
         String mac = codeMac(phone, purpose, code);
         Duration validFor = properties.validFor();
         redis.script(STORE, List.of(codeKey), mac, Long.toString(validFor.toMillis()));
+        if (test) {
+            return sentResult();
+        }
         try {
             sender.send(phone, purpose, code, validFor);
         } catch (RuntimeException failed) {
@@ -187,8 +200,9 @@ public class OtpService {
         if (refused != null) {
             return refused;
         }
-        if (sender instanceof DisabledOtpSender) {
-            // request() answers 503 for every phone while no provider is set up; so does this.
+        if (sender instanceof DisabledOtpSender && !testNumbers.contains(phone)) {
+            // request() answers 503 for every phone while no provider is set up; so does this. A
+            // test number needs no provider in either method, so it answers the same in both.
             throw new OtpDeliveryException(
                     "No OTP sender is set up (app.otp.sender is disabled). Configure an SMS"
                             + " provider.");
@@ -237,7 +251,7 @@ public class OtpService {
         if (!ip.allowed()) {
             return new OtpVerifyResult(OtpVerifyResult.Status.LIMITED, 0, ip.retryAfter());
         }
-        return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
+        return failed(null, purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
     }
 
     /** The limits and the cooldown of a request: {@code null} if a code may be sent now. */
@@ -330,7 +344,7 @@ public class OtpService {
 
         String stored = redis.script(BEGIN_TRY, List.of(codeKey), Integer.toString(maxAttempts));
         if (stored == null) {
-            return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
+            return failed(phone, purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
         }
         boolean wellFormed = code != null && CODE.matcher(code).matches();
         // Always computed, so a badly formed code takes as long as a wrong one.
@@ -341,25 +355,36 @@ public class OtpService {
                 return new OtpVerifyResult(OtpVerifyResult.Status.VERIFIED, 0, Duration.ZERO);
             }
             // Another check used or replaced the code in the meantime.
-            return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
+            return failed(phone, purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
         }
         Long left =
                 redis.script(WRONG_TRY, List.of(codeKey), stored, Integer.toString(maxAttempts));
         if (left == null || left <= 0) {
-            return failed(purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
+            return failed(phone, purpose, clientIp, OtpVerifyResult.Status.NEW_CODE_NEEDED, 0);
         }
-        return failed(purpose, clientIp, OtpVerifyResult.Status.WRONG_CODE, left.intValue());
+        return failed(phone, purpose, clientIp, OtpVerifyResult.Status.WRONG_CODE, left.intValue());
     }
 
     private OtpVerifyResult failed(
-            OtpPurpose purpose, InetAddress clientIp, OtpVerifyResult.Status status, int left) {
-        auditLog.record(
-                AuditEventType.OTP_FAILED,
-                null,
-                clientIp,
-                null,
-                Map.of("purpose", purpose, "reason", status, "attemptsLeft", left));
+            PhoneNumber phone,
+            OtpPurpose purpose,
+            InetAddress clientIp,
+            OtpVerifyResult.Status status,
+            int left) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("purpose", purpose);
+        detail.put("reason", status);
+        detail.put("attemptsLeft", left);
+        if (phone != null && testNumbers.contains(phone)) {
+            detail.put("testNumber", true);
+        }
+        auditLog.record(AuditEventType.OTP_FAILED, null, clientIp, null, detail);
         return new OtpVerifyResult(status, left, Duration.ZERO);
+    }
+
+    /** The detail of {@code OTP_SENT}: the purpose, and {@code testNumber} for a test number. */
+    private static Map<String, Object> detail(boolean test, OtpPurpose purpose) {
+        return test ? Map.of("purpose", purpose, "testNumber", true) : Map.of("purpose", purpose);
     }
 
     /** The part of the keys that names the phone and the purpose, without revealing the phone. */

@@ -47,8 +47,15 @@ test("a repeated next is dropped", async () => {
   expect(screen.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
 });
 
-test("the illustration side has a label and the page has one h1", async () => {
+test("the illustration side shows the sign-up picture and the page has one h1", async () => {
   await renderPage({});
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  expect(screen.getByRole("img", { name: /student/ })).toBeInTheDocument();
+  const picture = screen.getByRole("img", {
+    name: "A student unlocking their account safely on a phone",
+  });
+  expect(picture.tagName).toBe("IMG");
+  expect(picture).toHaveAttribute("src", "/illustrations/account-sign-up.webp");
+  expect(picture).toHaveAttribute("width", "710");
+  expect(picture).toHaveAttribute("height", "702");
+  expect(picture).toHaveAttribute("loading", "lazy");
 });

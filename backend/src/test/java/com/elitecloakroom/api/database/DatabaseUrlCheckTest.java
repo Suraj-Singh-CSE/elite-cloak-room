@@ -60,6 +60,32 @@ class DatabaseUrlCheckTest {
     }
 
     @Test
+    void acceptsANamedPrivateHostWithoutEncryption() {
+        assertThatNoException()
+                .isThrownBy(
+                        () ->
+                                DatabaseUrlCheck.check(
+                                        "jdbc:postgresql://db:5432/app", java.util.List.of("DB")));
+        assertThatThrownBy(
+                        () ->
+                                DatabaseUrlCheck.check(
+                                        "jdbc:postgresql://db,db2/app", java.util.List.of("db")))
+                .isInstanceOf(InsecureDatabaseUrlException.class)
+                .hasMessageContaining("db2");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"db.example.com", "10.0.0.5", "localhost", "db:5432", "-db"})
+    void refusesAPrivateHostThatIsNotOneWord(String name) {
+        assertThatThrownBy(
+                        () ->
+                                DatabaseUrlCheck.check(
+                                        "jdbc:postgresql://localhost/app", java.util.List.of(name)))
+                .isInstanceOf(InsecureDatabaseUrlException.class)
+                .hasMessageContaining("app.database.plaintext-hosts");
+    }
+
+    @Test
     void namesTheHostButNoSecret() {
         assertThatThrownBy(
                         () ->

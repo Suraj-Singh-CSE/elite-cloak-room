@@ -14,13 +14,16 @@ spring:
     multipart:
       enabled: false
   # PostgreSQL. The address and the login come only from the environment, never from this file:
-  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD. On a server the
-  # address must end with ?sslmode=require or stronger. See docs/local-services.md.
+  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD, or instead one
+  # DATABASE_URL=postgresql://user:password@host/db as hosting platforms give it (ConnectionUrls).
+  # On a server the address must end with ?sslmode=require or stronger. See
+  # docs/deployment-contract.md and docs/local-services.md.
   datasource:
     hikari:
       pool-name: database
-      # Neon's free plan allows few connections, and the API has little to do for now. 0 idle
-      # connections let the database sleep when nobody uses the API.
+      # Free databases allow few connections, and the API has little to do for now. 0 idle
+      # connections let the database sleep when nobody uses the API. A platform may change it with
+      # SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE.
       maximum-pool-size: 5
       minimum-idle: 0
       # Milliseconds: waiting for a free connection, checking one, and keeping one.
@@ -49,8 +52,9 @@ spring:
           time_zone: UTC
   # Redis, for OTP codes and rate limits. The server and its password come only from the environment:
   # SPRING_DATA_REDIS_HOST, SPRING_DATA_REDIS_PORT, SPRING_DATA_REDIS_PASSWORD, and
-  # SPRING_DATA_REDIS_SSL_ENABLED=true for a Redis on another computer. SPRING_DATA_REDIS_URL is
-  # refused, so the password is never part of an address. See docs/local-services.md.
+  # SPRING_DATA_REDIS_SSL_ENABLED=true for a Redis on another computer; or instead one
+  # REDIS_URL=rediss://user:password@host:6379, which the API splits into those (ConnectionUrls).
+  # SPRING_DATA_REDIS_URL is refused. See docs/deployment-contract.md and docs/local-services.md.
   data:
     redis:
       client-type: lettuce
@@ -71,9 +75,10 @@ spring:
       add-mappings: false
 
 server:
-  # Reachable from this computer only. Set SERVER_ADDRESS and SERVER_PORT to change them.
+  # Reachable from this computer only. Set SERVER_ADDRESS and SERVER_PORT to change them. PORT is
+  # the variable most platforms set (Render, Railway, Heroku, Fly.io); SERVER_PORT still wins.
   address: 127.0.0.1
-  port: 8080
+  port: ${PORT:8080}
   shutdown: graceful
   # X-Forwarded-* headers are ignored, because anyone can send them. See docs/security.md.
   forward-headers-strategy: none
@@ -81,8 +86,19 @@ server:
   tomcat:
     connection-timeout: 10s
     max-http-form-post-size: 64KB
+    # Request threads. 200 is Spring Boot's default; a small machine (512 MB) sets fewer with
+    # SERVER_TOMCAT_THREADS_MAX (docs/deployment-contract.md).
+    threads:
+      max: 200
 
 app:
+  # Where this API runs: development, staging or production (APP_ENVIRONMENT). Required on a server;
+  # the dev profile sets development. Some settings are allowed in one place only: see Deployment and
+  # docs/deploy-staging.md.
+  environment: ${APP_ENVIRONMENT:}
+  # Staging only: features of settings.json switched on for this server, separated by commas
+  # (APP_STAGING_FEATURE_OVERRIDES=onlinePayment). Refused anywhere else; settings.json is unchanged.
+  staging-feature-overrides: ${APP_STAGING_FEATURE_OVERRIDES:}
   # Exact addresses of the website, separated by commas. Empty: no other website may call the API.
   web-origins: ${WEB_ORIGIN:}
   max-request-body: 64KB
@@ -120,8 +136,17 @@ app:
   # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
   # At least 32 characters: openssl rand -hex 32. The API does not start without it.
   pepper: ${APP_PEPPER:}
+  database:
+    # Names of database services on a private network of the platform that may be reached without
+    # TLS (APP_DATABASE_PLAINTEXT_HOSTS), like app.redis.plaintext-hosts below. Empty: only
+    # localhost, 127.0.0.1 and ::1. Render's internal databases use TLS, so Render leaves it empty.
+    plaintext-hosts: []
   redis:
     key-prefix: "ecr:"
+    # Names of Redis services on a private network of the platform that may be reached without
+    # TLS (APP_REDIS_PLAINTEXT_HOSTS=redis on the Oracle staging server, the Key Value's internal
+    # host on Render). One word each, so never a host on the public internet. Empty: only localhost, 127.0.0.1 and ::1 may do without TLS.
+    plaintext-hosts: []
   # The numbers of the security design for one-time codes. See docs/security.md.
   otp:
     valid-for: 5m
@@ -136,6 +161,9 @@ app:
     # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
     sender: disabled
     allow-log-sender: false
+    # Staging and development only (APP_OTP_TEST_NUMBERS, separated by commas): numbers whose code is
+    # always 000000 and that get no message. At most 10; refused in production. See docs/security.md.
+    test-numbers: []
   # Proof that a phone was verified with a code, for the step after it (finishing a sign-up). Used
   # once. See VerifiedPhoneTickets.
   verified-phone-tickets:
@@ -164,6 +192,63 @@ app:
     # Asking for and checking a reset code take at least this long, so the extra work for a known
     # number does not show in the time of the answer.
     minimum-answer-time: 400ms
+
+  # Razorpay, in test mode only in Phase 3. See docs/payments.md. The keys come only from the
+  # environment, never from a file. With features.onlinePayment on, the API does not start without
+  # all three; a live key (rzp_live_...) is refused unless allow-live-keys is true.
+  payments:
+    allow-live-keys: false
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+      base-url: https://api.razorpay.com
+      connect-timeout: 5s
+      read-timeout: 10s
+    # Payments started and checkout answers checked, per user in user-window.
+    start-per-user: 20
+    verify-per-user: 30
+    user-window: 15m
+    # Webhooks per client address in any minute: loose, Razorpay sends from few addresses.
+    webhook-per-ip-per-minute: 600
+
+  # The booking calendar (part 3.2): rules the client has not been asked about yet. They may move to
+  # packages/config/settings.json once decided; see docs/decisions.md. Prices and the same-day and
+  # short-notice switches are in settings.json already.
+  booking:
+    # The last pick-up date is today + this many days (Asia/Kolkata).
+    pickup-horizon-days: 90
+    # A time slot can be booked only if it starts at least this long from now.
+    same-day-lead-time: 2h
+    # Dates without pick-ups or returns, such as holidays: a list of YYYY-MM-DD.
+    closed-dates: []
+    # Weekdays without visits, such as SUNDAY. None for now.
+    closed-weekdays: []
+    # A slot with this many places left or fewer is shown as "Few left"; exact counts never leave
+    # the server.
+    few-left-threshold: 3
+    # Calendar reads per user in any minute.
+    availability-per-user-per-minute: 120
+    # Pricing (part 3.1), see BookingQuoteProperties: how long a price worked out by the server may
+    # be paid; then the booking is priced again.
+    quote-valid-for: 30m
+    # The booking addresses (part 3.3), see BookingApiProperties and docs/decisions.md.
+    # Bookings in DRAFT or AWAITING_PAYMENT a student may have at once.
+    max-open-bookings: 3
+    # Saved addresses (not archived) per student.
+    max-addresses: 10
+    # A booking waiting for payment keeps its places this long after its price expired, so a UPI
+    # payment started just before the expiry can still be confirmed; then it goes back to DRAFT.
+    payment-grace: 15m
+    # A draft untouched this long becomes EXPIRED.
+    draft-expires-after: 30d
+    # Per user in any minute, bookings and addresses together.
+    writes-per-user-per-minute: 60
+    reads-per-user-per-minute: 120
+    expiry-job:
+      enabled: true
+      every: 1m
+      batch: 200
 
 # Interactive documentation. It describes the whole API, so it stays off outside development.
 springdoc:

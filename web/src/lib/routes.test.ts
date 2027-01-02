@@ -32,7 +32,8 @@ test.each([
   ["/login?next=/book", "auto"],
   ["/forgot-password", "auto"],
   ["/account/password", "auto"],
-  ["/book", false],
+  ["/book", "auto"],
+  ["/book/3f2b8c1e-0000-4000-8000-00000000b001/2", false],
   ["/dashboard", false],
   ["/dashboard/bookings", false],
   ["/pricing/group", false],
@@ -47,7 +48,8 @@ test.each([
 
 test("reads the page address of a link given as an object", () => {
   expect(prefetchFor({ pathname: routes.support })).toBe("auto");
-  expect(prefetchFor({ pathname: routes.book })).toBe(false);
+  expect(prefetchFor({ pathname: routes.book })).toBe("auto");
+  expect(prefetchFor({ pathname: routes.dashboard })).toBe(false);
   expect(prefetchFor({})).toBe(false);
 });
 
@@ -55,8 +57,8 @@ test("every page in the main menu is built", () => {
   for (const { href } of mainNavigation) expect(builtRoutes.has(href)).toBe(true);
 });
 
-test("the booking and dashboard pages do not count as built yet", () => {
-  for (const href of [routes.book, routes.dashboard]) {
+test("the dashboard pages do not count as built yet", () => {
+  for (const href of [routes.dashboard, routes.bookings, routes.profile]) {
     expect(builtRoutes.has(href)).toBe(false);
   }
 });
@@ -69,6 +71,7 @@ test("every page in the sitemap is built, but the account pages stay out of the 
     routes.login,
     routes.forgotPassword,
     routes.accountPassword,
+    routes.book,
   ]) {
     expect(builtRoutes.has(href)).toBe(true);
     expect(sitemapRoutes.has(href)).toBe(false);

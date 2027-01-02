@@ -75,8 +75,9 @@ updates:
       actions-minor-and-patch:
         update-types: [minor, patch]
 
+  # compose.yaml for your own computer, and the staging server (Caddy, Redis).
   - package-ecosystem: docker-compose
-    directory: /
+    directories: [/, /deploy/staging]
     target-branch: develop
     schedule:
       interval: weekly
@@ -94,4 +95,28 @@ updates:
     ignore:
       # A new major cannot read the old data, and Neon must have it too: docs/local-services.md.
       - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
+
+  # The base images of the API and the website (backend/Dockerfile, web/Dockerfile).
+  - package-ecosystem: docker
+    directories: [/backend, /web]
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:50"
+      timezone: Asia/Kolkata
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      base-images-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Java 21 (backend/pom.xml) and Node.js 22 (.nvmrc) are chosen on purpose.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
         update-types: ["version-update:semver-major"]
