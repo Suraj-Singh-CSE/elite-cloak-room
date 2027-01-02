@@ -1,5 +1,5 @@
 import { AccountLayout } from "@/components/auth/account-layout";
-import { forgotPasswordMetadata, forgotPasswordText } from "@/content/login";
+import { forgotPasswordMetadata } from "@/content/login";
 import { pageMetadata } from "@/lib/page-metadata";
 import { routes } from "@/lib/routes";
 import { safeNextPath } from "@/lib/safe-next-path";
@@ -23,7 +23,7 @@ export default async function ForgotPasswordPage({
   const safeNext = typeof next === "string" ? safeNextPath(next, "") : "";
 
   return (
-    <AccountLayout illustrationLabel={forgotPasswordText.illustration}>
+    <AccountLayout illustration="login">
       <ForgotPasswordFlow next={safeNext || undefined} />
     </AccountLayout>
   );

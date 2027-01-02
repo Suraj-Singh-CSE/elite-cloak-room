@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { CtaBand } from "@/components/sections/cta-band";
 import { FeatureCard } from "@/components/sections/feature-card";
 import { PageHero } from "@/components/sections/page-hero";
@@ -10,16 +11,15 @@ import {
   howItWorksCta,
   howItWorksHero,
   howItWorksMetadata,
-  illustrationPlaceholder,
   safety,
   steps,
   timeline,
   whatWeStore,
 } from "@/content/how-it-works";
+import { stepIllustrations } from "@/lib/illustrations";
 import { pageMetadata } from "@/lib/page-metadata";
 import { routes } from "@/lib/routes";
 import { FaqTopics } from "./_parts/faq-topics";
-import { IllustrationPlaceholder } from "./_parts/illustration-placeholder";
 import { ItemList } from "./_parts/item-list";
 import { Timeline } from "./_parts/timeline";
 import { timelineDates } from "./_parts/timeline-dates";
@@ -27,17 +27,23 @@ import { timelineDates } from "./_parts/timeline-dates";
 export const metadata = pageMetadata({ ...howItWorksMetadata, path: routes.howItWorks });
 
 /*
- * The design's illustrations are raster images whose licence is unknown, so neutral placeholders
- * of the same size stand in for them. Steps 1 and 3 sit on the page grey, 2 and 4 on lavender.
+ * The design's illustrations, the same as on the home page (src/lib/illustrations.ts), used with
+ * the owner's confirmation. As in the design, the first two are 470 × 313 pixels and the others
+ * 330 × 330, on a panel of 520 × 380. Steps 1 and 3 sit on the page grey, 2 and 4 on lavender.
  */
 const stepList: Step[] = steps.map(({ illustration, ...step }, index) => ({
   ...step,
   mediaBackground: index % 2 === 0 ? "page" : "lavender",
   media: (
-    <IllustrationPlaceholder
-      label={illustrationPlaceholder}
-      description={illustration}
-      shape={index < 2 ? "wide" : "square"}
+    <Image
+      {...stepIllustrations[step.id]}
+      alt={illustration}
+      unoptimized
+      className={
+        index < 2
+          ? "aspect-[470/313] h-auto max-h-full w-full max-w-117.5 rounded-2xl object-contain"
+          : "aspect-square h-full max-h-82.5 w-auto rounded-2xl object-contain"
+      }
     />
   ),
 }));

@@ -1,16 +1,19 @@
+import Image from "next/image";
 import { ButtonLink } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { Container } from "@/components/layout/container";
 import { landingHero } from "@/content/landing";
+import { illustrations } from "@/lib/illustrations";
 import { routes } from "@/lib/routes";
 import { IconBubble } from "./icon-bubble";
-import { IllustrationPlaceholder } from "./illustration-placeholder";
 import { TruckFastIcon, WarehouseIcon } from "./landing-images";
 
 /*
  * Figma: hero group 2081:1430, text 2081:1476 and "Hero CTAs" 2081:6689. On wide screens the parts
  * sit where Figma puts them, measured from the left edge of the content and the top of <main>. The
- * large circle reaches up behind the navbar, which has no background.
+ * large circle reaches up behind the navbar, which has no background. The illustration is the
+ * largest thing in the first view (the LCP), so it is preloaded and fetched first. `preload`
+ * replaces `priority`, which Next.js 16 deprecates.
  */
 export function LandingHero() {
   const { title } = landingHero;
@@ -60,9 +63,13 @@ export function LandingHero() {
           </div>
         </div>
 
-        <IllustrationPlaceholder
-          label={landingHero.illustrationLabel}
-          className="mx-auto aspect-[700/594] w-full max-w-175 xl:absolute xl:top-20.5 xl:left-146.5 xl:aspect-auto xl:h-148.5 xl:w-175 xl:max-w-[calc(50vw-16px)]"
+        <Image
+          {...illustrations.landingHero}
+          alt={landingHero.illustrationAlt}
+          unoptimized
+          preload
+          fetchPriority="high"
+          className="mx-auto aspect-[700/594] h-auto w-full max-w-175 object-contain xl:absolute xl:top-20.5 xl:left-146.5 xl:aspect-auto xl:h-148.5 xl:w-175 xl:max-w-[calc(50vw-16px)]"
         />
       </Container>
     </section>

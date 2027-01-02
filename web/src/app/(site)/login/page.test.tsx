@@ -71,10 +71,16 @@ test.each([
   );
 });
 
-test("the page has one h1 and a labelled illustration", async () => {
+test("the page has one h1 and the login picture with its alt text", async () => {
   await renderPage({});
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  expect(screen.getByRole("img", { name: /bicycle/ })).toBeInTheDocument();
+  const picture = screen.getByRole("img", {
+    name: "A student riding a bicycle with a parcel on the back",
+  });
+  expect(picture.tagName).toBe("IMG");
+  expect(picture).toHaveAttribute("src", "/illustrations/account-login.webp");
+  expect(picture).toHaveAttribute("width", "714");
+  expect(picture).toHaveAttribute("height", "524");
 });
 
 test("after login, a malicious next leads to the home page, never to the other website", async () => {

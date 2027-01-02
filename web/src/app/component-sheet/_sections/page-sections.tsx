@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { formatRupees, settings } from "@elite-cloak-room/config";
 import { Container } from "@/components/layout/container";
 import { CampusCard } from "@/components/sections/campus-card";
@@ -9,6 +10,7 @@ import { PageSection } from "@/components/sections/page-section";
 import { PlanCard } from "@/components/sections/plan-card";
 import { PresenceSection } from "@/components/sections/presence-section";
 import { StepList, type Step } from "@/components/sections/step-list";
+import { stepIllustrations } from "@/lib/illustrations";
 import { routes } from "@/lib/routes";
 import { Example, GroupTitle } from "./parts";
 
@@ -40,12 +42,15 @@ const faqItems: FaqItem[] = [
   },
 ];
 
-/* A grey box in place of each illustration. The pictures come with the pages that use them. */
-function Placeholder({ label }: { label: string }) {
+/* The design's illustrations of the first two steps, as on "How it works". */
+function StepPicture({ id, alt }: { id: "book" | "pick-up"; alt: string }) {
   return (
-    <div className="flex aspect-[3/2] w-full items-center justify-center rounded-2xl border border-dashed border-lavender bg-white text-body-sm text-muted">
-      {label}
-    </div>
+    <Image
+      {...stepIllustrations[id]}
+      alt={alt}
+      unoptimized
+      className="aspect-[470/313] h-auto max-h-full w-full max-w-117.5 rounded-2xl object-contain"
+    />
   );
 }
 
@@ -55,14 +60,14 @@ const steps: Step[] = [
     title: "Book online",
     description: "Choose a plan, add your items and pick a pick-up date and time slot.",
     points: ["Choose Basic, Group or Custom", "Pick a date and a time slot", "Pay securely online"],
-    media: <Placeholder label="Illustration: booking" />,
+    media: <StepPicture id="book" alt="Student booking on a phone" />,
   },
   {
     id: "pick-up",
     title: "We pick up",
     description: "Our team comes to your hostel in your chosen slot and collects everything.",
     points: ["We check your items against your list", "Every item is photographed and QR-tagged"],
-    media: <Placeholder label="Illustration: truck" />,
+    media: <StepPicture id="pick-up" alt="Luggage loaded onto a pick-up truck" />,
   },
 ];
 
