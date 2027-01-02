@@ -20,7 +20,7 @@ is a separate workflow that runs only when started by hand.
 | `Local services` | PostgreSQL or Redis does not start, or `npm run services:check` finds a problem |
 | `Staging files` | A script of `deploy/staging` or `backend/docker` has a shellcheck warning, the compose file or the Caddyfile is not valid with the settings the deploy workflow writes, a port other than Caddy's 80 and 443 is published, or Docker's signing key has another fingerprint than `bootstrap.sh` expects |
 | `Image (api)`, `Image (web)` | An image does not build (amd64 here; the deploy workflow builds arm64), runs as root, the API starts without `APP_ENVIRONMENT`, the API's JVM settings for 512 MB or 1.5 GB change ([contract](deployment-contract.md#memory)), the website does not answer read-only with `noindex`, or it does not forward `/api/` exactly when `API_UPSTREAM_URL` is set (and refuses an `http://` one) |
-| `Render Blueprint` | [`deploy/render/render.yaml`](../deploy/render/render.yaml) does not match Render's JSON schema, or `render blueprints validate` of Render's CLI finds a problem (such as a reference to a resource that is not there) |
+| `Render Blueprint` | [`deploy/render/render.yaml`](../deploy/render/render.yaml) does not match Render's published JSON schema (names, types and allowed values; not whether a referenced resource exists, which Render checks when the Blueprint is applied) |
 | `Code scan (javascript-typescript)` | CodeQL could not scan the website and the settings package |
 | `Code scan (java-kotlin)` | CodeQL could not scan the backend |
 | `Code scan (actions)` | CodeQL could not scan the pipeline itself |
@@ -30,7 +30,7 @@ is a separate workflow that runs only when started by hand.
 
 `Staging files`, the two `Image` checks and `Render Blueprint` are not required: they guard the
 staging deployments, and a red one is fixed before the next deployment. `Render Blueprint` downloads
-Render's schema and CLI in each run, so a failure can also be theirs: read its log first.
+Render's schema in each run, so a failure can also be a change on Render's side: read its log first.
 
 The `Code scan` checks are green when they have run, even if they found
 something. GitHub adds the `CodeQL` check with the findings by itself.

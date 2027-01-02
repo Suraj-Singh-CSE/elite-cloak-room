@@ -39,7 +39,10 @@ flowchart LR
   address from the internet: both have an empty IP allow list, so nothing outside Render can
   connect. Postgres with TLS; the Key Value without TLS (Render does not document TLS for internal
   connections) but with a password, which the API insists on.
-- The file: [`deploy/render/render.yaml`](../deploy/render/render.yaml), a Render *Blueprint*.
+- The file: [`deploy/render/render.yaml`](../deploy/render/render.yaml), a Render *Blueprint*. The
+  pipeline checks it against Render's JSON schema (`Render Blueprint`). Render's CLI checks more
+  (references between the resources) but needs your Render login: after `render login`, run
+  `render blueprints validate deploy/render/render.yaml` if you like.
 
 ## What the free plan gives (and takes)
 
