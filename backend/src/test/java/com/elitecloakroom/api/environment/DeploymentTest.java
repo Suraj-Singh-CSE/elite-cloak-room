@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.elitecloakroom.api.user.PhoneNumber;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -11,16 +12,24 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.boot.diagnostics.FailureAnalyzer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 /**
  * The rules of {@code app.environment}: required on a server, the staging overrides on staging
- * only, the log OTP sender never in production and live Razorpay keys only there.
+ * only, the log OTP sender and the OTP test numbers never in production and live Razorpay keys only
+ * there.
  */
 class DeploymentTest {
 
@@ -167,6 +176,157 @@ class DeploymentTest {
         }
         assertThatNoException()
                 .isThrownBy(() -> new Deployment("production", "", false, "disabled", true));
+    }
+
+    private static Deployment withTestNumbers(String environment, List<String> numbers) {
+        return new Deployment(environment, "", false, "disabled", false, numbers);
+    }
+
+    @Test
+    void acceptsOtpTestNumbersOnStagingAndDevelopment() {
+        for (String name : List.of("staging", "development")) {
+            Deployment read =
+                    withTestNumbers(
+                            name, List.of("+919000000001", " 9000000002 ", "09000000003", ""));
+            assertThat(read.otpTestNumbers())
+                    .containsExactly(
+                            PhoneNumber.parse("+919000000001"),
+                            PhoneNumber.parse("+919000000002"),
+                            PhoneNumber.parse("+919000000003"));
+        }
+        assertThat(withTestNumbers("staging", List.of()).otpTestNumbers()).isEmpty();
+        assertThat(deployment("production", "").otpTestNumbers()).isEmpty();
+    }
+
+    @Test
+    void refusesOtpTestNumbersInProductionWithoutRepeatingThem() {
+        assertThatThrownBy(() -> withTestNumbers("production", List.of("+919000000001")))
+                .isInstanceOf(DeploymentEnvironmentException.class)
+                .hasMessageContaining("APP_OTP_TEST_NUMBERS")
+                .hasMessageContaining("production")
+                .satisfies(
+                        failure -> {
+                            assertThat(failure.getMessage()).doesNotContain("9000000001");
+                            assertThat(((DeploymentEnvironmentException) failure).action())
+                                    .contains("Remove APP_OTP_TEST_NUMBERS")
+                                    .doesNotContain("9000000001");
+                        });
+        // Only blank entries: nothing is set, so production starts.
+        assertThatNoException()
+                .isThrownBy(
+                        () ->
+                                new Deployment(
+                                        "production",
+                                        "",
+                                        false,
+                                        "disabled",
+                                        false,
+                                        List.of("", " ")));
+    }
+
+    @Test
+    void refusesAnInvalidOtpTestNumberAndNamesItsPosition() {
+        assertThatThrownBy(
+                        () ->
+                                withTestNumbers(
+                                        "staging", List.of("+919000000001", "12345", "9000000003")))
+                .isInstanceOf(DeploymentEnvironmentException.class)
+                .hasMessageContaining("APP_OTP_TEST_NUMBERS")
+                .hasMessageContaining("Entry 2 (12345)");
+        // A number of another country, and text that is not a number at all (not repeated).
+        assertThatThrownBy(() -> withTestNumbers("staging", List.of("+14155550100")))
+                .isInstanceOf(DeploymentEnvironmentException.class)
+                .hasMessageContaining("Entry 1");
+        assertThatThrownBy(() -> withTestNumbers("development", List.of("fake log line")))
+                .isInstanceOf(DeploymentEnvironmentException.class)
+                .hasMessageContaining("Entry 1")
+                .message()
+                .doesNotContain("fake log line");
+    }
+
+    @Test
+    void allowsAtMostTenOtpTestNumbers() {
+        List<String> ten =
+                IntStream.rangeClosed(1, 10)
+                        .mapToObj(i -> "+9190000000" + String.format("%02d", i))
+                        .toList();
+        assertThat(withTestNumbers("staging", ten).otpTestNumbers()).hasSize(10);
+        List<String> eleven = new ArrayList<>(ten);
+        eleven.add("+919000000011");
+        assertThatThrownBy(() -> withTestNumbers("staging", eleven))
+                .isInstanceOf(DeploymentEnvironmentException.class)
+                .hasMessageContaining("11 test numbers")
+                .hasMessageContaining("at most 10");
+        // The same number twice counts once.
+        List<String> repeated = new ArrayList<>(ten);
+        repeated.add("9000000001");
+        assertThat(withTestNumbers("staging", repeated).otpTestNumbers()).hasSize(10);
+    }
+
+    @Test
+    void readsTheOtpTestNumbersFromTheEnvironmentVariable() {
+        StandardEnvironment environment = new StandardEnvironment();
+        environment
+                .getPropertySources()
+                .addFirst(
+                        new SystemEnvironmentPropertySource(
+                                "test-"
+                                        + StandardEnvironment
+                                                .SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                                Map.of(
+                                        "APP_ENVIRONMENT",
+                                        "staging",
+                                        "APP_OTP_TEST_NUMBERS",
+                                        "+919000000001,+919000000002,+919000000003,+919000000004,"
+                                                + "+919000000005")));
+        assertThat(new Deployment(environment).otpTestNumbers())
+                .extracting(PhoneNumber::e164)
+                .containsExactly(
+                        "+919000000001",
+                        "+919000000002",
+                        "+919000000003",
+                        "+919000000004",
+                        "+919000000005");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void readsTheOtpTestNumbersOfTheApplication(CapturedOutput output) {
+        // As APP_OTP_TEST_NUMBERS gives them: one text, separated by commas.
+        new ApplicationContextRunner()
+                .withUserConfiguration(DeploymentCheck.class)
+                .withPropertyValues(
+                        "app.environment=staging",
+                        "app.otp.test-numbers=+919000000001,+919000000002")
+                .run(
+                        context -> {
+                            assertThat(context).hasNotFailed();
+                            assertThat(context.getBean(Deployment.class).otpTestNumbers())
+                                    .containsExactly(
+                                            PhoneNumber.parse("+919000000001"),
+                                            PhoneNumber.parse("+919000000002"));
+                        });
+        // One warning with the count, never the numbers.
+        assertThat(output.getAll())
+                .contains("2 OTP test number(s) are set (app.otp.test-numbers)")
+                .doesNotContain("9000000001", "9000000002");
+        new ApplicationContextRunner()
+                .withUserConfiguration(DeploymentCheck.class)
+                .withPropertyValues(
+                        "app.environment=production", "app.otp.test-numbers=+919000000001")
+                .run(
+                        context -> {
+                            assertThat(context).hasFailed();
+                            FailureAnalysis analysis =
+                                    new DeploymentEnvironmentFailureAnalyzer()
+                                            .analyze(context.getStartupFailure());
+                            assertThat(analysis).isNotNull();
+                            assertThat(analysis.getDescription())
+                                    .contains("APP_OTP_TEST_NUMBERS", "production")
+                                    .doesNotContain("9000000001");
+                            assertThat(analysis.getAction())
+                                    .contains("Remove APP_OTP_TEST_NUMBERS");
+                        });
     }
 
     @Test

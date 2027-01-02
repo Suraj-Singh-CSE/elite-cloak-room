@@ -107,6 +107,10 @@ services:
         value: log
       - key: APP_OTP_ALLOW_LOG_SENDER
         value: "true"
+      # Test phone numbers: their code is always 000000 and nothing is sent, so testers need no log.
+      # Anyone who knows them can log in to their accounts: test data only. Refused in production.
+      - key: APP_OTP_TEST_NUMBERS
+        value: "+919000000001,+919000000002,+919000000003,+919000000004,+919000000005"
 
 databases:
   - name: ecr-staging-db

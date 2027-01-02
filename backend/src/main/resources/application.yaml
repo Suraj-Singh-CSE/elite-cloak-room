@@ -161,6 +161,9 @@ app:
     # disabled: every request fails with 503 until an SMS provider is set up (docs/decisions.md).
     sender: disabled
     allow-log-sender: false
+    # Staging and development only (APP_OTP_TEST_NUMBERS, separated by commas): numbers whose code is
+    # always 000000 and that get no message. At most 10; refused in production. See docs/security.md.
+    test-numbers: []
   # Proof that a phone was verified with a code, for the step after it (finishing a sign-up). Used
   # once. See VerifiedPhoneTickets.
   verified-phone-tickets:

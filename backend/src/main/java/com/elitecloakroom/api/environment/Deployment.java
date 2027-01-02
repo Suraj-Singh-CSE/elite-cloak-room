@@ -1,10 +1,13 @@
 package com.elitecloakroom.api.environment;
 
+import com.elitecloakroom.api.otp.OtpTestNumbers;
 import com.elitecloakroom.api.settings.BusinessSettings;
 import com.elitecloakroom.api.settings.BusinessSettings.Features;
+import com.elitecloakroom.api.user.PhoneNumber;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +16,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
@@ -32,6 +37,10 @@ import org.springframework.core.env.Profiles;
  *       can be made while settings.json keeps {@code onlinePayment} off. It is refused everywhere
  *       else, and only {@link #OVERRIDABLE} features may be named.
  *   <li>The log OTP sender ({@code app.otp.sender=log}) is refused on {@code production}.
+ *   <li>Test phone numbers ({@code app.otp.test-numbers}, {@code APP_OTP_TEST_NUMBERS}), whose OTP
+ *       code is always {@value OtpTestNumbers#FIXED_CODE}, are refused on {@code production}.
+ *       Elsewhere each must be an Indian mobile number, and there may be at most {@value
+ *       OtpTestNumbers#MAX}.
  *   <li>Live Razorpay keys ({@code app.payments.allow-live-keys=true}) are refused everywhere
  *       except {@code production}: a test server never takes real money.
  * </ul>
@@ -44,6 +53,7 @@ public final class Deployment {
     static final String OVERRIDES = "app.staging-feature-overrides";
     static final String OTP_SENDER = "app.otp.sender";
     static final String ALLOW_LIVE_KEYS = "app.payments.allow-live-keys";
+    static final String OTP_TEST_NUMBERS = "app.otp.test-numbers";
 
     /**
      * Features that a staging server may switch on. Only those that the website does not read when
@@ -75,6 +85,7 @@ public final class Deployment {
 
     private final AppEnvironment environment;
     private final Set<String> overrides;
+    private final Set<PhoneNumber> otpTestNumbers;
 
     Deployment(Environment settings) {
         this(
@@ -82,8 +93,21 @@ public final class Deployment {
                 settings.getProperty(OVERRIDES, ""),
                 settings.acceptsProfiles(Profiles.of("dev")),
                 settings.getProperty(OTP_SENDER, ""),
-                settings.getProperty(ALLOW_LIVE_KEYS, Boolean.class, false));
+                settings.getProperty(ALLOW_LIVE_KEYS, Boolean.class, false),
+                // A list in YAML or a comma-separated APP_OTP_TEST_NUMBERS, as OtpProperties reads
+                // it.
+                Binder.get(settings)
+                        .bind(OTP_TEST_NUMBERS, Bindable.listOf(String.class))
+                        .orElse(List.of()));
         log.info("Running as {} ({}).", environment.id(), ENVIRONMENT);
+        if (!otpTestNumbers.isEmpty()) {
+            log.warn(
+                    "{} OTP test number(s) are set ({}): their code is always {} and nothing is"
+                            + " sent to them. For staging and development only, with test data.",
+                    otpTestNumbers.size(),
+                    OTP_TEST_NUMBERS,
+                    OtpTestNumbers.FIXED_CODE);
+        }
         if (!overrides.isEmpty()) {
             log.warn(
                     "Staging feature overrides are on: {}. They apply to this staging server only;"
@@ -107,6 +131,20 @@ public final class Deployment {
             boolean devProfile,
             String otpSender,
             boolean allowLiveKeys) {
+        this(environmentName, overrideList, devProfile, otpSender, allowLiveKeys, List.of());
+    }
+
+    /**
+     * @param otpTestNumbers the entries of {@code app.otp.test-numbers}
+     * @throws DeploymentEnvironmentException if a rule is broken
+     */
+    Deployment(
+            String environmentName,
+            String overrideList,
+            boolean devProfile,
+            String otpSender,
+            boolean allowLiveKeys,
+            List<String> otpTestNumbers) {
         this.environment = environment(environmentName, devProfile);
         if (devProfile && environment != AppEnvironment.DEVELOPMENT) {
             throw new DeploymentEnvironmentException(
@@ -143,6 +181,43 @@ public final class Deployment {
                     "Use the Razorpay test keys (rzp_test_...) and leave "
                             + ALLOW_LIVE_KEYS
                             + " at false.");
+        }
+        this.otpTestNumbers = otpTestNumbers(otpTestNumbers, environment);
+    }
+
+    private static Set<PhoneNumber> otpTestNumbers(
+            List<String> entries, AppEnvironment environment) {
+        boolean given =
+                entries != null
+                        && entries.stream().anyMatch(entry -> entry != null && !entry.isBlank());
+        if (!given) {
+            return Set.of();
+        }
+        if (environment == AppEnvironment.PRODUCTION) {
+            // The numbers are not repeated: the message says only which setting to remove.
+            throw new DeploymentEnvironmentException(
+                    "APP_OTP_TEST_NUMBERS ("
+                            + OTP_TEST_NUMBERS
+                            + ") is set, but "
+                            + ENVIRONMENT
+                            + " is production. Their OTP code is always "
+                            + OtpTestNumbers.FIXED_CODE
+                            + ", so anyone who knows a test number could log in to its account.",
+                    "Remove APP_OTP_TEST_NUMBERS: test numbers are for staging and development"
+                            + " only.");
+        }
+        try {
+            return OtpTestNumbers.parse(entries);
+        } catch (IllegalArgumentException invalid) {
+            throw new DeploymentEnvironmentException(
+                    "APP_OTP_TEST_NUMBERS ("
+                            + OTP_TEST_NUMBERS
+                            + ") is not valid. "
+                            + invalid.getMessage(),
+                    "Give at most "
+                            + OtpTestNumbers.MAX
+                            + " Indian mobile numbers, separated by commas, such as"
+                            + " +919000000001,+919000000002.");
         }
     }
 
@@ -217,6 +292,13 @@ public final class Deployment {
     /** The features switched on by {@code APP_STAGING_FEATURE_OVERRIDES}; empty off staging. */
     public Set<String> stagingFeatureOverrides() {
         return overrides;
+    }
+
+    /**
+     * The test numbers of {@code app.otp.test-numbers}, whose code is fixed; empty in production.
+     */
+    public Set<PhoneNumber> otpTestNumbers() {
+        return otpTestNumbers;
     }
 
     /** The settings of settings.json with the staging overrides switched on. */

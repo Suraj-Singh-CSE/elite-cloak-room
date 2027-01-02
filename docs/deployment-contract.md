@@ -68,6 +68,7 @@ with a read-only file system (only `/tmp` is written).
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | with `onlinePayment` | `rzp_test_...` | the secret | Razorpay keys; test keys only outside production |
 | `RAZORPAY_WEBHOOK_SECRET` | with `onlinePayment` | | **yes** | The secret typed into the webhook in the Razorpay Dashboard |
 | `APP_OTP_SENDER`, `APP_OTP_ALLOW_LOG_SENDER` | no | `log`, `true` | no | Staging only, until there is an SMS provider: codes go to the API's log. Refused in production |
+| `APP_OTP_TEST_NUMBERS` | no | `+919000000001,+919000000002` | no | Staging and development only: at most 10 Indian mobile numbers, separated by commas, whose OTP code is always `000000` and that get no message. Each entry must be a valid number (`+91` and 10 digits starting with 6 to 9; `9000000001` and `09000000001` are accepted too). Empty by default. **Refused in production:** the API does not start ([security](security.md#test-phone-numbers)) |
 | `ACCESS_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | no | `15m`, `30d` | no | Login lifetimes |
 | `JVM_MEMORY_LIMIT_MB` | no | `512` | no | The memory the platform gives the API, when the container cannot see its own limit (below) |
 | `JAVA_OPTS` | no | `-XX:MaxRAMPercentage=60` | no | Extra JVM flags; they come last, so they win |
