@@ -25,19 +25,15 @@ RUN groupadd --system --gid 10001 api \
         --shell /usr/sbin/nologin api
 WORKDIR /app
 COPY --from=build --chmod=0444 /build/api.jar /app/api.jar
-COPY --chmod=0555 backend/docker/healthcheck.sh /app/healthcheck.sh
+COPY --chmod=0555 backend/docker/healthcheck.sh backend/docker/start.sh /app/
 USER 10001:10001
 EXPOSE 8080
 # Reachable from other containers only through the network of compose; set SERVER_ADDRESS=0.0.0.0
-# there. The API's own default is 127.0.0.1.
+# there. The API's own default is 127.0.0.1. The port is SERVER_PORT, else PORT, else 8080
+# (docs/deployment-contract.md).
 HEALTHCHECK --interval=15s --timeout=6s --start-period=120s --retries=4 CMD ["/app/healthcheck.sh"]
-# Memory: a share of the container's limit (mem_limit in compose), so the same image fits a VM of
-# 6 GB or 12 GB. The API stops on OutOfMemoryError, and Docker starts it again, rather than running
-# on in a broken state. No performance files in /tmp (the root file system is read-only).
-ENTRYPOINT ["java", \
-    "-XX:MaxRAMPercentage=65", \
-    "-XX:InitialRAMPercentage=25", \
-    "-XX:+ExitOnOutOfMemoryError", \
-    "-XX:-UsePerfData", \
-    "-Djava.io.tmpdir=/tmp", \
-    "-jar", "/app/api.jar"]
+# Memory: start.sh gives the heap a share of the container's limit (mem_limit in compose, the
+# instance type of a platform), so the same image fits 512 MB on Render and 1.5 GB on the Oracle
+# VM; with 1 GB or less it also caps what is not heap. The API stops on OutOfMemoryError, and the
+# platform starts it again, rather than running on in a broken state. JAVA_OPTS adds flags.
+ENTRYPOINT ["/app/start.sh"]

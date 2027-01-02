@@ -27,9 +27,10 @@ export const config = {
   matcher: [
     {
       // Not for files that are not pages: scripts, styles, images, fonts, robots.txt, the sitemap and
-      // the link preview image. Preloads carry no page either.
+      // the link preview image. Preloads carry no page either. Nor for /api/, which is the API's,
+      // with its own headers (src/app/api/[...path]/route.ts).
       source:
-        "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|illustrations/).*)",
+        "/((?!api/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|illustrations/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

@@ -114,7 +114,7 @@ jobs:
       - name: Check the scripts
         run: |
           command -v shellcheck > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
-          for script in deploy/staging/*.sh backend/docker/healthcheck.sh; do
+          for script in deploy/staging/*.sh backend/docker/*.sh; do
             bash -n "$script"
             shellcheck "$script"
           done
@@ -203,6 +203,27 @@ jobs:
             exit 1
           fi
           grep -q 'APP_ENVIRONMENT (app.environment) is not set' "$RUNNER_TEMP/api.log"
+      - name: Check the JVM settings of the API image for 512 MB and for 1.5 GB
+        if: matrix.image == 'api'
+        run: |
+          # start.sh adds JAVA_OPTS last; -version makes the JVM print its flags and stop.
+          flags() {
+            docker run --rm "$@" --env JAVA_OPTS='-XX:+PrintFlagsFinal -version' ecr-api:ci 2> /dev/null \
+              | awk '$2 == "UseSerialGC" || $2 == "MaxHeapSize" || $2 == "TieredStopAtLevel" {print $2 "=" $4}' | sort | tr '\n' ' '
+          }
+          small="$(flags --memory 512m)"
+          told="$(flags --env JVM_MEMORY_LIMIT_MB=512)"
+          large="$(flags --memory 1536m)"
+          echo "512 MB (cgroup): $small"
+          echo "512 MB (JVM_MEMORY_LIMIT_MB): $told"
+          echo "1.5 GB (cgroup): $large"
+          # Heap at half of 512 MB, the Serial collector and the quick compiler only.
+          test "$small" = 'MaxHeapSize=268435456 TieredStopAtLevel=1 UseSerialGC=true '
+          test "$told" = "$small"
+          # The Oracle VM (mem_limit 1536m): 65 % of the memory, as before, with the full compiler.
+          [[ $large == *'TieredStopAtLevel=4 '* ]]
+          heap="$(sed -n 's/.*MaxHeapSize=\([0-9]*\).*/\1/p' <<< "$large")"
+          test "$heap" -ge $((900 * 1024 * 1024))
       - name: Build the website image
         if: matrix.image == 'web'
         run: |
@@ -227,6 +248,53 @@ jobs:
           grep -qi '^content-security-policy: .*connect-src .self. https://staging.example.org' "$RUNNER_TEMP/headers"
           grep -q '<meta name="robots" content="noindex, nofollow"/>' "$RUNNER_TEMP/home.html"
           grep -q '^Disallow: /$' <<< "$(curl --silent --fail http://127.0.0.1:3000/robots.txt)"
+          # Without API_UPSTREAM_URL (the Oracle VM), /api/ is not the website's.
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/v1/health)" = 404
+      - name: Check that the website image forwards /api/ only when API_UPSTREAM_URL is set, and refuses a bad one
+        if: matrix.image == 'web'
+        run: |
+          # An address that never answers: the website must try it (502/504), not answer 404 itself.
+          docker run --detach --name web-forward --read-only --tmpfs /tmp --tmpfs /app/web/.next/cache \
+            --cap-drop ALL --security-opt no-new-privileges:true --publish 127.0.0.1:3001:3000 \
+            --env API_UPSTREAM_URL=https://api.invalid ecr-web:ci
+          for attempt in $(seq 1 30); do
+            curl --silent --fail --output /dev/null http://127.0.0.1:3001/robots.txt && break
+            [[ $attempt == 30 ]] && { docker logs web-forward; exit 1; }
+            sleep 2
+          done
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3001/api/v1/health)"
+          echo "Forwarded to a missing API: $status"
+          [[ $status == 502 || $status == 504 ]]
+          # http:// to another computer is refused when the server starts.
+          if timeout 60 docker run --rm --env API_UPSTREAM_URL=http://api.example.org ecr-web:ci > "$RUNNER_TEMP/web.log" 2>&1; then
+            echo "::error::The website started with an http:// API_UPSTREAM_URL."
+            exit 1
+          fi
+          grep -q 'API_UPSTREAM_URL must use https://' "$RUNNER_TEMP/web.log"
       - name: Stop the website
         if: always() && matrix.image == 'web'
-        run: docker rm --force web > /dev/null 2>&1 || true
+        run: docker rm --force web web-forward > /dev/null 2>&1 || true
+
+  # Not a required check: the Render Blueprint (docs/deploy-render.md) against Render's published
+  # JSON schema, and with Render's own CLI, which also checks the references between resources.
+  # Neither needs a Render account or sends anything to Render.
+  render-blueprint:
+    name: Render Blueprint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Blueprint against Render's schema
+        run: |
+          pipx run --spec 'check-jsonschema==0.40.0' check-jsonschema \
+            --schemafile https://render.com/schema/render.yaml.json deploy/render/render.yaml
+      - name: Check the Blueprint with the Render CLI
+        run: |
+          curl -fsSL --proto '=https' https://raw.githubusercontent.com/render-oss/cli/main/bin/install.sh -o "$RUNNER_TEMP/install-render.sh"
+          sh "$RUNNER_TEMP/install-render.sh"
+          export PATH="$HOME/.local/bin:$PATH"
+          render --version
+          render blueprints validate deploy/render/render.yaml

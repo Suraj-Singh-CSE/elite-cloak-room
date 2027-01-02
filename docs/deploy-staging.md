@@ -11,6 +11,10 @@ and what it does not: [security](security.md#staging-today).
 Nothing here is automatic. The first time takes about an hour; every later deployment is one click
 (step 10).
 
+The same images and settings also run on Render's free plan ([deploying on Render](deploy-render.md)),
+and every setting is listed in the [deployment contract](deployment-contract.md); how to move
+between the two is in [deploy/README.md](../deploy/README.md).
+
 ## How it fits together
 
 ```mermaid

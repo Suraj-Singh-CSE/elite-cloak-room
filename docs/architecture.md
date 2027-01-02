@@ -38,16 +38,21 @@ flowchart TD
 
 ## Hosting until launch
 
-| Part | Service |
-| --- | --- |
-| Website, API and Redis | Oracle Cloud Always Free VM (Ampere, arm64), in Docker behind Caddy |
-| PostgreSQL | Neon |
-| HTTPS | Caddy with Let's Encrypt, on the VM |
-| DNS and protection | `sslip.io` for staging; Cloudflare and a domain of our own for production |
+The same two images run everywhere; only settings differ ([deployment contract](deployment-contract.md),
+[deploy/README.md](../deploy/README.md)). Staging runs on one of these at a time:
 
-The staging server is set up like this ([deploying staging](deploy-staging.md)): one origin for the
-website and the API (`/api/` goes to the API), only Caddy reachable from the internet. Cloudflare
-comes with production. On a developer's computer,
+| Part | Oracle VM ([deploying staging](deploy-staging.md)) | Render, free ([deploying on Render](deploy-render.md)) |
+| --- | --- | --- |
+| Website and API | Oracle Cloud Always Free VM (Ampere, arm64), in Docker behind Caddy | Two free web services (Docker, amd64), Singapore |
+| One origin for the browser | Caddy sends `/api/` to the API | The website forwards `/api/` to the API (`API_UPSTREAM_URL`) |
+| Redis | A container on the VM | Render Key Value (Valkey), private network |
+| PostgreSQL | Neon | Render Postgres (expires after 30 days) |
+| HTTPS | Caddy with Let's Encrypt, on the VM | Render |
+| DNS and protection | `sslip.io` | `onrender.com` |
+
+Production gets a domain of our own and Cloudflare. On both staging setups only one address is
+reachable by the browser, the website's, and the API gets exactly that origin in `WEB_ORIGIN`.
+Cloudflare comes with production. On a developer's computer,
 PostgreSQL and Redis run in Docker, with the same PostgreSQL major version as Neon:
 see [local services](local-services.md). The API uses PostgreSQL since part 2.0 and Redis since
 part 2.2.

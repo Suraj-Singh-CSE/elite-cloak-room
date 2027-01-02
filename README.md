@@ -42,6 +42,7 @@ campuses and cities.
 | [`packages/config`](packages/config) | Prices, rules, contact info and feature flags, with a checker |
 | [`docs`](docs) | Architecture, security, pipeline, local services and decisions |
 | [`scripts`](scripts) | Checks for the local services |
+| [`deploy`](deploy) | The files of each platform: `staging` (Oracle VM) and `render` |
 
 ## Getting started
 
@@ -141,7 +142,7 @@ every change:
 | Code scan | Unsafe code in the website, the backend and the pipeline |
 | Library scan | Known vulnerabilities in npm and Java libraries |
 | Secret scan | Passwords and keys in any commit |
-| Staging files, Image (api), Image (web) | The staging scripts, compose file and Caddyfile, and both container images (not required) |
+| Staging files, Image (api), Image (web), Render Blueprint | The staging scripts, compose file and Caddyfile, both container images, and the Render Blueprint (not required) |
 
 The three scans also run every Monday. What to do when a check fails is in
 [`docs/pipeline.md`](docs/pipeline.md).
@@ -256,10 +257,17 @@ item photos (Staff app).
 
 ## Staging
 
-A staging server with a public HTTPS address and Razorpay in test mode: an Oracle Cloud Always Free
-VM with Caddy, the website, the API and Redis in Docker, and Neon for PostgreSQL. It is deployed by
-hand with the **Deploy staging** workflow; the first setup, step by step, is in
-[docs/deploy-staging.md](docs/deploy-staging.md).
+A staging copy with a public HTTPS address and Razorpay in test mode, in one of two places. Both use
+the same images and the same settings ([deployment contract](docs/deployment-contract.md)); how to
+move between them is in [deploy/README.md](deploy/README.md).
+
+- **Oracle Cloud Always Free VM:** Caddy, the website, the API and Redis in Docker, and Neon for
+  PostgreSQL. Deployed by hand with the **Deploy staging** workflow:
+  [docs/deploy-staging.md](docs/deploy-staging.md).
+- **Render, free plan** (while Oracle has no free capacity): the website, the API, a Key Value and
+  Postgres, from the Blueprint [`deploy/render/render.yaml`](deploy/render/render.yaml). Deployed by
+  hand in Render's Dashboard: [docs/deploy-render.md](docs/deploy-render.md). The services sleep
+  after 15 minutes and the free database expires after 30 days.
 
 ## What's next
 
@@ -289,7 +297,10 @@ The open items of the [security checklist](docs/security.md) that wait for them 
 - [Security checklist](docs/security.md)
 - [Payments with Razorpay (test mode)](docs/payments.md)
 - [Pipeline](docs/pipeline.md)
-- [Deploying the staging server](docs/deploy-staging.md)
+- [Deployment contract: the settings of every platform](docs/deployment-contract.md)
+- [Deploying the staging server (Oracle VM)](docs/deploy-staging.md)
+- [Deploying staging on Render (free)](docs/deploy-render.md)
+- [Moving between platforms](deploy/README.md)
 - [PostgreSQL and Redis on your own computer](docs/local-services.md)
 - [Decision log](docs/decisions.md)
 - [Reporting a vulnerability](SECURITY.md)
