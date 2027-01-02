@@ -4,7 +4,9 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -20,6 +22,9 @@ import org.springframework.validation.annotation.Validated;
  * @param verifyPerIpPerHour code checks per client address in any hour, for all phones together
  * @param sender who delivers the codes
  * @param allowLogSender must also be true for {@code sender: log}
+ * @param testNumbers staging and development only: numbers whose code is always {@value
+ *     OtpTestNumbers#FIXED_CODE} and that get no message ({@link OtpTestNumbers}). Empty by
+ *     default; refused in production
  */
 @Validated
 @ConfigurationProperties("app.otp")
@@ -32,7 +37,8 @@ public record OtpProperties(
         @Min(1) @Max(1000) int perIpPerHour,
         @Min(1) @Max(1000) int verifyPerIpPerHour,
         @NotNull Sender sender,
-        boolean allowLogSender) {
+        boolean allowLogSender,
+        @NotNull @DefaultValue List<String> testNumbers) {
 
     /** Who delivers the codes. */
     public enum Sender {

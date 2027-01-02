@@ -135,7 +135,8 @@ What it protects:
 - **`app.environment=staging`** (`Deployment`, checked before anything else): the `dev` profile is
   refused, live Razorpay keys are refused (also by `write-env.sh` and `RazorpayCredentials`), and
   `APP_STAGING_FEATURE_OVERRIDES` may switch on `onlinePayment` only, on staging only. Production
-  refuses the overrides and the log OTP sender.
+  refuses the overrides, the log OTP sender and the OTP test numbers
+  ([below](#test-phone-numbers)).
 - **Never indexed:** `X-Robots-Tag: noindex, nofollow` from Caddy and the website, `noindex,
   nofollow` on every page, `robots.txt` disallows everything. An optional password for the whole
   site (`STAGING_BASIC_AUTH_HASH`) leaves only the webhook, which has its signature, and the health
@@ -223,6 +224,41 @@ What it does not protect, accepted for staging:
 - **No protection against floods** beyond Render's own; the free hours and bandwidth of the month can
   be used up by traffic, which suspends every free service until the next month.
 - **OTP codes are in Render's log,** which everyone with access to the Render account can read.
+- **Test phone numbers with the code `000000`** (`APP_OTP_TEST_NUMBERS`, [below](#test-phone-numbers)):
+  anyone who knows them can log in to their accounts.
+
+## Test phone numbers
+
+So that testers need neither the log nor an SMS, a staging server may name up to 10 test phone
+numbers in `APP_OTP_TEST_NUMBERS` (`app.otp.test-numbers`). The Render Blueprint names
+`+919000000001` to `+919000000005`. For these numbers only
+([`OtpTestNumbers`](../backend/src/main/java/com/elitecloakroom/api/otp/OtpTestNumbers.java)):
+
+- **The code is always `000000`,** for every purpose (sign-up, login with a code, "Forgot
+  password"). It is a constant in the code, not a setting. It is stored like any code, as its HMAC
+  with `APP_PEPPER`, and **nothing is sent**: no SMS and no line with the code in the log.
+- **Everything else is unchanged:** the same answers, the 30-second cooldown, the limits per phone
+  and per address, the 5 tries, the 5-minute expiry, a code used once, and the same answers whether
+  the number has an account or not (with the same minimum answer time). A sign-up for a test number
+  that already has an account sends nothing and stores no code, as for any number.
+- **Every other number** keeps its random code from `SecureRandom`.
+- **Told apart in the audit log:** `OTP_SENT` and `OTP_FAILED` of a test number have
+  `testNumber: true` in their detail (no new event type). A successful check is recorded by the step
+  that follows (such as `SIGN_UP` or `LOGIN_SUCCEEDED`) for the test number's account.
+
+Why this is acceptable on staging, and never in production:
+
+- **Refused in production.** `Deployment` checks the setting before any bean is made: with
+  `app.environment=production` and any test number, the API does not start, and the start-up report
+  names the setting, not the numbers. Each entry must be an Indian mobile number (the report names
+  the position), and more than 10 are refused, so a typo cannot widen the list unnoticed. When the
+  list is not empty, one warning at start gives the count (never the numbers).
+- **Anyone who knows a test number can log in to its account,** and the numbers are in this
+  repository. So the accounts of test numbers hold test data only: no real name, address, payment or
+  booking of a real customer. The limits of the OTP service still apply, so nobody can use the
+  numbers to flood real phones: nothing is ever sent to them.
+- **Nothing reaches a real phone.** A test number may belong to a real person, but nothing is ever
+  sent to it, so its owner gets no message.
 
 ## The database today
 

@@ -46,6 +46,7 @@ class OtpServiceTest {
     private static final PhoneNumber PHONE = PhoneNumber.parse("9876543210");
     private static final PhoneNumber OTHER_PHONE = PhoneNumber.parse("9123456780");
     private static final InetAddress IP = address("203.0.113.7");
+    private static final PhoneNumber TEST_PHONE = PhoneNumber.parse("+919000000001");
 
     /** Keeps the codes in memory instead of sending them, so the tests can read them. */
     static class CapturingSender implements OtpSender {
@@ -107,6 +108,7 @@ class OtpServiceTest {
         assertThat(properties.verifyPerIpPerHour()).isEqualTo(30);
         assertThat(properties.sender()).isEqualTo(OtpProperties.Sender.DISABLED);
         assertThat(properties.allowLogSender()).isFalse();
+        assertThat(properties.testNumbers()).isEmpty();
     }
 
     @Test
@@ -566,6 +568,201 @@ class OtpServiceTest {
         assertThat(sender.codes).isEmpty();
     }
 
+    // ------------------------------------------------------------------------------------------
+    // Test numbers (app.otp.test-numbers): the code is always 000000 and nothing is sent
+    // ------------------------------------------------------------------------------------------
+
+    @Test
+    void aTestNumberAlwaysGetsTheFixedCodeForEveryPurposeAndNothingIsSent() {
+        OtpService service = withTestNumber(sender, properties);
+        for (OtpPurpose purpose : OtpPurpose.values()) {
+            OtpRequestResult sent = service.request(TEST_PHONE, purpose, IP);
+            assertThat(sent)
+                    .isEqualTo(
+                            new OtpRequestResult(
+                                    Status.SENT, Duration.ofSeconds(30), Duration.ofMinutes(5)));
+            // Stored as the usual HMAC, bound to the phone and the purpose, with the usual expiry.
+            String codeKey = TestRedis.PREFIX + "otp:code:" + slot(TEST_PHONE, purpose);
+            assertThat(redis.opsForHash().get(codeKey, "mac"))
+                    .isEqualTo(
+                            pepper.hmacText(
+                                    Pepper.Use.OTP,
+                                    "code",
+                                    purpose.name(),
+                                    TEST_PHONE.e164(),
+                                    "000000"));
+            assertThat(redis.getExpire(codeKey)).isBetween(295L, 300L);
+        }
+        assertThat(sender.codes).isEmpty();
+
+        for (OtpPurpose purpose : OtpPurpose.values()) {
+            assertThat(
+                            service.verify(TEST_PHONE, purpose, OtpTestNumbers.FIXED_CODE, IP)
+                                    .verified())
+                    .as(purpose.name())
+                    .isTrue();
+            // Used once, like any code.
+            assertThat(service.verify(TEST_PHONE, purpose, "000000", IP).status())
+                    .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        }
+        assertThat(auditRows())
+                .filteredOn(row -> row.startsWith("OTP_SENT"))
+                .hasSize(OtpPurpose.values().length)
+                .allMatch(row -> row.contains("\"testNumber\": true"));
+    }
+
+    @Test
+    void theFixedCodeWorksOnlyAfterARequest() {
+        OtpService service = withTestNumber(sender, properties);
+        assertThat(service.verify(TEST_PHONE, OtpPurpose.LOGIN, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        assertThat(auditRows())
+                .containsExactly(
+                        "OTP_FAILED {\"reason\": \"NEW_CODE_NEEDED\", \"purpose\": \"LOGIN\","
+                                + " \"testNumber\": true, \"attemptsLeft\": 0}");
+    }
+
+    @Test
+    void aWrongCodeForATestNumberCountsATryAndFiveEndTheCode() {
+        OtpService service = withTestNumber(sender, properties);
+        service.request(TEST_PHONE, OtpPurpose.SIGN_UP, IP);
+        String codeKey = TestRedis.PREFIX + "otp:code:" + slot(TEST_PHONE, OtpPurpose.SIGN_UP);
+
+        OtpVerifyResult wrong = service.verify(TEST_PHONE, OtpPurpose.SIGN_UP, "123456", IP);
+        assertThat(wrong)
+                .isEqualTo(
+                        new OtpVerifyResult(OtpVerifyResult.Status.WRONG_CODE, 4, Duration.ZERO));
+        assertThat(redis.opsForHash().get(codeKey, "tries")).isEqualTo("1");
+        for (int left = 3; left >= 1; left--) {
+            assertThat(service.verify(TEST_PHONE, OtpPurpose.SIGN_UP, "12345x", IP).attemptsLeft())
+                    .isEqualTo(left);
+        }
+        assertThat(service.verify(TEST_PHONE, OtpPurpose.SIGN_UP, "999999", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        // After the fifth wrong try the fixed code no longer works either.
+        assertThat(service.verify(TEST_PHONE, OtpPurpose.SIGN_UP, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        assertThat(redis.hasKey(codeKey)).isFalse();
+        assertThat(auditRows())
+                .filteredOn(row -> row.startsWith("OTP_FAILED"))
+                .hasSize(6)
+                .allMatch(row -> row.contains("\"testNumber\": true"));
+    }
+
+    @Test
+    void otherNumbersKeepTheirRandomCodes() {
+        OtpService service = withTestNumber(sender, properties);
+        String code;
+        do {
+            // One time in a million the random code is 000000 itself.
+            sender.codes.clear();
+            TestRedis.deleteTestKeys(redis);
+            service.request(PHONE, OtpPurpose.LOGIN, IP);
+            code = sender.last();
+        } while ("000000".equals(code));
+
+        assertThat(sender.codes).hasSize(1);
+        assertThat(service.verify(PHONE, OtpPurpose.LOGIN, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.WRONG_CODE);
+        assertThat(service.verify(PHONE, OtpPurpose.LOGIN, code, IP).verified()).isTrue();
+        assertThat(String.join("\n", auditRows())).doesNotContain("testNumber");
+    }
+
+    @Test
+    void theLimitsAndTheCooldownStillApplyToATestNumber() throws Exception {
+        OtpService strict =
+                withTestNumber(
+                        sender, settings(Duration.ofMinutes(5), Duration.ofSeconds(30), 5, 10, 3));
+        assertThat(strict.request(TEST_PHONE, OtpPurpose.LOGIN, IP).sent()).isTrue();
+        OtpRequestResult cooldown = strict.request(TEST_PHONE, OtpPurpose.LOGIN, IP);
+        assertThat(cooldown.status()).isEqualTo(Status.COOLDOWN);
+        assertThat(cooldown.retryAfter()).isBetween(Duration.ofSeconds(1), Duration.ofSeconds(30));
+        assertThat(strict.request(TEST_PHONE, OtpPurpose.SIGN_UP, IP).sent()).isTrue();
+        // The fourth request from this address, whatever the number.
+        assertThat(strict.request(TEST_PHONE, OtpPurpose.RESET_PASSWORD, IP).status())
+                .isEqualTo(Status.LIMITED);
+
+        OtpService perPhone =
+                withTestNumber(
+                        sender, settings(Duration.ofMinutes(5), Duration.ofMillis(50), 2, 10, 20));
+        InetAddress other = address("198.51.100.9");
+        TestRedis.deleteTestKeys(redis);
+        assertThat(perPhone.request(TEST_PHONE, OtpPurpose.LOGIN, other).sent()).isTrue();
+        assertThat(perPhone.request(TEST_PHONE, OtpPurpose.SIGN_UP, other).sent()).isTrue();
+        assertThat(perPhone.request(TEST_PHONE, OtpPurpose.CHANGE_PHONE, other).status())
+                .isEqualTo(Status.LIMITED);
+
+        OtpService checks =
+                withTestNumber(
+                        sender,
+                        settings(Duration.ofMinutes(5), Duration.ofSeconds(30), 5, 10, 20, 1));
+        TestRedis.deleteTestKeys(redis);
+        checks.request(TEST_PHONE, OtpPurpose.LOGIN, IP);
+        assertThat(checks.verify(TEST_PHONE, OtpPurpose.LOGIN, "111111", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.WRONG_CODE);
+        // Refused before the code is read: even the fixed code is not checked.
+        assertThat(checks.verify(TEST_PHONE, OtpPurpose.LOGIN, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.LIMITED);
+        assertThat(sender.codes).isEmpty();
+    }
+
+    @Test
+    void theFixedCodeExpiresLikeAnyCode() throws Exception {
+        OtpService shortLived =
+                withTestNumber(
+                        sender,
+                        settings(Duration.ofMillis(700), Duration.ofSeconds(30), 5, 10, 20));
+        shortLived.request(TEST_PHONE, OtpPurpose.LOGIN, IP);
+        Thread.sleep(1_000);
+        assertThat(shortLived.verify(TEST_PHONE, OtpPurpose.LOGIN, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+    }
+
+    @Test
+    void aTestNumberWritesNoCodeToTheLog(CapturedOutput output) {
+        OtpService logging = withTestNumber(new LoggingOtpSender(), properties);
+        logging.request(TEST_PHONE, OtpPurpose.SIGN_UP, IP);
+        assertThat(output.getAll()).doesNotContain("Development OTP");
+        // Another number still gets its code in the log.
+        logging.request(PHONE, OtpPurpose.SIGN_UP, IP);
+        assertThat(output.getAll()).contains("Development OTP for +91********10 (SIGN_UP)");
+    }
+
+    @Test
+    void aTestNumberNeedsNoProviderAndAnswersTheSameWithoutSending() {
+        OtpService disabled = withTestNumber(new DisabledOtpSender(), properties);
+        assertThat(disabled.request(TEST_PHONE, OtpPurpose.LOGIN, IP).sent()).isTrue();
+        assertThat(disabled.verify(TEST_PHONE, OtpPurpose.LOGIN, "000000", IP).verified()).isTrue();
+        assertThat(disabled.requestWithoutSending(TEST_PHONE, OtpPurpose.SIGN_UP, IP))
+                .isEqualTo(
+                        new OtpRequestResult(
+                                Status.SENT, Duration.ofSeconds(30), Duration.ofMinutes(5)));
+        // requestWithoutSending stores no code, for a test number as for any number.
+        assertThat(disabled.verify(TEST_PHONE, OtpPurpose.SIGN_UP, "000000", IP).status())
+                .isEqualTo(OtpVerifyResult.Status.NEW_CODE_NEEDED);
+        // Other numbers still fail with 503 while no provider is set up.
+        assertThatThrownBy(() -> disabled.request(PHONE, OtpPurpose.LOGIN, IP))
+                .isInstanceOf(OtpDeliveryException.class);
+        assertThatThrownBy(() -> disabled.requestWithoutSending(PHONE, OtpPurpose.SIGN_UP, IP))
+                .isInstanceOf(OtpDeliveryException.class);
+    }
+
+    @Test
+    void refusesMoreThanTenOrInvalidTestNumbers() {
+        assertThatThrownBy(() -> OtpTestNumbers.parse(List.of("+919000000001", "5000000000")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Entry 2 (5000000000)");
+        List<String> eleven = new ArrayList<>();
+        for (int i = 1; i <= 11; i++) {
+            eleven.add(String.format("+9190000000%02d", i));
+        }
+        assertThatThrownBy(() -> OtpTestNumbers.parse(eleven))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("at most 10");
+        assertThat(OtpTestNumbers.parse(eleven.subList(0, 10))).hasSize(10);
+        assertThat(OtpTestNumbers.parse(List.of())).isEmpty();
+    }
+
     @Test
     void codesAreUniformAndMayStartWithZero() {
         int[] firstDigits = new int[10];
@@ -606,7 +803,39 @@ class OtpServiceTest {
                 perIp,
                 verifyPerIp,
                 OtpProperties.Sender.DISABLED,
-                false);
+                false,
+                List.of());
+    }
+
+    private static OtpProperties withTestNumbers(OtpProperties settings, String... testNumbers) {
+        return new OtpProperties(
+                settings.validFor(),
+                settings.maxAttempts(),
+                settings.resendCooldown(),
+                settings.perPhonePerHour(),
+                settings.perPhonePerDay(),
+                settings.perIpPerHour(),
+                settings.verifyPerIpPerHour(),
+                settings.sender(),
+                settings.allowLogSender(),
+                List.of(testNumbers));
+    }
+
+    /** The real settings, with {@link #TEST_PHONE} as a test number. */
+    private OtpService withTestNumber(OtpSender otpSender, OtpProperties settings) {
+        return new OtpService(
+                redisCommands,
+                rateLimiter,
+                pepper,
+                otpSender,
+                auditLog,
+                withTestNumbers(settings, "+919000000001"));
+    }
+
+    private List<String> auditRows() {
+        return jdbc.sql("select type || ' ' || detail::text from audit_events order by id")
+                .query(String.class)
+                .list();
     }
 
     private String slot(PhoneNumber phone, OtpPurpose purpose) {

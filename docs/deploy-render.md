@@ -174,6 +174,16 @@ later. Wake both services before a test payment ([cold starts](#cold-starts)).
    **ecr-staging-api → Logs**, search `Development OTP`. The line reads `Development OTP for
    +91********10 (SIGN_UP), valid for 300 s: 123456`. Only people with access to your Render account
    can read it; production refuses this sender.
+
+   **Or use a test number** and skip the log: the Blueprint sets `APP_OTP_TEST_NUMBERS` to
+   `+919000000001` to `+919000000005`. For these five numbers the code is always **`000000`**, for
+   sign-up, login with a code and "Forgot password" alike, and nothing is written to the log. Type
+   the number as `9000000001` (the website adds `+91`). Everything else is as for any number: a code
+   works once and for 5 minutes, 5 wrong tries end it, a new code needs 30 seconds, and the hourly
+   limits count. A test number must be signed up first before it can log in with a code. **Anyone
+   who knows these numbers can log in to their accounts**, so put nothing real on them
+   ([security](security.md#test-phone-numbers)). To change the list, edit the variable in the
+   Dashboard (at most 10 numbers); production refuses it.
 3. Book with the Basic plan and pay with a Razorpay
    [test card](https://razorpay.com/docs/payments/payments/test-card-details/) or UPI
    `success@razorpay`, as in [deploying staging](deploy-staging.md#13-sign-up-and-make-a-test-payment).
