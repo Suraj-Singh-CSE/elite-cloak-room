@@ -114,9 +114,7 @@ network:
 
 - The Oracle VM: `APP_REDIS_PLAINTEXT_HOSTS=redis`, the container on the internal Docker network
   `data`. The traffic never leaves the VM.
-- Render: the Key Value's internal host (`red-...`), which the Blueprint fills in
-  (`fromService ... property: host`). The traffic stays on Render's private network of the region;
-  the Key Value still needs its password (Internal Authentication).
+- Render: nothing (Redis is at Upstash, over TLS).
 
 ### Memory
 
