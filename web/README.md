@@ -43,7 +43,7 @@ machine, run `npx next telemetry disable` in this folder.
 | `src/test` | Helpers for tests, such as a fake API, and the security checks that cover several pages (see [Tests](#tests)) |
 | `src/fonts` | Lato font files and their licence |
 | `src/styles` | Design tokens |
-| `public/illustrations` | Drawings exported from Figma as SVG, such as `india-map.svg`. Photos are not kept here until their licence is known |
+| `public/illustrations` | Drawings exported from Figma: vectors as SVG, such as `india-map.svg`, and the design's raster illustrations as WebP at twice their size (`landing-hero.webp`, `step-*.webp`, `account-*.webp`), used with the owner's confirmation and listed in `src/lib/illustrations.ts` |
 | `next.config.ts` | Next.js settings and security headers |
 | `src/proxy.ts` | Content Security Policy with a new nonce for every page; the policy is in `src/lib/content-security-policy.ts` |
 | `src/app/sitemap.ts`, `src/app/robots.ts` | `/sitemap.xml` (the pages in `sitemapRoutes`) and `/robots.txt` |

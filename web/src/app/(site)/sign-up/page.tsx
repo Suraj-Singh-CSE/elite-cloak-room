@@ -1,5 +1,5 @@
 import { AccountLayout } from "@/components/auth/account-layout";
-import { signUpMetadata, signUpText } from "@/content/sign-up";
+import { signUpMetadata } from "@/content/sign-up";
 import { pageMetadata } from "@/lib/page-metadata";
 import { routes } from "@/lib/routes";
 import { safeNextPath } from "@/lib/safe-next-path";
@@ -17,7 +17,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/sign-up">
   const safeNext = typeof next === "string" ? safeNextPath(next, "") : "";
 
   return (
-    <AccountLayout illustrationLabel={signUpText.illustration}>
+    <AccountLayout illustration="sign-up">
       <SignUpFlow next={safeNext || undefined} />
     </AccountLayout>
   );

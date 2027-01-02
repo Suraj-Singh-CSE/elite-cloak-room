@@ -107,6 +107,7 @@ Newest entries go at the bottom of each table.
 | 2027-01-02 | One deployment contract for every platform: the same images, only settings differ (`docs/deployment-contract.md`); platform files only in `deploy/<platform>/` | Moving between Render, the Oracle VM and others is a matter of settings and data, never of code |
 | 2027-01-02 | The website forwards `/api/*` to the API when `API_UPSTREAM_URL` is set | Two `onrender.com` addresses are different sites; the refresh cookie (`SameSite=Strict`) needs one origin. Free Render services cannot receive private traffic, so the forwarding uses the API's https address |
 | 2027-01-02 | `DATABASE_URL` and `REDIS_URL` accepted as alternatives; the API splits them itself | Platforms give one address with the password in it. Split at start, the password never stays in an address, and the TLS rules of `DatabaseUrlCheck` and `RedisConnectionCheck` still apply. `SPRING_DATA_REDIS_URL` stays refused |
+| 2027-01-02 | The design's raster illustrations (home page hero and steps, "How it works", sign-up and login) are used as they are in Figma, as WebP files in `web/public/illustrations`, served by next/image with `unoptimized` | The owner confirmed the site may use them, so the placeholders that stood in for them while their licence was unknown are gone. Exported at twice their size and compressed once (20–65 KB each), they need no image work on the server, whose files belong to root in the Docker image |
 
 ## Open
 

@@ -17,7 +17,8 @@ export const landingHero = {
   text: "Travel with confidence knowing your luggage is securely stored with us. Focus on your adventures, we'll handle the rest.",
   primaryAction: "Book Now",
   secondaryAction: "See Pricing",
-  illustrationLabel: "Illustration: student on a scooter delivering luggage",
+  /** Alt text of the hero's illustration. */
+  illustrationAlt: "Student on a scooter delivering luggage",
 };
 
 export type ServiceText = {
@@ -60,7 +61,7 @@ export type LandingStepId = "book" | "pick-up" | "store" | "drop-off";
 
 export const landingSteps = {
   title: { bold: "Operation", rest: "Mode" },
-  /** Illustrations are added by the page, by step id. */
+  /** Illustrations are added by the page, by step id (src/lib/illustrations.ts). */
   steps: [
     {
       id: "book",
@@ -87,11 +88,12 @@ export const landingSteps = {
         "When you're back, we deliver everything to your hostel on your chosen date, checked against your item list so nothing is missing.",
     },
   ] satisfies (Omit<Step, "media" | "id"> & { id: LandingStepId })[],
-  illustrationLabels: {
-    book: "Illustration: student booking on a phone",
-    "pick-up": "Illustration: luggage loaded onto a pick-up truck",
-    store: "Illustration: luggage stored on warehouse shelves",
-    "drop-off": "Illustration: student on a scooter delivering luggage",
+  /** Alt texts of the steps' illustrations. */
+  illustrationAlts: {
+    book: "Student booking on a phone",
+    "pick-up": "Luggage loaded onto a pick-up truck",
+    store: "Luggage stored on warehouse shelves",
+    "drop-off": "Student on a scooter delivering luggage",
   } satisfies Record<LandingStepId, string>,
 };
 

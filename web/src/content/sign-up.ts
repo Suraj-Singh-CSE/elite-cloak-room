@@ -18,6 +18,7 @@ export const signUpText = {
   alreadyHaveAccount: "Already have an account?",
   login: "Login",
   back: "Back",
+  /** Alt text of the sign-up screens' illustration. */
   illustration: "A student unlocking their account safely on a phone",
 
   details: {

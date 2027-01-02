@@ -20,6 +20,7 @@ export const accountPasswordMetadata = {
 };
 
 export const loginText = {
+  /** Alt text of the login and forgot-password screens' illustration. */
   illustration: "A student riding a bicycle with a parcel on the back",
   title: "Welcome back",
   subtitle: "Login to manage your bookings.",
@@ -73,7 +74,6 @@ export const loginText = {
 } as const;
 
 export const forgotPasswordText = {
-  illustration: "A student unlocking their account safely on a phone",
   back: "Back",
   backToLogin: "Back to login",
 

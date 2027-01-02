@@ -3,7 +3,7 @@ import { PageSection } from "@/components/sections/page-section";
 import { SectionHeading } from "@/components/sections/section-heading";
 import { StepList, type Step } from "@/components/sections/step-list";
 import { landingSteps, type LandingStepId } from "@/content/landing";
-import { IllustrationPlaceholder } from "./illustration-placeholder";
+import { stepIllustrations } from "@/lib/illustrations";
 import { TruckBadge } from "./landing-images";
 
 /*
@@ -11,10 +11,10 @@ import { TruckBadge } from "./landing-images";
  * plain StepList gives each illustration a 600px column, which narrows on smaller screens.
  */
 const mediaClasses: Record<LandingStepId, string> = {
-  book: "aspect-[3/2] w-full",
-  "pick-up": "aspect-[3/2] w-full",
-  store: "aspect-square w-full max-w-100",
-  "drop-off": "aspect-square w-full max-w-100",
+  book: "h-auto w-full",
+  "pick-up": "h-auto w-full",
+  store: "h-auto w-full max-w-100",
+  "drop-off": "h-auto w-full max-w-100",
 };
 
 /*
@@ -31,8 +31,10 @@ export function LandingOperation() {
   const steps: Step[] = landingSteps.steps.map((step) => ({
     ...step,
     media: (
-      <IllustrationPlaceholder
-        label={landingSteps.illustrationLabels[step.id]}
+      <Image
+        {...stepIllustrations[step.id]}
+        alt={landingSteps.illustrationAlts[step.id]}
+        unoptimized
         className={mediaClasses[step.id]}
       />
     ),
