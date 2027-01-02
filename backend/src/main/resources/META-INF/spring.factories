@@ -5,4 +5,8 @@ com.elitecloakroom.api.security.InvalidJwtSecretFailureAnalyzer,\
 com.elitecloakroom.api.redis.InsecureRedisFailureAnalyzer,\
 com.elitecloakroom.api.secret.MissingPepperFailureAnalyzer,\
 com.elitecloakroom.api.payment.PaymentConfigurationFailureAnalyzer,\
-com.elitecloakroom.api.environment.DeploymentEnvironmentFailureAnalyzer
+com.elitecloakroom.api.environment.DeploymentEnvironmentFailureAnalyzer,\
+com.elitecloakroom.api.platform.InvalidConnectionUrlFailureAnalyzer
+
+org.springframework.boot.EnvironmentPostProcessor=\
+com.elitecloakroom.api.platform.ConnectionUrlEnvironmentPostProcessor

@@ -14,13 +14,16 @@ spring:
     multipart:
       enabled: false
   # PostgreSQL. The address and the login come only from the environment, never from this file:
-  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD. On a server the
-  # address must end with ?sslmode=require or stronger. See docs/local-services.md.
+  # SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD, or instead one
+  # DATABASE_URL=postgresql://user:password@host/db as hosting platforms give it (ConnectionUrls).
+  # On a server the address must end with ?sslmode=require or stronger. See
+  # docs/deployment-contract.md and docs/local-services.md.
   datasource:
     hikari:
       pool-name: database
-      # Neon's free plan allows few connections, and the API has little to do for now. 0 idle
-      # connections let the database sleep when nobody uses the API.
+      # Free databases allow few connections, and the API has little to do for now. 0 idle
+      # connections let the database sleep when nobody uses the API. A platform may change it with
+      # SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE.
       maximum-pool-size: 5
       minimum-idle: 0
       # Milliseconds: waiting for a free connection, checking one, and keeping one.
@@ -49,8 +52,9 @@ spring:
           time_zone: UTC
   # Redis, for OTP codes and rate limits. The server and its password come only from the environment:
   # SPRING_DATA_REDIS_HOST, SPRING_DATA_REDIS_PORT, SPRING_DATA_REDIS_PASSWORD, and
-  # SPRING_DATA_REDIS_SSL_ENABLED=true for a Redis on another computer. SPRING_DATA_REDIS_URL is
-  # refused, so the password is never part of an address. See docs/local-services.md.
+  # SPRING_DATA_REDIS_SSL_ENABLED=true for a Redis on another computer; or instead one
+  # REDIS_URL=rediss://user:password@host:6379, which the API splits into those (ConnectionUrls).
+  # SPRING_DATA_REDIS_URL is refused. See docs/deployment-contract.md and docs/local-services.md.
   data:
     redis:
       client-type: lettuce
@@ -71,9 +75,10 @@ spring:
       add-mappings: false
 
 server:
-  # Reachable from this computer only. Set SERVER_ADDRESS and SERVER_PORT to change them.
+  # Reachable from this computer only. Set SERVER_ADDRESS and SERVER_PORT to change them. PORT is
+  # the variable most platforms set (Render, Railway, Heroku, Fly.io); SERVER_PORT still wins.
   address: 127.0.0.1
-  port: 8080
+  port: ${PORT:8080}
   shutdown: graceful
   # X-Forwarded-* headers are ignored, because anyone can send them. See docs/security.md.
   forward-headers-strategy: none
@@ -81,6 +86,10 @@ server:
   tomcat:
     connection-timeout: 10s
     max-http-form-post-size: 64KB
+    # Request threads. 200 is Spring Boot's default; a small machine (512 MB) sets fewer with
+    # SERVER_TOMCAT_THREADS_MAX (docs/deployment-contract.md).
+    threads:
+      max: 200
 
 app:
   # Where this API runs: development, staging or production (APP_ENVIRONMENT). Required on a server;
@@ -127,11 +136,16 @@ app:
   # Server secret for the HMAC of OTP codes and of rate-limit subjects (phone numbers, IP addresses).
   # At least 32 characters: openssl rand -hex 32. The API does not start without it.
   pepper: ${APP_PEPPER:}
+  database:
+    # Names of database services on a private network of the platform that may be reached without
+    # TLS (APP_DATABASE_PLAINTEXT_HOSTS), like app.redis.plaintext-hosts below. Empty: only
+    # localhost, 127.0.0.1 and ::1. Render's internal databases use TLS, so Render leaves it empty.
+    plaintext-hosts: []
   redis:
     key-prefix: "ecr:"
-    # Names of Redis services on a private Docker network of this server that may be reached without
-    # TLS (APP_REDIS_PLAINTEXT_HOSTS=redis on the staging server). One word each; never a host of
-    # another computer. Empty: only localhost, 127.0.0.1 and ::1 may do without TLS.
+    # Names of Redis services on a private network of the platform that may be reached without
+    # TLS (APP_REDIS_PLAINTEXT_HOSTS=redis on the Oracle staging server, the Key Value's internal
+    # host on Render). One word each, so never a host on the public internet. Empty: only localhost, 127.0.0.1 and ::1 may do without TLS.
     plaintext-hosts: []
   # The numbers of the security design for one-time codes. See docs/security.md.
   otp:

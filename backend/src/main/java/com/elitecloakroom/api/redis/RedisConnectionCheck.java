@@ -12,10 +12,15 @@ import java.util.regex.Pattern;
  * SPRING_DATA_REDIS_SSL_ENABLED=true}. A password is always needed.
  *
  * <p>One exception must be asked for by name: {@code app.redis.plaintext-hosts} ({@code
- * APP_REDIS_PLAINTEXT_HOSTS}) lists the names of Redis services on a private Docker network of this
- * server, such as {@code redis} in deploy/staging/compose.staging.yaml. Such traffic never leaves
- * the server. Only a single word is accepted there (no dot, no IP address), so a Redis on another
- * computer can never be named.
+ * APP_REDIS_PLAINTEXT_HOSTS}) lists the names of Redis services on a private network of the
+ * platform: {@code redis} on the Docker network of deploy/staging/compose.staging.yaml (the traffic
+ * never leaves the VM), or the internal host of a Render Key Value on Render's private network
+ * (deploy/render/render.yaml). Only a single word is accepted there (no dot, no IP address), so a
+ * host on the public internet can never be named.
+ *
+ * <p>{@code REDIS_URL} is not {@code SPRING_DATA_REDIS_URL}: the API reads it itself and splits it
+ * into the separate settings ({@code com.elitecloakroom.api.platform.ConnectionUrls}), so this
+ * check still sees the host, TLS and the password.
  *
  * <p>Messages name the hosts only, never the password.
  */
@@ -58,11 +63,14 @@ public final class RedisConnectionCheck {
         Set<String> privateNames = privateNames(plaintextHosts);
         if (url != null && !url.isBlank()) {
             throw new InsecureRedisException(
-                    "SPRING_DATA_REDIS_URL is set. Use SPRING_DATA_REDIS_HOST, _PORT, _PASSWORD and"
-                            + " _SSL_ENABLED instead, so the password is not part of an address.");
+                    "SPRING_DATA_REDIS_URL is set. Use REDIS_URL, or SPRING_DATA_REDIS_HOST, _PORT,"
+                            + " _PASSWORD and _SSL_ENABLED instead, so the API checks each part.");
         }
         if (!hasPassword) {
-            throw new InsecureRedisException("SPRING_DATA_REDIS_PASSWORD is not set.");
+            throw new InsecureRedisException(
+                    "Redis has no password: SPRING_DATA_REDIS_PASSWORD is not set, and REDIS_URL"
+                            + " (if used) has none. A platform's Redis without a password by default"
+                            + " needs its authentication switched on.");
         }
         List<String> names =
                 hosts.stream().map(RedisConnectionCheck::normalised).distinct().toList();
@@ -92,9 +100,9 @@ public final class RedisConnectionCheck {
         for (String name : cleaned) {
             if (!SERVICE_NAME.matcher(name).matches() || name.equals("localhost")) {
                 throw new InsecureRedisException(
-                        "app.redis.plaintext-hosts may name only services of a private Docker"
-                                + " network of this server: one word such as redis, without a dot,"
-                                + " a port or an IP address.");
+                        "app.redis.plaintext-hosts may name only services of a private network"
+                                + " of the platform: one word such as redis, without a dot, a port"
+                                + " or an IP address.");
             }
         }
         return Set.copyOf(cleaned);

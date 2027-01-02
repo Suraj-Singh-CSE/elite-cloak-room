@@ -46,7 +46,7 @@ class RedisConnectionChecker implements BeanPostProcessor {
             if (plaintext) {
                 log.warn(
                         "Redis at {} is reached without TLS, because {} names it. Only for a Redis"
-                                + " on a private Docker network of this server.",
+                                + " on a private network of the platform.",
                         String.join(", ", hosts),
                         PLAINTEXT_HOSTS);
             }

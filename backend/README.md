@@ -69,10 +69,12 @@ the documentation, readable log lines, and access for `http://localhost:3000`.
 The backend reads real environment variables. It does not open the `.env` file.
 Without a database address, a Redis password or `APP_PEPPER` it does not start; nor with
 `SPRING_DATA_REDIS_URL`, or a Redis on another computer without TLS. Outside `dev`, it does
-not start without `JWT_SECRET` and `APP_ENVIRONMENT` either.
+not start without `JWT_SECRET` and `APP_ENVIRONMENT` either. On a hosting platform, `DATABASE_URL`
+and `REDIS_URL` may replace the separate database and Redis settings; every variable of a server
+is in [docs/deployment-contract.md](../docs/deployment-contract.md).
 
 `Dockerfile` builds the image for a server (Temurin 21 JRE, its own user, a health check on
-`/api/v1/health`); see [deploying staging](../docs/deploy-staging.md).
+`/api/v1/health`, JVM settings by memory in `docker/start.sh`); see [deploying staging](../docs/deploy-staging.md) and the [deployment contract](../docs/deployment-contract.md).
 
 ### Environments
 

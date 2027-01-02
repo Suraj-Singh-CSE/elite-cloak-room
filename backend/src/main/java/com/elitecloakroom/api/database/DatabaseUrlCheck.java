@@ -1,8 +1,10 @@
 package com.elitecloakroom.api.database;
 
+import com.elitecloakroom.api.platform.PrivateHosts;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -12,9 +14,16 @@ import java.util.Set;
  * when every host is this computer, or when it has {@code sslmode=require}, {@code verify-ca} or
  * {@code verify-full} in its query. Only the query of the address counts.
  *
+ * <p>One exception must be asked for by name: {@code app.database.plaintext-hosts} ({@code
+ * APP_DATABASE_PLAINTEXT_HOSTS}) lists the names of database services on a private network of the
+ * platform, one word each (see {@link PrivateHosts}). Empty by default.
+ *
  * <p>Messages name the hosts only, never the rest of the address, which can hold a password.
  */
 public final class DatabaseUrlCheck {
+
+    /** The setting that names private database hosts. */
+    public static final String PLAINTEXT_HOSTS = "app.database.plaintext-hosts";
 
     private static final String PREFIX = "jdbc:postgresql:";
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "::1");
@@ -26,6 +35,21 @@ public final class DatabaseUrlCheck {
      * @throws InsecureDatabaseUrlException if the address is not safe to use
      */
     public static void check(String url) {
+        check(url, List.of());
+    }
+
+    /**
+     * @param plaintextHosts {@code app.database.plaintext-hosts}: names of services on a private
+     *     network of the platform that may be reached without TLS
+     * @throws InsecureDatabaseUrlException if the address is not safe to use
+     */
+    public static void check(String url, Collection<String> plaintextHosts) {
+        Set<String> privateNames;
+        try {
+            privateNames = PrivateHosts.parse(plaintextHosts, PLAINTEXT_HOSTS);
+        } catch (IllegalArgumentException invalid) {
+            throw new InsecureDatabaseUrlException(invalid.getMessage());
+        }
         if (url == null || !url.regionMatches(true, 0, PREFIX, 0, PREFIX.length())) {
             throw new InsecureDatabaseUrlException(
                     "The database address is not a PostgreSQL JDBC address (jdbc:postgresql:…).");
@@ -34,7 +58,8 @@ public final class DatabaseUrlCheck {
         int query = rest.indexOf('?');
         String path = query < 0 ? rest : rest.substring(0, query);
         List<String> hosts = hosts(path);
-        if (hosts.stream().allMatch(LOCAL_HOSTS::contains)) {
+        if (hosts.stream()
+                .allMatch(host -> LOCAL_HOSTS.contains(host) || privateNames.contains(host))) {
             return;
         }
         String mode = query < 0 ? null : sslMode(rest.substring(query + 1));
