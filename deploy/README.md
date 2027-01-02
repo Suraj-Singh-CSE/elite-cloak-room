@@ -8,7 +8,7 @@ folder and their documents differ.
 | Folder | Platform | What runs where | Guide |
 | --- | --- | --- | --- |
 | [`staging/`](staging) | Oracle Cloud Always Free VM (arm64), Docker Compose | Caddy, website, API and Redis on the VM; PostgreSQL on Neon. Caddy sends `/api/*` to the API | [deploy-staging.md](../docs/deploy-staging.md) |
-| [`render/`](render) | Render, free plan, Singapore | Website, API, Key Value and Postgres on Render. The website forwards `/api/*` to the API (`API_UPSTREAM_URL`) | [deploy-render.md](../docs/deploy-render.md) |
+| [`render/`](render) | Render, free plan, Singapore | Website, API and Postgres on Render, Redis at Upstash (TLS). The website forwards `/api/*` to the API (`API_UPSTREAM_URL`) | [deploy-render.md](../docs/deploy-render.md) |
 
 Other platforms (Railway, Fly.io, Koyeb, a VM elsewhere) need only a new folder here, see
 [adding a platform](#adding-a-platform). No code changes.

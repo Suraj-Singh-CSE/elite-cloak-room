@@ -20,7 +20,7 @@ flowchart LR
     Razorpay -->|"webhook, HTTPS"| Web
     subgraph Render["Render, Singapore (free)"]
         Web["ecr-staging-web<br/>website"] -->|"/api/* forwarded, HTTPS"| API["ecr-staging-api<br/>API"]
-        API -->|"private network, password"| KV[("ecr-staging-redis<br/>Key Value")]
+        API -->|"internet, TLS + password"| KV[("Upstash Redis<br/>Singapore")]
         API -->|"private network, TLS"| DB[("ecr-staging-db<br/>Postgres")]
     end
     API -->|HTTPS| RazorpayAPI[Razorpay API]
@@ -54,7 +54,7 @@ From Render's documentation at the time of writing (render.com/docs/free and ren
 | Sleeping | Each web service sleeps after 15 minutes without requests; waking takes about a minute | The first visit after a pause is slow: see [cold starts](#cold-starts) |
 | Hours | 750 free instance hours a month for the whole account, shared by both services; a sleeping service uses none | Two services awake all the time would use them up in about 15 days. Then every free service is suspended until the next month |
 | Postgres | One free database per account, 1 GB, 256 MB of memory, 100 connections, **no backups** | **Expires 30 days after it is created**; 14 more days to upgrade, then Render deletes it with its data: see [step 10](#10-the-30-day-database) |
-| Key Value | One free instance per account, 25 MB, 50 connections, nothing kept on disk | A restart forgets the sign-up codes and the rate limits, as on the VM |
+| Redis (Upstash free) | 256 MB, daily command limit, TLS | Far above staging's needs; Flush forgets the sign-up codes and the rate limits |
 | Builds and traffic | Count against the account's monthly included minutes and bandwidth | If they run out: no new builds, or free services suspended, until the next month |
 | Files | Ephemeral: lost on every deploy, restart and sleep | The images write nothing that must be kept |
 
@@ -84,18 +84,19 @@ No secret needs to be made on your computer: Render generates `JWT_SECRET`, `APP
 2. Choose the repository `elite-cloak-room`, **Branch** `develop`.
 3. **Blueprint Path:** `deploy/render/render.yaml` (it is not in the root, so type it).
 4. **Blueprint Name:** `ecr-staging`.
-5. Render lists what it will create. Check that there are exactly four, all **Free**, all in
-   **Singapore**: `ecr-staging-web` and `ecr-staging-api` (web services), `ecr-staging-redis` (Key
-   Value), `ecr-staging-db` (Postgres).
-6. It asks for the two values marked `sync: false`:
+5. Render lists what it will create. Check that there are exactly three, all **Free**, all in
+   **Singapore**: `ecr-staging-web` and `ecr-staging-api` (web services), `ecr-staging-db`
+   (Postgres). Redis comes from Upstash (step 5); create it first so its URL is at hand.
+6. It asks for the three values marked `sync: false`:
 
    | Variable | Value |
    | --- | --- |
    | `RAZORPAY_KEY_ID` | the test key id, `rzp_test_...` |
    | `RAZORPAY_KEY_SECRET` | its secret |
+   | `REDIS_URL` | the `rediss://` URL of the Upstash database (step 5) |
 
    Render asks for them only this once; later they are changed on the API's **Environment** page.
-7. **Apply** (or **Deploy Blueprint**). Render creates the database and the Key Value, then builds
+7. **Apply** (or **Deploy Blueprint**). Render creates the database, then builds
    both images from `develop`. The first build takes about 10 to 15 minutes.
 
 ## 4. Check the two addresses
@@ -112,19 +113,23 @@ Open each web service: its address is at the top, under the name.
   `deploy/render/render.yaml` in a pull request, so the next Blueprint sync does not undo it. Below,
   replace the addresses with yours.
 
-## 5. Give the Key Value a password (once)
+## 5. Redis at Upstash (free, TLS)
 
-Render's Key Value accepts connections from the private network **without a password** unless
-*Internal Authentication* is on. The API refuses a Redis without a password, so its first deploy
-fails with `Redis has no password` in its log. That is expected:
+A Render account has **one free Key Value** only, and it may already be used by another project. So
+Redis comes from [Upstash](https://upstash.com)'s free plan, reached over the internet **with TLS
+and a password** (the API refuses anything else):
 
-1. **ecr-staging-redis** → **Info** → **Connections** → **Enable Internal Authentication**. It
-   restarts; its internal URL now has a user name and a password.
-2. **ecr-staging-api** → **Manual Deploy** → **Deploy latest commit**. `REDIS_URL` is linked to the
-   Key Value and now carries the password.
-3. If the log still says `Redis has no password`: on **ecr-staging-api → Environment**, replace
-   `REDIS_URL` by the **Internal Key Value URL** copied from the Key Value's page (it starts with
-   `redis://` and contains the password), save, and deploy again.
+1. **upstash.com → Sign up** (GitHub or Google) → **Create Database** (Redis). Name
+   `ecr-staging`, type **Regional**, region **ap-southeast-1 (Singapore)**, plan **Free**,
+   **Eviction off** (writes fail rather than forget codes). TLS is on by default.
+2. On the database page, copy the **`rediss://` connection URL** (it starts with `rediss://default:`
+   and contains the password). Never paste it into a chat or a file in the repository.
+3. **ecr-staging-api → Environment → REDIS_URL** → paste it → **Save**. (If the Blueprint asked for it
+   when you created it, it is already there.)
+4. **ecr-staging-api → Manual Deploy → Deploy latest commit.**
+
+The free plan's daily command and storage limits are far above what staging needs. A restart of the
+Upstash database is not needed; to forget every code and limit, use **Data Browser → Flush**.
 
 ## 6. First deploy: is it up?
 
@@ -177,8 +182,8 @@ later. Wake both services before a test payment ([cold starts](#cold-starts)).
 
 **Rate limits per address:** the API sees every visitor with an address of Render's proxy, so all
 testers share the limits per address, such as 10 sign-up codes an hour
-([security](security.md#staging-on-render)). If they are used up, wait, or restart the Key Value
-(**ecr-staging-redis → Restart**), which forgets every limit and every code.
+([security](security.md#staging-on-render)). If they are used up, wait, or flush the Upstash database
+(**Data Browser → Flush**), which forgets every limit and every code.
 
 ## 9. Later deployments and rollbacks
 
@@ -257,9 +262,9 @@ Keeping them awake with an outside "pinger" would use up the 750 hours in about 
 - **A leaked secret:** on **ecr-staging-api → Environment**, give it a new value (`JWT_SECRET` and
   `APP_PEPPER`: base64 or hex of 32 random bytes, for example from PowerShell
   `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`;
-  Razorpay: a new test key; the Key Value: turn Internal Authentication off and on, then deploy the
+  Razorpay: a new test key; Redis: **Reset password** in Upstash, paste the new URL into `REDIS_URL`, then deploy the
   API). A new `JWT_SECRET` ends every login; a new `APP_PEPPER` breaks the stored handover codes.
-- **Remove it all:** delete the webhook in Razorpay; in Render, delete the four resources (the
+- **Remove it all:** delete the webhook in Razorpay; in Render, delete the three resources (and the Upstash database) (the
   Blueprint's page lists them) and then the Blueprint; in GitHub, **Settings → Applications →
   Render → Configure** to remove its access.
 
@@ -267,7 +272,7 @@ Keeping them awake with an outside "pinger" would use up the 750 hours in about 
 
 | What you see | Look at |
 | --- | --- |
-| The Blueprint is refused | The Blueprint Path must be `deploy/render/render.yaml`. One free Postgres and one free Key Value per account: delete an old one first |
+| The Blueprint is refused | The Blueprint Path must be `deploy/render/render.yaml`. One free Postgres per account: delete an old one first. Redis is at Upstash, not Render |
 | API log: `Redis has no password` | Step 5 |
 | API log: `APPLICATION FAILED TO START` | The reason and what to change follow it. `DATABASE_URL and SPRING_DATASOURCE_URL are both set`: remove the second one |
 | API log: `Online payment is switched on (features.onlinePayment), but ...` | `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (a test key) on the API's Environment page, then deploy |

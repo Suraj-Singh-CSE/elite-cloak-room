@@ -1,9 +1,10 @@
 # Render Blueprint: the staging copy of Elite Cloak Room on Render's free plan
-# (docs/deploy-render.md). Four free resources in Singapore, the region nearest to India:
+# (docs/deploy-render.md). Three free resources in Singapore, the region nearest to India, plus Redis at Upstash:
 #
 #   ecr-staging-web    the website (web/Dockerfile), the only address a browser uses
 #   ecr-staging-api    the API (backend/Dockerfile); the website forwards /api/* to it
-#   ecr-staging-redis  Render Key Value (Valkey), reached over Render's private network
+#   Redis              Upstash (free, TLS), outside Render: an account has one free Key Value only,
+#                      and it may already be in use (docs/deploy-render.md, step 5)
 #   ecr-staging-db     Render Postgres; a free database expires 30 days after it is created
 #
 # Render reads this file from its Blueprint Path, deploy/render/render.yaml (New -> Blueprint). The
@@ -75,19 +76,10 @@ services:
         fromDatabase:
           name: ecr-staging-db
           property: connectionString
-      # redis://user:password@host:6379 on the private network, without TLS. The API accepts that
-      # only for the host that APP_REDIS_PLAINTEXT_HOSTS names, and only with a password: turn on
-      # "Internal Authentication" of the Key Value once (docs/deploy-render.md, step 5).
+      # rediss://default:password@host:6379 of a free Upstash database (TLS), typed in when the
+      # Blueprint is created. The API refuses Redis without TLS or without a password.
       - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: ecr-staging-redis
-          property: connectionString
-      - key: APP_REDIS_PLAINTEXT_HOSTS
-        fromService:
-          type: keyvalue
-          name: ecr-staging-redis
-          property: host
+        sync: false
       # 512 MB: the JVM settings for a small machine (backend/docker/start.sh), fewer request
       # threads, and few database connections.
       - key: JVM_MEMORY_LIMIT_MB
@@ -115,16 +107,6 @@ services:
         value: log
       - key: APP_OTP_ALLOW_LOG_SENDER
         value: "true"
-
-  - type: keyvalue
-    name: ecr-staging-redis
-    plan: free
-    region: singapore
-    # OTP codes, rate limits and one-time tickets: when the memory is full, writes fail rather than
-    # forget (as on the VM).
-    maxmemoryPolicy: noeviction
-    # No access from the internet; the API uses the private network.
-    ipAllowList: []
 
 databases:
   - name: ecr-staging-db
